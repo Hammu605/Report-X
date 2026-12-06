@@ -1,0 +1,295 @@
+import { useEffect, useState } from 'react';
+import { Download, HardDrive, ImagePlus, Save, Upload } from 'lucide-react';
+import { labApi } from '../lib/api';
+import type { LabSettings, ReceiptFormat } from '../shared/types';
+
+export default function SettingsPage() {
+  const [settings, setSettings] = useState<LabSettings | null>(null);
+  const [runtime, setRuntime] = useState<{ isPortable: boolean; dataDir: string; version: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([labApi.getSettings(), labApi.getRuntimeInfo()]).then(([s, r]) => {
+      setSettings(s);
+      setRuntime(r);
+    });
+  }, []);
+
+  if (!settings) {
+    return <div className="p-8 text-sm text-slate-400">Loading settings...</div>;
+  }
+
+  const update = <K extends keyof LabSettings>(key: K, val: LabSettings[K]) => {
+    setSettings((prev) => (prev ? { ...prev, [key]: val } : prev));
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const saved = await labApi.updateSettings(settings);
+      setSettings(saved);
+      setMessage('Settings saved cleanly.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-6 pb-10">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
+          <p className="text-xs text-slate-500">Lab profile, letterhead, doctor signature, printer defaults, and local backup</p>
+        </div>
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-5 py-2.5 rounded-lg shadow-sm"
+        >
+          <Save className="w-4 h-4" />
+          {saving ? 'Saving...' : 'Save Settings'}
+        </button>
+      </div>
+
+      {message && (
+        <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+          {message}
+        </div>
+      )}
+
+      {/* Lab Profile */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <h2 className="font-semibold text-slate-900 text-sm">Laboratory Profile & Branding</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Lab Name</label>
+            <input value={settings.labName} onChange={(e) => update('labName', e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Tagline</label>
+            <input value={settings.tagline} onChange={(e) => update('tagline', e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Phone Numbers</label>
+            <input value={settings.phones} onChange={(e) => update('phones', e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
+            <input value={settings.email} onChange={(e) => update('email', e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-600 mb-1">Lab Address</label>
+            <input value={settings.address} onChange={(e) => update('address', e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <div className="p-3.5 border border-slate-200 rounded-xl space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">Lab Logo</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = await labApi.pickImageDataUrl();
+                    if (url) update('logoDataUrl', url);
+                  }}
+                  className="text-xs text-blue-600 font-medium inline-flex items-center gap-1"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" /> Upload
+                </button>
+                {settings.logoDataUrl && (
+                  <button type="button" onClick={() => update('logoDataUrl', '')} className="text-xs text-rose-600">
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+            {settings.logoDataUrl ? (
+              <img src={settings.logoDataUrl} alt="Logo" className="h-14 object-contain" />
+            ) : (
+              <div className="h-14 flex items-center text-xs text-slate-400">No logo uploaded</div>
+            )}
+            <label className="flex items-center gap-2 text-xs text-slate-600 pt-1">
+              <input
+                type="checkbox"
+                checked={settings.watermarkEnabled}
+                onChange={(e) => update('watermarkEnabled', e.target.checked)}
+              />
+              Show watermark on reports
+            </label>
+          </div>
+
+          <div className="p-3.5 border border-slate-200 rounded-xl space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">Doctor Signature</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = await labApi.pickImageDataUrl();
+                    if (url) update('signatureDataUrl', url);
+                  }}
+                  className="text-xs text-blue-600 font-medium inline-flex items-center gap-1"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" /> Upload
+                </button>
+                {settings.signatureDataUrl && (
+                  <button type="button" onClick={() => update('signatureDataUrl', '')} className="text-xs text-rose-600">
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+            {settings.signatureDataUrl ? (
+              <img src={settings.signatureDataUrl} alt="Signature" className="h-14 object-contain" />
+            ) : (
+              <div className="h-14 flex items-center text-xs text-slate-400">No signature image uploaded</div>
+            )}
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <input value={settings.doctorName} onChange={(e) => update('doctorName', e.target.value)} placeholder="Doctor Name" className="px-2.5 py-1.5 border border-slate-200 rounded text-xs" />
+              <input value={settings.doctorQualification} onChange={(e) => update('doctorQualification', e.target.value)} placeholder="Qualification" className="px-2.5 py-1.5 border border-slate-200 rounded text-xs" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Print, Letterhead & Thermal Defaults */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <h2 className="font-semibold text-slate-900 text-sm">Printing, Letterhead & Barcode Defaults</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-700 p-3 border border-slate-200 rounded-lg">
+            <input
+              type="checkbox"
+              checked={settings.letterheadDefault}
+              onChange={(e) => update('letterheadDefault', e.target.checked)}
+            />
+            Default: With Letterhead
+          </label>
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-700 p-3 border border-slate-200 rounded-lg">
+            <input
+              type="checkbox"
+              checked={settings.showSignatureDefault}
+              onChange={(e) => update('showSignatureDefault', e.target.checked)}
+            />
+            Default: Print Doctor Signature
+          </label>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Default Bill / Receipt Format</label>
+            <select
+              value={settings.receiptFormatDefault}
+              onChange={(e) => update('receiptFormatDefault', e.target.value as ReceiptFormat)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+            >
+              <option value="a4">A4 Full Page</option>
+              <option value="a5">A5 Half Page</option>
+              <option value="80mm">80mm Thermal POS</option>
+              <option value="58mm">58mm Thermal POS</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Without Letterhead Top (mm)</label>
+            <input
+              type="number"
+              value={settings.letterheadTopMarginMm}
+              onChange={(e) => update('letterheadTopMarginMm', Number(e.target.value) || 0)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Without Letterhead Bottom (mm)</label>
+            <input
+              type="number"
+              value={settings.letterheadBottomMarginMm}
+              onChange={(e) => update('letterheadBottomMarginMm', Number(e.target.value) || 0)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Barcode Sticker Width (mm)</label>
+            <input
+              type="number"
+              value={settings.barcodeWidthMm}
+              onChange={(e) => update('barcodeWidthMm', Number(e.target.value) || 50)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Barcode Sticker Height (mm)</label>
+            <input
+              type="number"
+              value={settings.barcodeHeightMm}
+              onChange={(e) => update('barcodeHeightMm', Number(e.target.value) || 25)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Numbering & Local Data Backup */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <h2 className="font-semibold text-slate-900 text-sm">Numbering & Local Data Backup</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">UID Prefix</label>
+            <input value={settings.uidPrefix} onChange={(e) => update('uidPrefix', e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Next Patient UID</label>
+            <input type="number" value={settings.nextUid} onChange={(e) => update('nextUid', Number(e.target.value) || 1)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Invoice Prefix</label>
+            <input value={settings.invoicePrefix} onChange={(e) => update('invoicePrefix', e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Next Invoice No</label>
+            <input type="number" value={settings.nextInvoiceNo} onChange={(e) => update('nextInvoiceNo', Number(e.target.value) || 1)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <HardDrive className="w-4 h-4 text-slate-400" />
+            <span>
+              Mode: <strong>{runtime?.isPortable ? 'Portable (.exe folder)' : 'Installed Local PC'}</strong> •{' '}
+              <span className="font-mono">{runtime?.dataDir || 'browser'}</span>
+            </span>
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await labApi.backupExport();
+                if (res.saved) setMessage(`Backup exported to ${res.filePath}`);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 rounded-lg text-xs font-medium hover:bg-slate-50"
+            >
+              <Download className="w-3.5 h-3.5" /> Export Backup (.json / .db)
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await labApi.backupImport();
+                if (res.restored) {
+                  setMessage(`Backup restored from ${res.filePath}`);
+                  const fresh = await labApi.getSettings();
+                  setSettings(fresh);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800"
+            >
+              <Upload className="w-3.5 h-3.5" /> Restore Backup
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

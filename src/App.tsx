@@ -8,9 +8,13 @@ import DashboardPage from './pages/DashboardPage';
 import FillReportPage from './pages/FillReportPage';
 import PatientDetailPage from './pages/PatientDetailPage';
 import PatientsPage from './pages/PatientsPage';
+import ReferersPage from './pages/ReferersPage';
 import RegistrationPage from './pages/RegistrationPage';
 import ReportsQueuePage from './pages/ReportsQueuePage';
 import SampleCollectionPage from './pages/SampleCollectionPage';
+import SettingsPage from './pages/SettingsPage';
+import TestGroupsPage from './pages/TestGroupsPage';
+import TestPackagesPage from './pages/TestPackagesPage';
 
 export default function App() {
   const [route, setRoute] = useState<AppRoute>('dashboard');
@@ -75,14 +79,16 @@ export default function App() {
         );
       case 'sample-collection':
         return <SampleCollectionPage />;
+      case 'test-groups':
+        return <TestGroupsPage />;
+      case 'test-packages':
+        return <TestPackagesPage />;
       case 'analytics':
         return <AnalyticsPage />;
-      default:
-        return (
-          <div className="bg-white border border-slate-200 rounded-xl p-6 text-sm text-slate-600">
-            Section <strong>{route}</strong> will be completed in Task 9.
-          </div>
-        );
+      case 'referers':
+        return <ReferersPage />;
+      case 'settings':
+        return <SettingsPage />;
     }
   };
 
