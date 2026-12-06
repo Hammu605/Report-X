@@ -1,0 +1,589 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Barcode,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Edit3,
+  MessageCircle,
+  Plus,
+  Printer,
+  Receipt,
+  TestTube2,
+  Trash2,
+} from 'lucide-react';
+import PrintPreviewModal, { type PreviewKind } from '../components/PrintPreviewModal';
+import { labApi } from '../lib/api';
+import { formatCurrencyINR, formatDateShort, formatDateTimeShort } from '../lib/format';
+import { buildReportPrintHtml } from '../shared/printTemplates';
+import type {
+  LabSettings,
+  PaymentMode,
+  PrintLayoutMode,
+  TestGroup,
+  VisitDetail,
+} from '../shared/types';
+
+interface PatientDetailPageProps {
+  visitId: string;
+  onBack: () => void;
+  onFillReport: (visitId: string) => void;
+  onOpenVisit: (visitId: string) => void;
+}
+
+export default function PatientDetailPage({
+  visitId,
+  onBack,
+  onFillReport,
+  onOpenVisit,
+}: PatientDetailPageProps) {
+  const [detail, setDetail] = useState<VisitDetail | null>(null);
+  const [settings, setSettings] = useState<LabSettings | null>(null);
+  const [groups, setGroups] = useState<TestGroup[]>([]);
+  const [moreDetails, setMoreDetails] = useState(false);
+  const [expandedTests, setExpandedTests] = useState<Record<string, boolean>>({});
+
+  const [previewKind, setPreviewKind] = useState<PreviewKind | null>(null);
+  const [singleTestId, setSingleTestId] = useState<string | undefined>(undefined);
+
+  const [payModal, setPayModal] = useState(false);
+  const [payAmount, setPayAmount] = useState('');
+  const [payMode, setPayMode] = useState<PaymentMode>('Cash');
+  const [payRefund, setPayRefund] = useState(false);
+  const [payNote, setPayNote] = useState('');
+
+  const [addTestModal, setAddTestModal] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const load = async () => {
+    const [d, s, g] = await Promise.all([
+      labApi.getPatientDetail(visitId),
+      labApi.getSettings(),
+      labApi.listTestGroups(),
+    ]);
+    setDetail(d);
+    setSettings(s);
+    setGroups(g.filter((x) => x.active));
+  };
+
+  useEffect(() => {
+    load();
+  }, [visitId]);
+
+  if (!detail || !settings) {
+    return <div className="p-8 text-sm text-slate-400">Loading patient visit...</div>;
+  }
+
+  const p = detail.patientSnapshot;
+  const initials = p.fullName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((x) => x[0]?.toUpperCase() ?? '')
+    .join('');
+
+  const completedCount = detail.visitTests.filter((t) => t.status === 'completed').length;
+  const collectedCount = detail.visitTests.filter((t) => t.sampleCollected).length;
+
+  const handlePrintModeChange = async (mode: PrintLayoutMode) => {
+    const updated = await labApi.updateVisitPrintMode(detail.id, mode);
+    setDetail(updated);
+  };
+
+  const handleDownloadAll = async () => {
+    const html = buildReportPrintHtml(detail, settings, {
+      letterhead: settings.letterheadDefault,
+      showSignature: settings.showSignatureDefault,
+      layout: detail.printMode,
+    });
+    const res = await labApi.exportPdf(
+      html,
+      `${p.fullName.replace(/\s+/g, '_')}-${p.uid}.pdf`,
+    );
+    if (res.saved) setToast(`PDF saved to ${res.filePath}`);
+  };
+
+  const handleWhatsApp = async () => {
+    const html = buildReportPrintHtml(detail, settings, {
+      letterhead: settings.letterheadDefault,
+      showSignature: settings.showSignatureDefault,
+      layout: detail.printMode,
+    });
+    const msg = `Hello ${p.title ? `${p.title} ` : ''}${p.fullName}, your lab report from ${settings.labName} (UID: ${p.uid}, Invoice: ${detail.invoiceNo}) is ready. Please find the attached PDF.`;
+    const res = await labApi.shareWhatsApp(
+      p.mobile,
+      msg,
+      html,
+      `${p.fullName.replace(/\s+/g, '_')}-${p.uid}.pdf`,
+    );
+    setToast(`PDF saved (${res.pdfPath}) & WhatsApp opened.`);
+  };
+
+  const handleCollectSamples = async () => {
+    const uncollected = detail.visitTests.filter((t) => !t.sampleCollected).map((t) => t.id);
+    if (uncollected.length === 0) return;
+    await labApi.markSamplesCollected(uncollected);
+    await load();
+    setToast('All pending samples marked collected.');
+  };
+
+  const handleRecordPayment = async () => {
+    const amt = Number(payAmount);
+    if (!Number.isFinite(amt) || amt <= 0) return;
+    const updated = await labApi.recordPayment(detail.id, {
+      amount: amt,
+      mode: payMode,
+      isRefund: payRefund,
+      note: payNote,
+    });
+    setDetail(updated);
+    setPayModal(false);
+    setPayAmount('');
+    setPayNote('');
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-5">
+      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
+        <ArrowLeft className="w-4 h-4" />
+        Back to Patients
+      </button>
+
+      {toast && (
+        <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex justify-between items-center">
+          <span>{toast}</span>
+          <button onClick={() => setToast(null)} className="underline">Dismiss</button>
+        </div>
+      )}
+
+      {/* Main Patient Banner + Status Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-sm shrink-0">
+              {initials || 'P'}
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg font-bold text-slate-900">
+                  {p.title ? `${p.title} ` : ''}
+                  {p.fullName}
+                </h1>
+                <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">#{p.uid}</span>
+              </div>
+              <div className="text-xs text-slate-500 mt-0.5">
+                {p.age} {p.ageUnit} • {p.gender} • {detail.refererName || 'SELF'} • Registered {formatDateTimeShort(detail.visitDate)}
+              </div>
+              <button
+                onClick={() => setMoreDetails((m) => !m)}
+                className="text-xs text-blue-600 font-medium mt-1 inline-flex items-center gap-1"
+              >
+                More details {moreDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+              {moreDetails && (
+                <div className="mt-2 text-xs text-slate-600 space-y-0.5 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                  <div><strong>Mobile:</strong> {p.mobile || '-'} • <strong>Email:</strong> {p.email || '-'}</div>
+                  <div><strong>Doctor:</strong> {detail.doctorName || '-'} • <strong>Care Of:</strong> {p.careOf || '-'}</div>
+                  <div><strong>Address:</strong> {p.address || '-'}</div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => onFillReport(detail.id)}
+              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-4 py-2 rounded-lg shadow-sm"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              Fill Report
+            </button>
+            <button
+              onClick={handleDownloadAll}
+              className="inline-flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium px-3.5 py-2 rounded-lg"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download All
+            </button>
+            <button
+              onClick={() => {
+                setSingleTestId(undefined);
+                setPreviewKind('report');
+              }}
+              className="inline-flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium px-3.5 py-2 rounded-lg"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print
+            </button>
+            <button
+              onClick={handleWhatsApp}
+              title="Share Report on WhatsApp"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-emerald-50 text-emerald-600"
+            >
+              <MessageCircle className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* 4-Step Status Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-5 pt-4 border-t border-slate-100 text-xs">
+          <div>
+            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+              <span className="w-2 h-2 rounded-full bg-blue-600" /> Registered
+            </div>
+            <div className="text-slate-500 mt-0.5 pl-3.5">{formatDateTimeShort(detail.visitDate)}</div>
+          </div>
+
+          <div>
+            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+              <span className={`w-2 h-2 rounded-full ${collectedCount === detail.visitTests.length && detail.visitTests.length > 0 ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+              Sample
+            </div>
+            <div className="text-slate-500 mt-0.5 pl-3.5">
+              {collectedCount > 0 ? `${collectedCount} of ${detail.visitTests.length} collected` : 'Not recorded'}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+              <span className={`w-2 h-2 rounded-full ${completedCount === detail.visitTests.length && detail.visitTests.length > 0 ? 'bg-blue-600' : 'bg-slate-300'}`} />
+              Reports ready
+            </div>
+            <div className="text-slate-500 mt-0.5 pl-3.5">
+              {completedCount} of {detail.visitTests.length} completed
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+              <span className={`w-2 h-2 rounded-full ${detail.balance <= 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+              {detail.balance <= 0 ? `Paid ${formatCurrencyINR(detail.paidAmount)}` : `Due ${formatCurrencyINR(detail.balance)}`}
+            </div>
+            <div className="text-blue-600 mt-0.5 pl-3.5 font-medium">Invoice {detail.invoiceNo}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Content Columns */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        {/* Left: Reports List */}
+        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold text-slate-900 text-base">
+              Reports <span className="text-slate-400 font-normal">• {detail.visitTests.length}</span>
+            </h2>
+            <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50 text-xs">
+              <button
+                onClick={() => handlePrintModeChange('back_to_back')}
+                className={`px-3 py-1 rounded-md font-medium ${detail.printMode === 'back_to_back' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
+              >
+                Back-to-back
+              </button>
+              <button
+                onClick={() => handlePrintModeChange('separate')}
+                className={`px-3 py-1 rounded-md font-medium ${detail.printMode === 'separate' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
+              >
+                Separate
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {detail.visitTests.map((vt, idx) => {
+              const isOpen = Boolean(expandedTests[vt.id]);
+              return (
+                <div key={vt.id}>
+                  {idx > 0 && detail.printMode === 'separate' && (
+                    <div className="flex items-center justify-center my-2 text-[11px] text-slate-400">
+                      <span className="border-t border-dashed border-slate-200 flex-1" />
+                      <span className="px-2">New page</span>
+                      <span className="border-t border-dashed border-slate-200 flex-1" />
+                    </div>
+                  )}
+
+                  <div className="border border-slate-200 rounded-xl p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">{vt.groupCode}</span>
+                        <span className="font-semibold text-sm text-slate-900 truncate">{vt.groupName}</span>
+                        <span
+                          className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${
+                            vt.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          {vt.status === 'completed' ? 'Completed' : 'Pending'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => onFillReport(detail.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Edit3 className="w-3 h-3" /> Edit
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSingleTestId(vt.id);
+                            setPreviewKind('report');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Printer className="w-3 h-3" /> Print
+                        </button>
+                        <button
+                          onClick={() => setExpandedTests((e) => ({ ...e, [vt.id]: !e[vt.id] }))}
+                          className="p-1.5 text-slate-400 hover:text-slate-700"
+                        >
+                          {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isOpen && (
+                      <div className="mt-3 pt-3 border-t border-slate-100">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="text-left text-slate-400">
+                              <th className="pb-1">Parameter</th>
+                              <th className="pb-1">Value</th>
+                              <th className="pb-1">Unit</th>
+                              <th className="pb-1">Reference</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-50">
+                            {vt.results.map((r) => (
+                              <tr key={r.id}>
+                                <td className="py-1.5 text-slate-700">{r.parameterName}</td>
+                                <td className={`py-1.5 font-semibold ${r.flag !== 'normal' ? 'text-rose-600' : 'text-slate-900'}`}>
+                                  {r.value || '-'} {r.flag !== 'normal' ? `[${r.flag[0].toUpperCase()}]` : ''}
+                                </td>
+                                <td className="py-1.5 text-slate-500">{r.unit}</td>
+                                <td className="py-1.5 text-slate-500">{r.refDisplay}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right Column: Billing, Samples, Previous Visits */}
+        <div className="space-y-4">
+          {/* Billing */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-slate-900 text-sm">Billing</h3>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setAddTestModal(true)}
+                  className="text-xs px-2 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> Add Test
+                </button>
+                <button
+                  onClick={() => setPreviewKind('receipt')}
+                  className="text-xs px-2.5 py-1 rounded bg-slate-900 text-white hover:bg-slate-800 inline-flex items-center gap-1"
+                >
+                  <Receipt className="w-3 h-3" /> Receipt
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between"><span className="text-slate-500">Invoice</span><span className="font-semibold text-blue-600">{detail.invoiceNo}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Total</span><span className="font-semibold text-slate-900">{formatCurrencyINR(detail.total)}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Paid</span><span className="font-semibold text-emerald-600">{formatCurrencyINR(detail.paidAmount)}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Balance</span><span className={`font-semibold ${detail.balance > 0 ? 'text-rose-600' : 'text-slate-700'}`}>{formatCurrencyINR(detail.balance)}</span></div>
+            </div>
+
+            {detail.billingItems.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 space-y-1">
+                {detail.billingItems.map((b) => (
+                  <div key={b.id} className="flex items-center justify-between text-xs text-slate-600">
+                    <span className="truncate pr-2">{b.name}</span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span>{formatCurrencyINR(b.netAmount)}</span>
+                      <button
+                        title="Remove item"
+                        onClick={async () => {
+                          const updated = await labApi.removeBillingItem(detail.id, b.id);
+                          setDetail(updated);
+                        }}
+                        className="text-slate-300 hover:text-rose-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              onClick={() => {
+                setPayAmount(String(detail.balance > 0 ? detail.balance : ''));
+                setPayRefund(false);
+                setPayModal(true);
+              }}
+              className="w-full py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100"
+            >
+              Collect Payment / Refund
+            </button>
+          </div>
+
+          {/* Samples */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-slate-900 text-sm">Samples</h3>
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => setPreviewKind('sticker')}
+                  className="text-xs px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 inline-flex items-center gap-1"
+                >
+                  <Barcode className="w-3.5 h-3.5" /> Sticker
+                </button>
+                <button
+                  onClick={handleCollectSamples}
+                  className="text-xs px-2.5 py-1 rounded bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center gap-1"
+                >
+                  <TestTube2 className="w-3.5 h-3.5" /> Collect
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              {detail.visitTests.map((vt) => (
+                <div key={vt.id} className="flex items-center justify-between text-slate-600">
+                  <span className="truncate pr-2">{vt.sampleType || vt.groupCode}</span>
+                  <span className={vt.sampleCollected ? 'text-emerald-600 font-medium' : 'text-amber-600'}>
+                    {vt.sampleCollected ? 'Collected' : 'Pending'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Previous Visits */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <h3 className="font-semibold text-slate-900 text-sm mb-2">Previous visits</h3>
+            {detail.previousVisits.length === 0 ? (
+              <div className="text-xs text-slate-400">First visit.</div>
+            ) : (
+              <div className="space-y-2">
+                {detail.previousVisits.map((pv) => (
+                  <button
+                    key={pv.id}
+                    onClick={() => onOpenVisit(pv.id)}
+                    className="w-full text-left p-2 rounded-lg border border-slate-100 hover:bg-slate-50 text-xs"
+                  >
+                    <div className="flex justify-between font-medium text-slate-800">
+                      <span>{pv.invoiceNo}</span>
+                      <span>{formatDateShort(pv.visitDate)}</span>
+                    </div>
+                    <div className="text-slate-500 truncate mt-0.5">{pv.testNames.join(', ')}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Collect Payment / Refund Modal */}
+      {payModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-sm rounded-xl border border-slate-200 shadow-xl p-5 space-y-3">
+            <h3 className="font-semibold text-slate-900">Record Payment / Refund</h3>
+            <div className="flex gap-2 text-xs">
+              <button
+                onClick={() => setPayRefund(false)}
+                className={`flex-1 py-1.5 rounded-lg border font-medium ${!payRefund ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 text-slate-600'}`}
+              >
+                Payment
+              </button>
+              <button
+                onClick={() => setPayRefund(true)}
+                className={`flex-1 py-1.5 rounded-lg border font-medium ${payRefund ? 'bg-rose-600 text-white border-rose-600' : 'border-slate-200 text-slate-600'}`}
+              >
+                Refund
+              </button>
+            </div>
+            <input
+              type="number"
+              value={payAmount}
+              onChange={(e) => setPayAmount(e.target.value)}
+              placeholder="Amount"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+            <select
+              value={payMode}
+              onChange={(e) => setPayMode(e.target.value as PaymentMode)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+            >
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="Card">Card</option>
+              <option value="Other">Other</option>
+            </select>
+            <input
+              value={payNote}
+              onChange={(e) => setPayNote(e.target.value)}
+              placeholder="Note (optional)"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => setPayModal(false)} className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg">Cancel</button>
+              <button onClick={handleRecordPayment} className="px-4 py-1.5 text-xs bg-blue-600 text-white rounded-lg font-medium">Save</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Test Modal */}
+      {addTestModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-xl border border-slate-200 shadow-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center">
+              <span className="font-semibold text-sm">Add Test to Visit</span>
+              <button onClick={() => setAddTestModal(false)} className="text-xs text-slate-500">Close</button>
+            </div>
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+              {groups.map((g) => (
+                <button
+                  key={g.id}
+                  onClick={async () => {
+                    const updated = await labApi.addBillingItem(detail.id, { kind: 'group', id: g.id, itemDiscount: 0 });
+                    setDetail(updated);
+                    setAddTestModal(false);
+                  }}
+                  className="w-full text-left px-4 py-2.5 hover:bg-blue-50 flex justify-between text-xs"
+                >
+                  <span><strong className="text-blue-600">{g.code}</strong> — {g.name}</span>
+                  <span className="font-semibold">{formatCurrencyINR(g.mrp)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {previewKind && (
+        <PrintPreviewModal
+          open={true}
+          onClose={() => setPreviewKind(null)}
+          kind={previewKind}
+          detail={detail}
+          settings={settings}
+          singleTestId={singleTestId}
+        />
+      )}
+    </div>
+  );
+}
