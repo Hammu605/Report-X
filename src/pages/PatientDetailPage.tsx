@@ -22,6 +22,7 @@ import type {
   PaymentMode,
   PrintLayoutMode,
   TestGroup,
+  TestPackage,
   VisitDetail,
 } from '../shared/types';
 
@@ -41,6 +42,7 @@ export default function PatientDetailPage({
   const [detail, setDetail] = useState<VisitDetail | null>(null);
   const [settings, setSettings] = useState<LabSettings | null>(null);
   const [groups, setGroups] = useState<TestGroup[]>([]);
+  const [packages, setPackages] = useState<TestPackage[]>([]);
   const [moreDetails, setMoreDetails] = useState(false);
   const [expandedTests, setExpandedTests] = useState<Record<string, boolean>>({});
 
@@ -52,19 +54,23 @@ export default function PatientDetailPage({
   const [payMode, setPayMode] = useState<PaymentMode>('Cash');
   const [payRefund, setPayRefund] = useState(false);
   const [payNote, setPayNote] = useState('');
+  const [payError, setPayError] = useState<string | null>(null);
 
   const [addTestModal, setAddTestModal] = useState(false);
+  const [addTab, setAddTab] = useState<'groups' | 'packages'>('groups');
   const [toast, setToast] = useState<string | null>(null);
 
   const load = async () => {
-    const [d, s, g] = await Promise.all([
+    const [d, s, g, pkgs] = await Promise.all([
       labApi.getPatientDetail(visitId),
       labApi.getSettings(),
       labApi.listTestGroups(),
+      labApi.listPackages(),
     ]);
     setDetail(d);
     setSettings(s);
     setGroups(g.filter((x) => x.active));
+    setPackages(pkgs.filter((x) => x.active));
   };
 
   useEffect(() => {
@@ -130,18 +136,28 @@ export default function PatientDetailPage({
 
   const handleRecordPayment = async () => {
     const amt = Number(payAmount);
-    if (!Number.isFinite(amt) || amt <= 0) return;
-    const updated = await labApi.recordPayment(detail.id, {
-      amount: amt,
-      mode: payMode,
-      isRefund: payRefund,
-      note: payNote,
-    });
-    setDetail(updated);
-    setPayModal(false);
-    setPayAmount('');
-    setPayNote('');
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setPayError('Enter a valid amount greater than 0.');
+      return;
+    }
+    setPayError(null);
+    try {
+      const updated = await labApi.recordPayment(detail.id, {
+        amount: amt,
+        mode: payMode,
+        isRefund: payRefund,
+        note: payNote,
+      });
+      setDetail(updated);
+      setPayModal(false);
+      setPayAmount('');
+      setPayNote('');
+    } catch (e) {
+      setPayError(e instanceof Error ? e.message : 'Payment failed.');
+    }
   };
+
+  const overpaid = Math.max(0, Math.round((detail.paidAmount - detail.total) * 100) / 100);
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
@@ -257,8 +273,16 @@ export default function PatientDetailPage({
 
           <div>
             <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-              <span className={`w-2 h-2 rounded-full ${detail.balance <= 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-              {detail.balance <= 0 ? `Paid ${formatCurrencyINR(detail.paidAmount)}` : `Due ${formatCurrencyINR(detail.balance)}`}
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  overpaid > 0 ? 'bg-amber-500' : detail.balance <= 0 ? 'bg-emerald-500' : 'bg-rose-500'
+                }`}
+              />
+              {overpaid > 0
+                ? `Refund Due ${formatCurrencyINR(overpaid)}`
+                : detail.balance <= 0
+                  ? `Paid ${formatCurrencyINR(detail.paidAmount)}`
+                  : `Due ${formatCurrencyINR(detail.balance)}`}
             </div>
             <div className="text-blue-600 mt-0.5 pl-3.5 font-medium">Invoice {detail.invoiceNo}</div>
           </div>
@@ -400,7 +424,28 @@ export default function PatientDetailPage({
               <div className="flex justify-between"><span className="text-slate-500">Invoice</span><span className="font-semibold text-blue-600">{detail.invoiceNo}</span></div>
               <div className="flex justify-between"><span className="text-slate-500">Total</span><span className="font-semibold text-slate-900">{formatCurrencyINR(detail.total)}</span></div>
               <div className="flex justify-between"><span className="text-slate-500">Paid</span><span className="font-semibold text-emerald-600">{formatCurrencyINR(detail.paidAmount)}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Balance</span><span className={`font-semibold ${detail.balance > 0 ? 'text-rose-600' : 'text-slate-700'}`}>{formatCurrencyINR(detail.balance)}</span></div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">{overpaid > 0 ? 'Refund Due' : 'Balance'}</span>
+                <span className={`font-semibold ${overpaid > 0 ? 'text-amber-600' : detail.balance > 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                  {formatCurrencyINR(overpaid > 0 ? overpaid : detail.balance)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-slate-500">Extra Discount</span>
+                <input
+                  type="number"
+                  min={0}
+                  defaultValue={detail.discount}
+                  key={`disc-${detail.discount}`}
+                  onBlur={async (e) => {
+                    const next = Math.max(0, Number(e.target.value) || 0);
+                    if (next !== detail.discount) {
+                      setDetail(await labApi.updateVisitDiscount(detail.id, next));
+                    }
+                  }}
+                  className="w-20 px-2 py-0.5 border border-slate-200 rounded text-right text-xs"
+                />
+              </div>
             </div>
 
             {detail.billingItems.length > 0 && (
@@ -428,8 +473,9 @@ export default function PatientDetailPage({
 
             <button
               onClick={() => {
-                setPayAmount(String(detail.balance > 0 ? detail.balance : ''));
-                setPayRefund(false);
+                setPayError(null);
+                setPayAmount(String(overpaid > 0 ? overpaid : detail.balance > 0 ? detail.balance : ''));
+                setPayRefund(overpaid > 0);
                 setPayModal(true);
               }}
               className="w-full py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100"
@@ -501,6 +547,9 @@ export default function PatientDetailPage({
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-sm rounded-xl border border-slate-200 shadow-xl p-5 space-y-3">
             <h3 className="font-semibold text-slate-900">Record Payment / Refund</h3>
+            {payError && (
+              <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{payError}</div>
+            )}
             <div className="flex gap-2 text-xs">
               <button
                 onClick={() => setPayRefund(false)}
@@ -546,29 +595,57 @@ export default function PatientDetailPage({
         </div>
       )}
 
-      {/* Add Test Modal */}
+      {/* Add Test / Package Modal */}
       {addTestModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-md rounded-xl border border-slate-200 shadow-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center">
-              <span className="font-semibold text-sm">Add Test to Visit</span>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-sm">Add to Visit</span>
+                <div className="inline-flex bg-slate-100 rounded p-0.5 text-xs">
+                  <button onClick={() => setAddTab('groups')} className={`px-2 py-0.5 rounded ${addTab === 'groups' ? 'bg-white shadow-sm font-medium' : ''}`}>Tests</button>
+                  <button onClick={() => setAddTab('packages')} className={`px-2 py-0.5 rounded ${addTab === 'packages' ? 'bg-white shadow-sm font-medium' : ''}`}>Packages</button>
+                </div>
+              </div>
               <button onClick={() => setAddTestModal(false)} className="text-xs text-slate-500">Close</button>
             </div>
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-              {groups.map((g) => (
-                <button
-                  key={g.id}
-                  onClick={async () => {
-                    const updated = await labApi.addBillingItem(detail.id, { kind: 'group', id: g.id, itemDiscount: 0 });
-                    setDetail(updated);
-                    setAddTestModal(false);
-                  }}
-                  className="w-full text-left px-4 py-2.5 hover:bg-blue-50 flex justify-between text-xs"
-                >
-                  <span><strong className="text-blue-600">{g.code}</strong> — {g.name}</span>
-                  <span className="font-semibold">{formatCurrencyINR(g.mrp)}</span>
-                </button>
-              ))}
+              {addTab === 'groups' &&
+                groups.map((g) => {
+                  const price = detail.partnerPriceApplied && g.partnerPrice > 0 ? g.partnerPrice : g.mrp;
+                  return (
+                    <button
+                      key={g.id}
+                      onClick={async () => {
+                        const updated = await labApi.addBillingItem(detail.id, { kind: 'group', id: g.id, itemDiscount: 0 });
+                        setDetail(updated);
+                        setAddTestModal(false);
+                      }}
+                      className="w-full text-left px-4 py-2.5 hover:bg-blue-50 flex justify-between text-xs"
+                    >
+                      <span><strong className="text-blue-600">{g.code}</strong> — {g.name}</span>
+                      <span className="font-semibold">{formatCurrencyINR(price)}</span>
+                    </button>
+                  );
+                })}
+              {addTab === 'packages' &&
+                packages.map((pkg) => {
+                  const price = detail.partnerPriceApplied && pkg.partnerPrice > 0 ? pkg.partnerPrice : pkg.mrp;
+                  return (
+                    <button
+                      key={pkg.id}
+                      onClick={async () => {
+                        const updated = await labApi.addBillingItem(detail.id, { kind: 'package', id: pkg.id, itemDiscount: 0 });
+                        setDetail(updated);
+                        setAddTestModal(false);
+                      }}
+                      className="w-full text-left px-4 py-2.5 hover:bg-blue-50 flex justify-between text-xs"
+                    >
+                      <span><strong className="text-purple-600">{pkg.code}</strong> — {pkg.name}</span>
+                      <span className="font-semibold">{formatCurrencyINR(price)}</span>
+                    </button>
+                  );
+                })}
             </div>
           </div>
         </div>

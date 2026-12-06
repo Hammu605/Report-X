@@ -182,16 +182,20 @@ export function buildReportPrintHtml(
       ? `<img src="${esc(watermarkUrl)}" alt="" style="position:fixed;top:52%;left:50%;transform:translate(-50%,-50%);width:280px;opacity:0.07;pointer-events:none;z-index:0;" />`
       : '';
 
-  const headerHtml = options.letterhead
-    ? renderLetterheadHeader(settings)
-    : `<div style="height:${settings.letterheadTopMarginMm}mm;"></div>`;
+  const topMargin = settings.letterheadTopMarginMm ?? 36;
+  const bottomMargin = settings.letterheadBottomMarginMm ?? 22;
+  const pageRule = options.letterhead
+    ? `@page { size: A4; margin: 10mm 12mm; }`
+    : `@page { size: A4; margin: ${topMargin}mm 12mm ${bottomMargin}mm 12mm; }`;
 
-  const footerSpacerHtml = options.letterhead
+  const headerHtml = options.letterhead ? renderLetterheadHeader(settings) : '';
+
+  const footerHtml = options.letterhead
     ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;font-size:9.5px;color:#64748b;">
          <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
          <span>${esc(settings.labName)} — End of Report</span>
        </div>`
-    : `<div style="height:${settings.letterheadBottomMarginMm}mm;"></div>`;
+    : '';
 
   const signatureHtml = options.showSignature ? renderSignatureBlock(settings) : '';
 
@@ -206,7 +210,7 @@ export function buildReportPrintHtml(
                 ${renderPatientMetaBox(detail, vt.sampleCollectedAt, vt.completedAt)}
                 ${renderTestGroupTable(vt)}
                 ${signatureHtml}
-                ${footerSpacerHtml}
+                ${footerHtml}
               </div>
             `;
           })
@@ -217,7 +221,7 @@ export function buildReportPrintHtml(
           ${renderPatientMetaBox(detail, tests[0]?.sampleCollectedAt, tests[0]?.completedAt)}
           ${tests.map((vt) => renderTestGroupTable(vt)).join('')}
           ${signatureHtml}
-          ${footerSpacerHtml}
+          ${footerHtml}
         </div>
       `;
 
@@ -227,7 +231,7 @@ export function buildReportPrintHtml(
   <meta charset="utf-8" />
   <title>${esc(detail.patientSnapshot.fullName)} - Lab Report</title>
   <style>
-    @page { size: A4; margin: 10mm 12mm; }
+    ${pageRule}
     * { box-sizing: border-box; }
     body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; background: #ffffff; }
     .sheet { position: relative; z-index: 1; }
@@ -257,6 +261,8 @@ export function buildReceiptPrintHtml(
           ? '@page { size: A5; margin: 10mm; } body { font-size: 12px; }'
           : '@page { size: A4; margin: 12mm; } body { font-size: 12.5px; }';
 
+  const itemDiscounts = detail.billingItems.reduce((sum, item) => sum + (Number(item.itemDiscount) || 0), 0);
+
   const itemsRows = detail.billingItems
     .map(
       (item, i) => `
@@ -278,6 +284,8 @@ export function buildReceiptPrintHtml(
       </div>`,
     )
     .join('');
+
+  const overpaid = Math.max(0, Math.round((detail.paidAmount - detail.total) * 100) / 100);
 
   return `<!doctype html>
 <html>
@@ -324,11 +332,12 @@ export function buildReceiptPrintHtml(
 
   <div style="border-top:1px solid #0f172a;padding-top:6px;display:flex;flex-direction:column;gap:3px;">
     <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${formatMoney(detail.subtotal)}</span></div>
+    ${itemDiscounts > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Item Discounts</span><span>-${formatMoney(itemDiscounts)}</span></div>` : ''}
     ${detail.discount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Extra Discount</span><span>-${formatMoney(detail.discount)}</span></div>` : ''}
     <div style="display:flex;justify-content:space-between;font-weight:800;font-size:1.1em;"><span>Net Payable</span><span>${formatMoney(detail.total)}</span></div>
     ${paymentsRows}
-    <div style="display:flex;justify-content:space-between;font-weight:700;color:${detail.balance > 0 ? '#dc2626' : '#16a34a'};border-top:1px dashed #cbd5e1;padding-top:4px;">
-      <span>Balance Due</span><span>${formatMoney(detail.balance)}</span>
+    <div style="display:flex;justify-content:space-between;font-weight:700;color:${overpaid > 0 ? '#d97706' : detail.balance > 0 ? '#dc2626' : '#16a34a'};border-top:1px dashed #cbd5e1;padding-top:4px;">
+      <span>${overpaid > 0 ? 'Refund Due to Patient' : 'Balance Due'}</span><span>${formatMoney(overpaid > 0 ? overpaid : detail.balance)}</span>
     </div>
   </div>
 
@@ -363,8 +372,9 @@ export function buildSampleStickerHtml(
       const codePayload = `${p.uid}-${idx + 1}`;
       const svg = renderCode128Svg(codePayload, { height: 24, showText: true, barWidth: 1.0 });
       const testCodes = tests.map((t) => t.groupCode).join(', ');
+      const pageBreak = idx > 0 ? 'page-break-before:always;' : '';
       return `
-        <div class="sticker" style="width:${w}mm;height:${h}mm;padding:1.5mm 2mm;border:1px dashed #cbd5e1;display:flex;flex-direction:column;justify-content:space-between;page-break-after:always;">
+        <div class="sticker" style="${pageBreak}width:${w}mm;height:${h}mm;padding:1.5mm 2mm;border:1px dashed #cbd5e1;display:flex;flex-direction:column;justify-content:space-between;">
           <div style="display:flex;justify-content:space-between;font-size:8pt;font-weight:700;line-height:1.1;">
             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:66%;">${esc(fullName)}</span>
             <span>${esc(p.age)}${esc(p.ageUnit[0])}/${esc(p.gender[0])}</span>

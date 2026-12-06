@@ -1,6 +1,8 @@
 import { evaluateDerivedParameters, evaluateResultFlag } from '../shared/calculations';
 import type { VisitTestDetail } from '../shared/types';
 
+export const DEFAULT_MARK_ALL_COMPLETE = false;
+
 export function computeFillProgress(tests: Pick<VisitTestDetail, 'results'>[]): {
   filled: number;
   total: number;

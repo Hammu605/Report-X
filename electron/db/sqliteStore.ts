@@ -506,11 +506,16 @@ export class SqliteStore {
     return this.db.export();
   }
 
-  importBuffer(buf: Uint8Array): void {
-    // Safety backup before overwriting active database
+  createPreRestoreBackup(): string {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const safetyPath = path.join(this.backupDir, `pre-restore-${stamp}.db`);
     fs.writeFileSync(safetyPath, Buffer.from(this.db.export()));
+    return safetyPath;
+  }
+
+  importBuffer(buf: Uint8Array): void {
+    // Safety backup before overwriting active database
+    this.createPreRestoreBackup();
 
     const nextDb = new this.sqlJs.Database(buf);
     // Validate required tables exist

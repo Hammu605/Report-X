@@ -6,8 +6,8 @@ import type { ParameterInputType, RangeGender, TestGroup } from '../shared/types
 interface EditableRange {
   id?: string;
   gender: RangeGender;
-  ageMinDays: number;
-  ageMaxDays: number;
+  ageMinDays: string;
+  ageMaxDays: string;
   low: string;
   high: string;
   displayText: string;
@@ -54,8 +54,8 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
       ranges: p.ranges.map((r) => ({
         id: r.id,
         gender: r.gender,
-        ageMinDays: r.ageMinDays,
-        ageMaxDays: r.ageMaxDays,
+        ageMinDays: String(r.ageMinDays),
+        ageMaxDays: String(r.ageMaxDays),
         low: r.low === null || r.low === undefined ? '' : String(r.low),
         high: r.high === null || r.high === undefined ? '' : String(r.high),
         displayText: r.displayText,
@@ -70,7 +70,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
         optionsText: '',
         formula: '',
         method: '',
-        ranges: [{ gender: 'Any', ageMinDays: 0, ageMaxDays: 45000, low: '', high: '', displayText: '' }],
+        ranges: [{ gender: 'Any', ageMinDays: '0', ageMaxDays: '45000', low: '', high: '', displayText: '' }],
       },
     ],
   );
@@ -89,12 +89,15 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
         optionsText: '',
         formula: '',
         method: '',
-        ranges: [{ gender: 'Any', ageMinDays: 0, ageMaxDays: 45000, low: '', high: '', displayText: '' }],
+        ranges: [{ gender: 'Any', ageMinDays: '0', ageMaxDays: '45000', low: '', high: '', displayText: '' }],
       },
     ]);
   };
 
   const handleSave = async () => {
+    const parseRequiredNum = (raw: string): number => (raw.trim() === '' ? Number.NaN : Number(raw));
+    const parseOptionalNum = (raw: string): number | null => (raw.trim() === '' ? null : Number(raw));
+
     const normalizedParams = params.map((p, idx) => ({
       id: p.id,
       code: p.code.trim(),
@@ -112,10 +115,10 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
       ranges: p.ranges.map((r) => ({
         id: r.id,
         gender: r.gender,
-        ageMinDays: Number(r.ageMinDays) || 0,
-        ageMaxDays: Number(r.ageMaxDays) || 45000,
-        low: r.low.trim() === '' ? null : Number(r.low),
-        high: r.high.trim() === '' ? null : Number(r.high),
+        ageMinDays: parseRequiredNum(r.ageMinDays),
+        ageMaxDays: parseRequiredNum(r.ageMaxDays),
+        low: parseOptionalNum(r.low),
+        high: parseOptionalNum(r.high),
         displayText:
           r.displayText.trim() ||
           (r.low.trim() && r.high.trim() ? `${r.low.trim()} - ${r.high.trim()}` : ''),
@@ -315,7 +318,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                                   ...x,
                                   ranges: [
                                     ...x.ranges,
-                                    { gender: 'Any', ageMinDays: 0, ageMaxDays: 45000, low: '', high: '', displayText: '' },
+                                    { gender: 'Any', ageMinDays: '0', ageMaxDays: '45000', low: '', high: '', displayText: '' },
                                   ],
                                 }
                               : x,
@@ -363,7 +366,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                                 ? {
                                     ...x,
                                     ranges: x.ranges.map((rr, j) =>
-                                      j === rIdx ? { ...rr, ageMinDays: Number(e.target.value) || 0 } : rr,
+                                      j === rIdx ? { ...rr, ageMinDays: e.target.value } : rr,
                                     ),
                                   }
                                 : x,
@@ -383,7 +386,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                                 ? {
                                     ...x,
                                     ranges: x.ranges.map((rr, j) =>
-                                      j === rIdx ? { ...rr, ageMaxDays: Number(e.target.value) || 45000 } : rr,
+                                      j === rIdx ? { ...rr, ageMaxDays: e.target.value } : rr,
                                     ),
                                   }
                                 : x,

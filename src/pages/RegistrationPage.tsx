@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Phone, Plus, Receipt, Search, Trash2, User, X } from 'lucide-react';
 import { labApi } from '../lib/api';
-import { formatCurrencyINR } from '../lib/format';
+import { formatCurrencyINR, toLocalDateTimeInputValue } from '../lib/format';
 import { calculateVisitTotals } from '../shared/calculations';
 import type {
   AgeUnit,
@@ -37,7 +37,7 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
   const [gender, setGender] = useState<Gender>('Male');
   const [existingPatientId, setExistingPatientId] = useState<string | undefined>(undefined);
   const [pastDateEnabled, setPastDateEnabled] = useState(false);
-  const [pastDate, setPastDate] = useState(new Date().toISOString().slice(0, 16));
+  const [pastDate, setPastDate] = useState(() => toLocalDateTimeInputValue());
 
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
@@ -157,8 +157,19 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
       setError('Select at least one test group or package.');
       return;
     }
+    if (pastDateEnabled) {
+      if (!pastDate.trim() || Number.isNaN(new Date(pastDate).getTime())) {
+        setError('Please enter a valid Past Date & Time.');
+        return;
+      }
+    }
     setSubmitting(true);
     try {
+      const normalizedVisitDate = pastDateEnabled
+        ? pastDate.length === 16
+          ? `${pastDate}:00`
+          : pastDate
+        : undefined;
       const detail = await labApi.registerVisit({
         existingPatientId,
         patient: {
@@ -175,7 +186,7 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
         refererId: refererId || null,
         doctorName: doctorName.trim(),
         partnerPriceApplied: partnerPrice,
-        visitDate: pastDateEnabled ? new Date(pastDate).toISOString() : undefined,
+        visitDate: normalizedVisitDate,
         items: selectedLines.map((l) => ({ kind: l.kind, id: l.id, itemDiscount: l.itemDiscount })),
         visitDiscount,
         payments: payments.filter((p) => p.amount > 0),

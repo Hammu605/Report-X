@@ -28,8 +28,20 @@ export function validateTestGroupInput(input: TestGroupValidationInput): string 
     seenParamCodes.add(upper);
 
     for (const r of p.ranges) {
+      if (!Number.isFinite(r.ageMinDays) || r.ageMinDays < 0) {
+        return `Invalid Age min (${r.ageMinDays}) in ${p.name}.`;
+      }
+      if (!Number.isFinite(r.ageMaxDays) || r.ageMaxDays < 0) {
+        return `Invalid Age max (${r.ageMaxDays}) in ${p.name}.`;
+      }
       if (r.ageMinDays > r.ageMaxDays) {
         return `Age min (${r.ageMinDays}d) cannot exceed Age max (${r.ageMaxDays}d) in ${p.name}.`;
+      }
+      if (r.low !== null && r.low !== undefined && !Number.isFinite(r.low)) {
+        return `Invalid Low reference bound in ${p.name}.`;
+      }
+      if (r.high !== null && r.high !== undefined && !Number.isFinite(r.high)) {
+        return `Invalid High reference bound in ${p.name}.`;
       }
       if (
         r.low !== null &&

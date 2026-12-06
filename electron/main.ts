@@ -4,6 +4,7 @@ import path from 'node:path';
 import { resolveDataDirectory } from './dataPath';
 import { LabRepository, type JsonBackupBundle } from './db/repositories';
 import { SqliteStore } from './db/sqliteStore';
+import { writeTempHtmlFile } from './tempPrintFile';
 
 app.commandLine.appendSwitch('start-maximized');
 
@@ -20,10 +21,16 @@ async function withHiddenPrintWindow<T>(html: string, fn: (win: BrowserWindow) =
       contextIsolation: true,
     },
   });
+  const tmpHtmlPath = writeTempHtmlFile(html, app.getPath('temp'));
   try {
-    await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    await printWin.loadFile(tmpHtmlPath);
     return await fn(printWin);
   } finally {
+    try {
+      if (fs.existsSync(tmpHtmlPath)) fs.unlinkSync(tmpHtmlPath);
+    } catch {
+      // ignore temp cleanup failure
+    }
     if (!printWin.isDestroyed()) {
       printWin.close();
     }

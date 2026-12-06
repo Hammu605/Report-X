@@ -23,6 +23,11 @@ export function getGreetingForHour(hour: number): string {
   return 'Good evening, Admin';
 }
 
+export function toLocalDateTimeInputValue(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function formatDateShort(iso?: string | null): string {
   if (!iso) return '-';
   const d = new Date(iso);

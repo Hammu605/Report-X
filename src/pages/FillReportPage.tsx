@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ChevronDown, ChevronUp, MessageSquarePlus, Printer } from 'lucide-react';
 import PrintPreviewModal from '../components/PrintPreviewModal';
 import { labApi } from '../lib/api';
-import { applyDerivedAndFlags, computeFillProgress } from '../lib/clinicalHelpers';
+import { applyDerivedAndFlags, computeFillProgress, DEFAULT_MARK_ALL_COMPLETE } from '../lib/clinicalHelpers';
 import { formatDateTimeShort } from '../lib/format';
 import { validateDlcSum } from '../shared/calculations';
 import type { LabSettings, VisitDetail, VisitTestDetail } from '../shared/types';
@@ -18,7 +18,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
   const [tests, setTests] = useState<VisitTestDetail[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [noteOpen, setNoteOpen] = useState<Record<string, boolean>>({});
-  const [markAllComplete, setMarkAllComplete] = useState(true);
+  const [markAllComplete, setMarkAllComplete] = useState(DEFAULT_MARK_ALL_COMPLETE);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [singlePreviewId, setSinglePreviewId] = useState<string | null>(null);
@@ -80,7 +80,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
     setTests((prev) => prev.map((vt) => (vt.id === visitTestId ? { ...vt, remarks } : vt)));
   };
 
-  const handleSaveAll = async (): Promise<VisitDetail> => {
+  const handleSaveAll = async (forceComplete: boolean = markAllComplete): Promise<VisitDetail> => {
     setSaving(true);
     try {
       const updates = tests.map((vt) => ({
@@ -88,7 +88,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
         remarks: vt.remarks,
         results: vt.results.map((r) => ({ resultId: r.id, value: r.value, note: r.note })),
       }));
-      const saved = await labApi.saveVisitResults(detail.id, updates, markAllComplete);
+      const saved = await labApi.saveVisitResults(detail.id, updates, forceComplete);
       setDetail(saved);
       setTests(saved.visitTests);
       setDirty(false);
@@ -161,7 +161,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
               <div className="flex items-center gap-3">
                 <button
                   onClick={async () => {
-                    await handleSaveAll();
+                    await handleSaveAll(false);
                     setSinglePreviewId(vt.id);
                   }}
                   className="text-xs font-medium text-blue-600 hover:underline inline-flex items-center gap-1"
@@ -260,7 +260,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
             Save & Back
           </button>
           <button
-            onClick={handleSaveAll}
+            onClick={() => handleSaveAll()}
             disabled={saving}
             className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm"
           >

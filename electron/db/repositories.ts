@@ -118,6 +118,16 @@ const BACKUP_TABLES = [
   'payments',
 ] as const;
 
+function toLocalIso(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function toLocalDateStr(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 export class LabRepository {
   constructor(private readonly store: SqliteStore) {}
 
@@ -311,7 +321,7 @@ export class LabRepository {
 
   registerVisit(input: RegisterVisitInput): VisitDetail {
     return this.store.transaction(() => {
-      const now = new Date().toISOString();
+      const now = toLocalIso();
       const visitDate = input.visitDate || now;
       const settings = this.getSettings();
 
@@ -431,7 +441,7 @@ export class LabRepository {
           this.store.run(
             `INSERT INTO payments (id, visit_id, amount, mode, is_refund, paid_at, note, created_at, updated_at, sync_dirty)
              VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 1)`,
-            [randomUUID(), visitId, pay.amount, pay.mode, now, pay.note ?? '', now, now],
+            [randomUUID(), visitId, pay.amount, pay.mode, visitDate, pay.note ?? '', now, now],
           );
         }
       }
@@ -516,14 +526,25 @@ export class LabRepository {
 
   recordPayment(visitId: string, payment: PaymentInput): VisitDetail {
     return this.store.transaction(() => {
-      const now = new Date().toISOString();
+      const visit = this.store.queryOne<{ paid_amount: number }>(
+        'SELECT paid_amount FROM visits WHERE id = ? AND deleted_at IS NULL',
+        [visitId],
+      );
+      if (!visit) throw new Error('Visit not found.');
+      const amt = Math.max(0, Number(payment.amount) || 0);
+      if (amt <= 0) throw new Error('Amount must be greater than 0.');
+      if (payment.isRefund && amt > Number(visit.paid_amount ?? 0)) {
+        throw new Error(`Refund amount (${amt}) cannot exceed paid amount (${visit.paid_amount}).`);
+      }
+
+      const now = toLocalIso();
       this.store.run(
         `INSERT INTO payments (id, visit_id, amount, mode, is_refund, paid_at, note, created_at, updated_at, sync_dirty)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         [
           randomUUID(),
           visitId,
-          Math.max(0, payment.amount),
+          amt,
           payment.mode ?? 'Cash',
           payment.isRefund ? 1 : 0,
           now,
@@ -709,10 +730,40 @@ export class LabRepository {
     const clauses = ['v.deleted_at IS NULL'];
     if (filter === 'pending') clauses.push("v.status != 'completed'");
     if (filter === 'completed') clauses.push("v.status = 'completed'");
-    return this.listPatients({ status: filter === 'completed' ? 'completed' : undefined }).filter((row) => {
-      if (filter === 'pending') return row.status !== 'completed';
-      if (filter === 'completed') return row.status === 'completed';
-      return true;
+    const visits = this.store.queryAll<Record<string, unknown>>(
+      `SELECT * FROM visits v WHERE ${clauses.join(' AND ')} ORDER BY v.visit_date DESC, v.created_at DESC LIMIT 300`,
+    );
+    return visits.map((v) => {
+      const tests = this.store.queryAll<Record<string, unknown>>(
+        'SELECT id, group_code, group_name, status, sample_collected FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY created_at ASC',
+        [String(v.id)],
+      );
+      const total = Number(v.total ?? 0);
+      const paid = Number(v.paid_amount ?? 0);
+      return {
+        visitId: String(v.id),
+        patientId: String(v.patient_id),
+        uid: String(v.snap_uid),
+        fullName: String(v.snap_full_name),
+        title: String(v.snap_title ?? ''),
+        age: Number(v.snap_age ?? 0),
+        ageUnit: String(v.snap_age_unit ?? 'Years') as VisitListRow['ageUnit'],
+        gender: String(v.snap_gender ?? 'Male') as Gender,
+        mobile: String(v.snap_mobile ?? ''),
+        refererName: String(v.referer_name ?? 'SELF'),
+        invoiceNo: String(v.invoice_no),
+        visitDate: String(v.visit_date),
+        total,
+        balance: Math.max(0, Math.round((total - paid) * 100) / 100),
+        status: String(v.status ?? 'pending') as VisitListRow['status'],
+        tests: tests.map((t) => ({
+          id: String(t.id),
+          code: String(t.group_code),
+          name: String(t.group_name),
+          status: String(t.status) as 'pending' | 'completed',
+          sampleCollected: Number(t.sample_collected ?? 0) === 1,
+        })),
+      };
     });
   }
 
@@ -1128,8 +1179,8 @@ export class LabRepository {
   }
 
   getDashboardStats(range: 'today' | '7d' | '30d'): DashboardStats {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const todayStr = toLocalDateStr();
+    const yesterday = toLocalDateStr(new Date(Date.now() - 86400000));
     const cutoff = range === 'today' ? todayStr : this.computeRangeCutoff(range)!;
 
     const visits = this.store.queryAll<Record<string, unknown>>(
@@ -1308,10 +1359,16 @@ export class LabRepository {
   }
 
   restoreJsonBackup(bundle: JsonBackupBundle): void {
-    if (!bundle || bundle.version !== 1 || !bundle.tables || !Array.isArray(bundle.tables.settings)) {
-      throw new Error('Invalid Report-X JSON backup bundle.');
+    if (
+      !bundle ||
+      bundle.version !== 1 ||
+      !bundle.tables ||
+      !Array.isArray(bundle.tables.settings) ||
+      bundle.tables.settings.length === 0
+    ) {
+      throw new Error('Invalid Report-X JSON backup bundle (missing settings).');
     }
-    this.store.createDailyBackupIfNeeded();
+    this.store.createPreRestoreBackup();
     this.store.transaction(() => {
       for (const table of [...BACKUP_TABLES].reverse()) {
         this.store.run(`DELETE FROM ${table}`);
@@ -1461,7 +1518,7 @@ export class LabRepository {
   private computeRangeCutoff(range: '7d' | '30d' | 'all'): string | null {
     if (range === 'all') return null;
     const days = range === '7d' ? 6 : 29;
-    return new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    return toLocalDateStr(new Date(Date.now() - days * 86400000));
   }
 
   private mapPatientRow(r: Record<string, unknown>): Patient {
