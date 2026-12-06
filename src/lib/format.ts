@@ -1,0 +1,64 @@
+export type AppRoute =
+  | 'dashboard'
+  | 'registration'
+  | 'reports'
+  | 'patients'
+  | 'patient-detail'
+  | 'fill-report'
+  | 'sample-collection'
+  | 'test-groups'
+  | 'test-packages'
+  | 'analytics'
+  | 'referers'
+  | 'settings';
+
+export function formatCurrencyINR(amount: number): string {
+  const num = Number.isFinite(amount) ? amount : 0;
+  return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function getGreetingForHour(hour: number): string {
+  if (hour < 12) return 'Good morning, Admin';
+  if (hour < 17) return 'Good afternoon, Admin';
+  return 'Good evening, Admin';
+}
+
+export function formatDateShort(iso?: string | null): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export function formatDateTimeShort(iso?: string | null): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+const ROUTE_TITLES: Record<AppRoute, string> = {
+  dashboard: 'Dashboard',
+  registration: 'New Registration',
+  reports: 'Reports',
+  patients: 'Patients',
+  'patient-detail': 'Patient Detail',
+  'fill-report': 'Fill Report',
+  'sample-collection': 'Sample Collection',
+  'test-groups': 'Test Groups',
+  'test-packages': 'Test Packages',
+  analytics: 'Analytics',
+  referers: 'Referers',
+  settings: 'Settings',
+};
+
+export function getRouteTitle(route: AppRoute): string {
+  return ROUTE_TITLES[route] ?? 'Report-X';
+}
