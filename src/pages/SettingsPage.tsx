@@ -1,23 +1,32 @@
 import { useEffect, useState } from 'react';
-import { Download, HardDrive, ImagePlus, Save, Upload } from 'lucide-react';
+import { Download, HardDrive, ImagePlus, Save, ShieldCheck, Upload } from 'lucide-react';
 import { labApi } from '../lib/api';
-import type { LabSettings, ReceiptFormat } from '../shared/types';
+import type { AuditLogEntry, LabSettings, ReceiptFormat } from '../shared/types';
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<LabSettings | null>(null);
   const [runtime, setRuntime] = useState<{ isPortable: boolean; dataDir: string; version: string } | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([labApi.getSettings(), labApi.getRuntimeInfo()]).then(([s, r]) => {
-      setSettings(s);
-      setRuntime(r);
-    });
+    Promise.all([labApi.getSettings(), labApi.getRuntimeInfo(), labApi.listAuditLogs({ limit: 30 })])
+      .then(([s, r, logs]) => {
+        setSettings(s);
+        setRuntime(r);
+        setAuditLogs(logs);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load settings'));
   }, []);
 
   if (!settings) {
-    return <div className="p-8 text-sm text-slate-400">Loading settings...</div>;
+    return (
+      <div className="p-8 text-sm text-slate-400">
+        {error ? <span className="text-rose-600">{error}</span> : 'Loading settings...'}
+      </div>
+    );
   }
 
   const update = <K extends keyof LabSettings>(key: K, val: LabSettings[K]) => {
@@ -27,10 +36,13 @@ export default function SettingsPage() {
   const handleSave = async () => {
     setSaving(true);
     setMessage(null);
+    setError(null);
     try {
       const saved = await labApi.updateSettings(settings);
       setSettings(saved);
       setMessage('Settings saved cleanly.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save settings');
     } finally {
       setSaving(false);
     }
@@ -52,6 +64,12 @@ export default function SettingsPage() {
           {saving ? 'Saving...' : 'Save Settings'}
         </button>
       </div>
+
+      {error && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+          {error}
+        </div>
+      )}
 
       {message && (
         <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
@@ -266,8 +284,13 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={async () => {
-                const res = await labApi.backupExport();
-                if (res.saved) setMessage(`Backup exported to ${res.filePath}`);
+                setError(null);
+                try {
+                  const res = await labApi.backupExport();
+                  if (res.saved) setMessage(`Backup exported to ${res.filePath}`);
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'Backup export failed');
+                }
               }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 rounded-lg text-xs font-medium hover:bg-slate-50"
             >
@@ -276,11 +299,20 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={async () => {
-                const res = await labApi.backupImport();
-                if (res.restored) {
-                  setMessage(`Backup restored from ${res.filePath}`);
-                  const fresh = await labApi.getSettings();
-                  setSettings(fresh);
+                setError(null);
+                try {
+                  const res = await labApi.backupImport();
+                  if (res.restored) {
+                    setMessage(`Backup restored from ${res.filePath}`);
+                    const [fresh, logs] = await Promise.all([
+                      labApi.getSettings(),
+                      labApi.listAuditLogs({ limit: 30 }),
+                    ]);
+                    setSettings(fresh);
+                    setAuditLogs(logs);
+                  }
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'Backup restore failed');
                 }
               }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800"
@@ -288,6 +320,30 @@ export default function SettingsPage() {
               <Upload className="w-3.5 h-3.5" /> Restore Backup
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Audit Trail */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-blue-600" />
+          <h2 className="font-semibold text-slate-900 text-sm">Recent Audit Trail</h2>
+        </div>
+        <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 text-xs">
+          {auditLogs.map((log) => (
+            <div key={log.id} className="py-2 flex items-center justify-between gap-3">
+              <div>
+                <span className="font-mono font-semibold text-blue-700 mr-2">{log.action}</span>
+                <span className="text-slate-700">{log.summary}</span>
+              </div>
+              <span className="text-slate-400 whitespace-nowrap">
+                {log.actor} • {new Date(log.createdAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })}
+              </span>
+            </div>
+          ))}
+          {auditLogs.length === 0 && (
+            <div className="py-4 text-center text-slate-400">No audit events recorded yet.</div>
+          )}
         </div>
       </div>
     </div>

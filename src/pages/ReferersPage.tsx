@@ -9,6 +9,7 @@ export default function ReferersPage() {
   const [commissions, setCommissions] = useState<RefererCommissionRow[]>([]);
   const [range, setRange] = useState<'7d' | '30d' | 'all'>('30d');
   const [modalOpen, setModalOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const [editId, setEditId] = useState<string | undefined>(undefined);
   const [name, setName] = useState('');
@@ -18,9 +19,14 @@ export default function ReferersPage() {
   const [notes, setNotes] = useState('');
 
   const load = async () => {
-    const [r, c] = await Promise.all([labApi.listReferers(), labApi.getRefererCommissionReport(range)]);
-    setReferers(r);
-    setCommissions(c);
+    setError(null);
+    try {
+      const [r, c] = await Promise.all([labApi.listReferers(), labApi.getRefererCommissionReport(range)]);
+      setReferers(r);
+      setCommissions(c);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load referers');
+    }
   };
 
   useEffect(() => {
@@ -38,17 +44,25 @@ export default function ReferersPage() {
   };
 
   const handleSave = async () => {
-    if (!name.trim()) return;
-    await labApi.upsertReferer({
-      id: editId,
-      name: name.trim(),
-      phone: phone.trim(),
-      clinic: clinic.trim(),
-      commissionPercent: Number(commissionPercent) || 0,
-      notes: notes.trim(),
-    });
-    setModalOpen(false);
-    load();
+    if (!name.trim()) {
+      setError('Referer name is required.');
+      return;
+    }
+    setError(null);
+    try {
+      await labApi.upsertReferer({
+        id: editId,
+        name: name.trim(),
+        phone: phone.trim(),
+        clinic: clinic.trim(),
+        commissionPercent: Number(commissionPercent) || 0,
+        notes: notes.trim(),
+      });
+      setModalOpen(false);
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save referer');
+    }
   };
 
   return (
@@ -81,6 +95,10 @@ export default function ReferersPage() {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         <table className="w-full text-sm">
@@ -119,8 +137,13 @@ export default function ReferersPage() {
                     )}
                     <button
                       onClick={async () => {
-                        await labApi.deleteReferer(row.refererId);
-                        load();
+                        setError(null);
+                        try {
+                          await labApi.deleteReferer(row.refererId);
+                          load();
+                        } catch (e) {
+                          setError(e instanceof Error ? e.message : 'Failed to delete referer');
+                        }
                       }}
                       className="p-1 text-slate-400 hover:text-rose-600"
                     >

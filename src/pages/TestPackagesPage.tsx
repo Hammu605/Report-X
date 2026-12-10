@@ -8,6 +8,7 @@ export default function TestPackagesPage() {
   const [packages, setPackages] = useState<TestPackage[]>([]);
   const [groups, setGroups] = useState<TestGroup[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const [editId, setEditId] = useState<string | undefined>(undefined);
   const [code, setCode] = useState('');
@@ -18,9 +19,14 @@ export default function TestPackagesPage() {
   const [groupIds, setGroupIds] = useState<string[]>([]);
 
   const load = async () => {
-    const [p, g] = await Promise.all([labApi.listPackages(), labApi.listTestGroups()]);
-    setPackages(p);
-    setGroups(g);
+    setError(null);
+    try {
+      const [p, g] = await Promise.all([labApi.listPackages(), labApi.listTestGroups()]);
+      setPackages(p);
+      setGroups(g);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load packages');
+    }
   };
 
   useEffect(() => {
@@ -39,19 +45,27 @@ export default function TestPackagesPage() {
   };
 
   const handleSave = async () => {
-    if (!code.trim() || !name.trim()) return;
-    await labApi.upsertPackage({
-      id: editId,
-      code: code.trim(),
-      name: name.trim(),
-      description: description.trim(),
-      mrp: Number(mrp) || 0,
-      partnerPrice: Number(partnerPrice) || 0,
-      groupIds,
-      active: true,
-    });
-    setModalOpen(false);
-    load();
+    if (!code.trim() || !name.trim()) {
+      setError('Package code and name are required.');
+      return;
+    }
+    setError(null);
+    try {
+      await labApi.upsertPackage({
+        id: editId,
+        code: code.trim(),
+        name: name.trim(),
+        description: description.trim(),
+        mrp: Number(mrp) || 0,
+        partnerPrice: Number(partnerPrice) || 0,
+        groupIds,
+        active: true,
+      });
+      setModalOpen(false);
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save package');
+    }
   };
 
   return (
@@ -69,6 +83,10 @@ export default function TestPackagesPage() {
         </button>
       </div>
 
+      {error && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {packages.map((pkg) => (
           <div key={pkg.id} className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between">
@@ -81,8 +99,13 @@ export default function TestPackagesPage() {
                   </button>
                   <button
                     onClick={async () => {
-                      await labApi.deletePackage(pkg.id);
-                      load();
+                      setError(null);
+                      try {
+                        await labApi.deletePackage(pkg.id);
+                        load();
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : 'Failed to delete package');
+                      }
                     }}
                     className="p-1 text-slate-400 hover:text-rose-600"
                   >
