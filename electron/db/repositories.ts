@@ -197,8 +197,27 @@ export class LabRepository {
       nextUid: Number(row.next_uid ?? 45001),
       invoicePrefix: String(row.invoice_prefix ?? 'INV-'),
       nextInvoiceNo: Number(row.next_invoice_no ?? 1001),
+      fullPageImageDataUrl: String(row.full_page_image_data_url ?? ''),
+      headerHeightMm: Number(row.header_height_mm ?? 10),
+      footerHeightMm: Number(row.footer_height_mm ?? 10),
+      sidePaddingMm: Number(row.side_padding_mm ?? 5),
+      signatureOnLetterhead: Number(row.signature_on_letterhead ?? 1) === 1,
+      doctorNameOnLetterhead: Number(row.doctor_name_on_letterhead ?? 1) === 1,
+      signatureOnPlain: Number(row.signature_on_plain ?? 1) === 1,
+      doctorNameOnPlain: Number(row.doctor_name_on_plain ?? 1) === 1,
+      fontSizePx: Number(row.font_size_px ?? 10),
+      lineSpacing: Number(row.line_spacing ?? 0),
+      abnormalValueStyle: (String(row.abnormal_value_style ?? 'bold') as LabSettings['abnormalValueStyle']),
+      abnormalSymbolStyle: (String(row.abnormal_symbol_style ?? 'letters') as LabSettings['abnormalSymbolStyle']),
+      abnormalColorScheme: (String(row.abnormal_color_scheme ?? 'red-blue') as LabSettings['abnormalColorScheme']),
+      signatoriesJson: String(row.signatories_json ?? '[]'),
+      invoiceHeaderJson: String(row.invoice_header_json ?? '{}'),
       updatedAt: String(row.updated_at ?? ''),
     };
+  }
+
+  syncSeedCatalogue(): { addedGroups: number; addedPackages: number; totalGroups: number } {
+    return this.store.syncSeedCatalogue();
   }
 
   updateSettings(patch: Partial<LabSettings>): LabSettings {
@@ -219,6 +238,10 @@ export class LabRepository {
         show_qr_code = ?, show_barcode = ?, show_test_method = ?, show_page_numbers = ?, show_collected_reported_times = ?, show_draft_watermark = ?,
         receipt_format_default = ?, barcode_width_mm = ?, barcode_height_mm = ?,
         uid_prefix = ?, next_uid = ?, invoice_prefix = ?, next_invoice_no = ?,
+        full_page_image_data_url = ?, header_height_mm = ?, footer_height_mm = ?, side_padding_mm = ?,
+        signature_on_letterhead = ?, doctor_name_on_letterhead = ?, signature_on_plain = ?, doctor_name_on_plain = ?,
+        font_size_px = ?, line_spacing = ?, abnormal_value_style = ?, abnormal_symbol_style = ?, abnormal_color_scheme = ?,
+        signatories_json = ?, invoice_header_json = ?,
         updated_at = ?, sync_dirty = 1
       WHERE id = ?`,
       [
@@ -272,6 +295,21 @@ export class LabRepository {
         merged.nextUid,
         merged.invoicePrefix,
         merged.nextInvoiceNo,
+        merged.fullPageImageDataUrl ?? '',
+        merged.headerHeightMm ?? 10,
+        merged.footerHeightMm ?? 10,
+        merged.sidePaddingMm ?? 5,
+        merged.signatureOnLetterhead === false ? 0 : 1,
+        merged.doctorNameOnLetterhead === false ? 0 : 1,
+        merged.signatureOnPlain === false ? 0 : 1,
+        merged.doctorNameOnPlain === false ? 0 : 1,
+        merged.fontSizePx ?? 10,
+        merged.lineSpacing ?? 0,
+        merged.abnormalValueStyle ?? 'bold',
+        merged.abnormalSymbolStyle ?? 'letters',
+        merged.abnormalColorScheme ?? 'red-blue',
+        merged.signatoriesJson ?? '[]',
+        merged.invoiceHeaderJson ?? '{}',
         merged.updatedAt,
         merged.id,
       ],

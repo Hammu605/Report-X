@@ -12,6 +12,33 @@ export type PageOrientation = 'portrait' | 'landscape';
 export type RowDensity = 'compact' | 'normal' | 'spacious';
 export type HeaderStyle = 'classic_split' | 'centered' | 'minimal' | 'custom_banner';
 export type WestgardStatus = 'in_control' | 'warning_2s' | 'reject_3s';
+export type AbnormalValueStyle = 'none' | 'bold' | 'underline' | 'bold-underline';
+export type AbnormalSymbolStyle = 'off' | 'arrows' | 'letters' | 'triangles';
+export type AbnormalColorScheme = 'off' | 'red-blue' | 'red' | 'red-green';
+
+export interface PageSetupSignatory {
+  signatureImageDataUrl: string;
+  title: string;
+  subTitle: string;
+}
+
+export interface InvoiceHeaderLine {
+  text: string;
+  fontSizePx: number;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  align: 'left' | 'center' | 'right';
+  color: string;
+}
+
+export interface InvoiceHeaderConfig {
+  logoImageDataUrl: string;
+  logoSide: 'left' | 'right';
+  headerHeightCm: number;
+  headerPaddingMm: number;
+  headerTexts: InvoiceHeaderLine[];
+}
 
 export interface LabSettings {
   id: string;
@@ -58,6 +85,21 @@ export interface LabSettings {
   showPageNumbers: boolean;
   showCollectedReportedTimes: boolean;
   showDraftWatermark: boolean;
+  fullPageImageDataUrl?: string;
+  headerHeightMm?: number;
+  footerHeightMm?: number;
+  sidePaddingMm?: number;
+  signatureOnLetterhead?: boolean;
+  doctorNameOnLetterhead?: boolean;
+  signatureOnPlain?: boolean;
+  doctorNameOnPlain?: boolean;
+  fontSizePx?: number;
+  lineSpacing?: number;
+  abnormalValueStyle?: AbnormalValueStyle;
+  abnormalSymbolStyle?: AbnormalSymbolStyle;
+  abnormalColorScheme?: AbnormalColorScheme;
+  signatoriesJson?: string;
+  invoiceHeaderJson?: string;
   receiptFormatDefault: ReceiptFormat;
   barcodeWidthMm: number;
   barcodeHeightMm: number;

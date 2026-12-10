@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('labApi', {
   listAuditLogs: (filters?: unknown) => invoke('lab:listAuditLogs', filters),
 
   listTestGroups: () => invoke('lab:listTestGroups'),
+  syncSeedCatalogue: () => invoke('lab:syncSeedCatalogue'),
   upsertTestGroup: (input: unknown) => invoke('lab:upsertTestGroup', input),
   deleteTestGroup: (id: string) => invoke('lab:deleteTestGroup', id),
   listTestCategories: () => invoke('lab:listTestCategories'),

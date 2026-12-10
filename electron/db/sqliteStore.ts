@@ -79,6 +79,21 @@ CREATE TABLE IF NOT EXISTS settings (
   next_uid INTEGER NOT NULL DEFAULT 45001,
   invoice_prefix TEXT NOT NULL DEFAULT 'INV-',
   next_invoice_no INTEGER NOT NULL DEFAULT 1001,
+  full_page_image_data_url TEXT NOT NULL DEFAULT '',
+  header_height_mm REAL NOT NULL DEFAULT 10,
+  footer_height_mm REAL NOT NULL DEFAULT 10,
+  side_padding_mm REAL NOT NULL DEFAULT 5,
+  signature_on_letterhead INTEGER NOT NULL DEFAULT 1,
+  doctor_name_on_letterhead INTEGER NOT NULL DEFAULT 1,
+  signature_on_plain INTEGER NOT NULL DEFAULT 1,
+  doctor_name_on_plain INTEGER NOT NULL DEFAULT 1,
+  font_size_px INTEGER NOT NULL DEFAULT 10,
+  line_spacing REAL NOT NULL DEFAULT 0,
+  abnormal_value_style TEXT NOT NULL DEFAULT 'bold',
+  abnormal_symbol_style TEXT NOT NULL DEFAULT 'letters',
+  abnormal_color_scheme TEXT NOT NULL DEFAULT 'red-blue',
+  signatories_json TEXT NOT NULL DEFAULT '[]',
+  invoice_header_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT,
@@ -495,6 +510,42 @@ export class SqliteStore {
     this.ensureColumn('settings', 'deleted_at', 'TEXT');
     this.ensureColumn('settings', 'sync_dirty', 'INTEGER NOT NULL DEFAULT 1');
 
+    // v1.2.0 Reportify Pro Page Setup columns
+    this.ensureColumn('settings', 'full_page_image_data_url', "TEXT NOT NULL DEFAULT ''");
+    const addedHeaderHeight = this.ensureColumn('settings', 'header_height_mm', 'REAL NOT NULL DEFAULT 10');
+    const addedFooterHeight = this.ensureColumn('settings', 'footer_height_mm', 'REAL NOT NULL DEFAULT 10');
+    const addedSidePadding = this.ensureColumn('settings', 'side_padding_mm', 'REAL NOT NULL DEFAULT 5');
+    this.ensureColumn('settings', 'signature_on_letterhead', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'doctor_name_on_letterhead', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'signature_on_plain', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'doctor_name_on_plain', 'INTEGER NOT NULL DEFAULT 1');
+    const addedFontPx = this.ensureColumn('settings', 'font_size_px', 'INTEGER NOT NULL DEFAULT 10');
+    this.ensureColumn('settings', 'line_spacing', 'REAL NOT NULL DEFAULT 0');
+    this.ensureColumn('settings', 'abnormal_value_style', "TEXT NOT NULL DEFAULT 'bold'");
+    this.ensureColumn('settings', 'abnormal_symbol_style', "TEXT NOT NULL DEFAULT 'letters'");
+    this.ensureColumn('settings', 'abnormal_color_scheme', "TEXT NOT NULL DEFAULT 'red-blue'");
+    this.ensureColumn('settings', 'signatories_json', "TEXT NOT NULL DEFAULT '[]'");
+    this.ensureColumn('settings', 'invoice_header_json', "TEXT NOT NULL DEFAULT '{}'");
+
+    // Preserve customized v1.1 margins & font size when upgrading an older settings row
+    if (addedHeaderHeight && addedFooterHeight && addedSidePadding) {
+      this.db.run(
+        `UPDATE settings SET
+          header_height_mm = CASE WHEN letterhead_default = 0 THEN letterhead_top_margin_mm ELSE margin_top_mm END,
+          footer_height_mm = CASE WHEN letterhead_default = 0 THEN letterhead_bottom_margin_mm ELSE margin_bottom_mm END,
+          side_padding_mm = CASE
+            WHEN letterhead_default = 0 THEN letterhead_left_margin_mm
+            WHEN margin_left_mm != 12 THEN margin_left_mm
+            ELSE 5
+          END`,
+      );
+    }
+    if (addedFontPx) {
+      this.db.run(
+        `UPDATE settings SET font_size_px = MAX(8, MIN(13, CAST(ROUND(font_size_pt) AS INTEGER))) WHERE font_size_pt != 10.5`,
+      );
+    }
+
     // test_categories & test_groups
     this.ensureColumn('test_categories', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('test_groups', 'default_remarks', "TEXT NOT NULL DEFAULT ''");
@@ -518,14 +569,23 @@ export class SqliteStore {
     }
   }
 
-  private ensureSeedCatalogueUpToDate(now: string): void {
+  syncSeedCatalogue(): { addedGroups: number; addedPackages: number; totalGroups: number } {
+    const result = this.ensureSeedCatalogueUpToDate(new Date().toISOString());
+    this.persist();
+    return result;
+  }
+
+  private ensureSeedCatalogueUpToDate(now: string): { addedGroups: number; addedPackages: number; totalGroups: number } {
     const existingRows = this.queryAll<{ id: string; code: string }>('SELECT id, code FROM test_groups');
     const groupIdByCode = new Map<string, string>(existingRows.map((r) => [r.code, r.id]));
+    let addedGroups = 0;
+    let addedPackages = 0;
 
     this.db.run('BEGIN TRANSACTION');
     try {
       for (const grp of SEED_TEST_GROUPS) {
         if (groupIdByCode.has(grp.code)) continue;
+        addedGroups += 1;
         const groupId = randomUUID();
         groupIdByCode.set(grp.code, groupId);
         this.run(
@@ -599,6 +659,7 @@ export class SqliteStore {
       const existingPkgCodes = new Set(existingPkgRows.map((p) => p.code));
       for (const pkg of SEED_TEST_PACKAGES) {
         if (existingPkgCodes.has(pkg.code)) continue;
+        addedPackages += 1;
         const pkgId = randomUUID();
         this.run(
           `INSERT INTO test_packages (
@@ -636,6 +697,8 @@ export class SqliteStore {
       }
 
       this.db.run('COMMIT');
+      const totalRow = this.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM test_groups WHERE deleted_at IS NULL');
+      return { addedGroups, addedPackages, totalGroups: Number(totalRow?.cnt ?? groupIdByCode.size) };
     } catch (err) {
       this.db.run('ROLLBACK');
       throw err;

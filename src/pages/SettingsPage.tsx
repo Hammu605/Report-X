@@ -34,7 +34,26 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
   }
 
   const update = <K extends keyof LabSettings>(key: K, val: LabSettings[K]) => {
-    setSettings((prev) => (prev ? { ...prev, [key]: val } : prev));
+    setSettings((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, [key]: val };
+      if (key === 'doctorName' || key === 'doctorQualification' || key === 'signatureDataUrl') {
+        try {
+          const sigs = prev.signatoriesJson ? JSON.parse(prev.signatoriesJson) : [];
+          if (Array.isArray(sigs) && sigs.length > 0) {
+            sigs[0] = {
+              signatureImageDataUrl: key === 'signatureDataUrl' ? String(val) : String(sigs[0]?.signatureImageDataUrl ?? prev.signatureDataUrl ?? ''),
+              title: key === 'doctorName' ? String(val) : String(sigs[0]?.title ?? prev.doctorName ?? ''),
+              subTitle: key === 'doctorQualification' ? String(val) : String(sigs[0]?.subTitle ?? prev.doctorQualification ?? ''),
+            };
+            next.signatoriesJson = JSON.stringify(sigs);
+          }
+        } catch {
+          // ignore malformed signatoriesJson
+        }
+      }
+      return next;
+    });
   };
 
   const handleSave = async () => {
@@ -235,7 +254,7 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
           <div className="flex items-center justify-between gap-2 p-3 border border-blue-100 bg-blue-50/70 rounded-xl">
             <div className="text-xs text-slate-700 flex items-center gap-2">
               <Sliders className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>Paper size, 4-side margins, header & dual signature</span>
+              <span>A4 letterhead, header/footer margins, signatories & invoice header</span>
             </div>
             {onOpenPageSetup && (
               <button

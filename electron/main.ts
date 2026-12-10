@@ -102,6 +102,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:listAuditLogs', (_e, filters) => getRepo().listAuditLogs(filters));
 
   ipcMain.handle('lab:listTestGroups', () => getRepo().listTestGroups());
+  ipcMain.handle('lab:syncSeedCatalogue', () => getRepo().syncSeedCatalogue());
   ipcMain.handle('lab:upsertTestGroup', (_e, input) => getRepo().upsertTestGroup(input));
   ipcMain.handle('lab:deleteTestGroup', (_e, id: string) => getRepo().deleteTestGroup(id));
   ipcMain.handle('lab:listTestCategories', () => getRepo().listTestCategories());

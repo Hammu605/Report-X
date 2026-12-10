@@ -1,4 +1,7 @@
 import type {
+  AbnormalColorScheme,
+  AbnormalSymbolStyle,
+  AbnormalValueStyle,
   AgeUnit,
   BillingLineInput,
   Gender,
@@ -9,6 +12,31 @@ import type {
   VisitTotals,
   WestgardStatus,
 } from './types';
+
+export function formatAbnormalDisplay(
+  flag: ResultFlag,
+  style: AbnormalValueStyle = 'bold',
+  symbolStyle: AbnormalSymbolStyle = 'letters',
+  colorScheme: AbnormalColorScheme = 'red-blue',
+): { symbol: string; color: string; fontWeight: string; textDecoration: string } {
+  if (flag === 'normal') {
+    return { symbol: '', color: '#1e293b', fontWeight: '400', textDecoration: 'none' };
+  }
+  const isHigh = flag === 'high';
+  let symbol = '';
+  if (symbolStyle === 'arrows') symbol = isHigh ? '↑' : '↓';
+  else if (symbolStyle === 'letters') symbol = isHigh ? '[H]' : '[L]';
+  else if (symbolStyle === 'triangles') symbol = isHigh ? '▲' : '▼';
+
+  let color = '#0f172a';
+  if (colorScheme === 'red-blue') color = isHigh ? '#dc2626' : '#2563eb';
+  else if (colorScheme === 'red') color = '#dc2626';
+  else if (colorScheme === 'red-green') color = isHigh ? '#dc2626' : '#16a34a';
+
+  const fontWeight = style === 'bold' || style === 'bold-underline' ? '800' : '400';
+  const textDecoration = style === 'underline' || style === 'bold-underline' ? 'underline' : 'none';
+  return { symbol, color, fontWeight, textDecoration };
+}
 
 export function sanitizeFilename(raw: string): string {
   const cleaned = (raw ?? '')

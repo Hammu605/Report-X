@@ -1,6 +1,9 @@
+import { formatAbnormalDisplay } from './calculations';
 import { renderCode128Svg, renderQrSvg } from './codes';
 import type {
+  InvoiceHeaderConfig,
   LabSettings,
+  PageSetupSignatory,
   QcControl,
   QcEntry,
   ReceiptFormat,
@@ -50,7 +53,76 @@ interface ResolvedPageConfig {
   accentColor: string;
   fontFamily: string;
   fontSizePt: number;
+  fontSizeCss: string;
+  lineHeightCss: string;
   rowPadY: string;
+  hasFullPageLetterhead: boolean;
+  fullPageImageDataUrl: string;
+}
+
+function parseSignatories(raw?: string): PageSetupSignatory[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .slice(0, 3)
+      .map((item) => ({
+        signatureImageDataUrl: String(item?.signatureImageDataUrl ?? ''),
+        title: String(item?.title ?? ''),
+        subTitle: String(item?.subTitle ?? ''),
+      }))
+      .filter((s) => Boolean(s.signatureImageDataUrl || s.title.trim() || s.subTitle.trim()));
+  } catch {
+    return [];
+  }
+}
+
+function safeNum(val: unknown, fallback: number, min: number, max: number): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+function safeHexColor(val: unknown, fallback = '#0f172a'): string {
+  const s = String(val ?? '').trim();
+  return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : fallback;
+}
+
+function parseInvoiceHeader(raw?: string): InvoiceHeaderConfig | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const logoImageDataUrl = String(parsed.logoImageDataUrl ?? parsed.logoDataUrl ?? '');
+    const logoSide = parsed.logoSide === 'right' ? 'right' : 'left';
+    const rawHeightCm = parsed.headerHeightCm ?? (Number.isFinite(Number(parsed.headerHeightPx)) ? Number(parsed.headerHeightPx) / 37.8 : 2.5);
+    const rawPadMm = parsed.headerPaddingMm ?? (Number.isFinite(Number(parsed.innerMarginPx)) ? Number(parsed.innerMarginPx) / 3.78 : 3);
+    const headerHeightCm = safeNum(rawHeightCm, 2.5, 0.5, 10);
+    const headerPaddingMm = safeNum(rawPadMm, 3, 0, 30);
+    const headerTexts = Array.isArray(parsed.headerTexts)
+      ? parsed.headerTexts.map((line: Record<string, unknown>) => ({
+          text: String(line?.text ?? ''),
+          fontSizePx: safeNum(line?.fontSizePx, 12, 8, 36),
+          bold: Boolean(line?.bold),
+          italic: Boolean(line?.italic),
+          underline: Boolean(line?.underline),
+          align: (line?.align === 'center' || line?.align === 'right' ? line.align : 'left') as 'left' | 'center' | 'right',
+          color: safeHexColor(line?.color, '#0f172a'),
+        }))
+      : [];
+    if (!logoImageDataUrl && !headerTexts.some((l: { text: string }) => l.text.trim())) {
+      return null;
+    }
+    return {
+      logoImageDataUrl,
+      logoSide,
+      headerHeightCm,
+      headerPaddingMm,
+      headerTexts,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function resolvePageConfig(settings: LabSettings, letterhead: boolean): ResolvedPageConfig {
@@ -59,6 +131,13 @@ function resolvePageConfig(settings: LabSettings, letterhead: boolean): Resolved
   const rawColor = (settings.accentColor ?? '').trim();
   const accentColor = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : '#1e4fc2';
   const fontSizePt = Math.min(14, Math.max(8, Number(settings.fontSizePt) || 11));
+  const usePx = settings.fontSizePx !== undefined && Number(settings.fontSizePx) > 0;
+  const clampedPx = usePx ? Math.min(14, Math.max(8, Number(settings.fontSizePx))) : 0;
+  const fontSizeCss = usePx ? `${clampedPx}px` : `${fontSizePt}pt`;
+  const lineHeightCss =
+    settings.lineSpacing !== undefined && Number(settings.lineSpacing) > 0
+      ? String(Math.min(2, Math.max(0.8, Number(settings.lineSpacing))))
+      : '1.35';
   const chosenFont = (settings.fontFamily ?? 'Arial').trim().replace(/['";<>]/g, '');
   const resolvedFont = !chosenFont
     ? 'Arial, Helvetica, sans-serif'
@@ -66,17 +145,45 @@ function resolvePageConfig(settings: LabSettings, letterhead: boolean): Resolved
       ? chosenFont
       : `'${chosenFont}', Arial, Helvetica, sans-serif`;
 
+  const useUnifiedMargins = settings.headerHeightMm !== undefined;
+  const marginTopMm = useUnifiedMargins
+    ? Math.max(0, Number(settings.headerHeightMm) || 0)
+    : letterhead
+      ? (settings.marginTopMm ?? 10)
+      : (settings.letterheadTopMarginMm ?? 36);
+  const marginBottomMm = useUnifiedMargins
+    ? Math.max(0, Number(settings.footerHeightMm) || 0)
+    : letterhead
+      ? (settings.marginBottomMm ?? 12)
+      : (settings.letterheadBottomMarginMm ?? 22);
+  const sidePad = Math.max(0, Number(settings.sidePaddingMm) || 0);
+  const marginLeftMm = useUnifiedMargins
+    ? sidePad
+    : letterhead
+      ? (settings.marginLeftMm ?? 12)
+      : (settings.letterheadLeftMarginMm ?? 12);
+  const marginRightMm = useUnifiedMargins
+    ? sidePad
+    : letterhead
+      ? (settings.marginRightMm ?? 12)
+      : (settings.letterheadRightMarginMm ?? 12);
+  const fullPageImageDataUrl = (settings.fullPageImageDataUrl ?? '').trim();
+
   return {
     paperSize: settings.paperSize ?? 'A4',
     orientation: settings.orientation ?? 'portrait',
-    marginTopMm: letterhead ? (settings.marginTopMm ?? 10) : (settings.letterheadTopMarginMm ?? 36),
-    marginRightMm: letterhead ? (settings.marginRightMm ?? 12) : (settings.letterheadRightMarginMm ?? 12),
-    marginBottomMm: letterhead ? (settings.marginBottomMm ?? 12) : (settings.letterheadBottomMarginMm ?? 22),
-    marginLeftMm: letterhead ? (settings.marginLeftMm ?? 12) : (settings.letterheadLeftMarginMm ?? 12),
+    marginTopMm,
+    marginRightMm,
+    marginBottomMm,
+    marginLeftMm,
     accentColor,
     fontFamily: resolvedFont,
     fontSizePt,
+    fontSizeCss,
+    lineHeightCss,
     rowPadY,
+    hasFullPageLetterhead: Boolean(letterhead && fullPageImageDataUrl),
+    fullPageImageDataUrl,
   };
 }
 
@@ -192,30 +299,37 @@ function renderPatientMetaBox(
   `;
 }
 
-function renderTestGroupTable(vt: VisitTestDetail, cfg: ResolvedPageConfig, showTestMethod: boolean): string {
+function renderTestGroupTable(
+  vt: VisitTestDetail,
+  cfg: ResolvedPageConfig,
+  settings: LabSettings,
+  showTestMethod: boolean,
+): string {
   let lastHeading = '';
   const rowsHtml = vt.results
     .map((r) => {
       let headingRow = '';
       if (r.sectionHeading && r.sectionHeading !== lastHeading) {
         lastHeading = r.sectionHeading;
-        headingRow = `<tr><td colspan="4" style="padding:7px 4px 3px 4px;font-weight:700;font-size:${cfg.fontSizePt}pt;text-decoration:underline;color:#0f172a;">${esc(r.sectionHeading)}</td></tr>`;
+        headingRow = `<tr><td colspan="4" style="padding:7px 4px 3px 4px;font-weight:700;font-size:${cfg.fontSizeCss};text-decoration:underline;color:#0f172a;">${esc(r.sectionHeading)}</td></tr>`;
       }
-      const abnormal = r.flag === 'high' || r.flag === 'low';
-      const flagBadge =
-        r.flag === 'high'
-          ? ' <span style="color:#dc2626;font-size:0.88em;font-weight:700;">[H]</span>'
-          : r.flag === 'low'
-            ? ' <span style="color:#2563eb;font-size:0.88em;font-weight:700;">[L]</span>'
-            : '';
+      const abn = formatAbnormalDisplay(
+        r.flag,
+        settings.abnormalValueStyle,
+        settings.abnormalSymbolStyle,
+        settings.abnormalColorScheme,
+      );
+      const flagBadge = abn.symbol
+        ? ` <span style="color:${abn.color};font-size:0.88em;font-weight:700;">${esc(abn.symbol)}</span>`
+        : '';
       const noteHtml = r.note ? `<div style="font-size:0.86em;color:#64748b;margin-top:1px;">Note: ${esc(r.note)}</div>` : '';
       return `
         ${headingRow}
         <tr>
-          <td style="padding:${cfg.rowPadY} 6px;color:#0f172a;vertical-align:top;">${esc(r.parameterName)}${noteHtml}</td>
-          <td style="padding:${cfg.rowPadY} 6px;font-weight:${abnormal ? '800' : '400'};color:${abnormal ? '#0f172a' : '#1e293b'};vertical-align:top;">${esc(r.value || '-')}${flagBadge}</td>
-          <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;">${esc(r.unit)}</td>
-          <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;">${esc(r.refDisplay)}</td>
+          <td style="padding:${cfg.rowPadY} 6px;color:#0f172a;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.parameterName)}${noteHtml}</td>
+          <td style="padding:${cfg.rowPadY} 6px;vertical-align:top;line-height:${cfg.lineHeightCss};"><span style="font-weight:${abn.fontWeight};color:${abn.color};text-decoration:${abn.textDecoration};">${esc(r.value || '-')}</span>${flagBadge}</td>
+          <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.unit)}</td>
+          <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.refDisplay)}</td>
         </tr>
       `;
     })
@@ -243,7 +357,7 @@ function renderTestGroupTable(vt: VisitTestDetail, cfg: ResolvedPageConfig, show
         </thead>
         <tbody>
           <tr>
-            <td colspan="4" style="text-align:center;padding:7px 4px 2px 4px;font-size:${cfg.fontSizePt + 2}pt;font-weight:800;text-decoration:underline;color:#0f172a;">${esc(vt.groupName)}${methodHtml}</td>
+            <td colspan="4" style="text-align:center;padding:7px 4px 2px 4px;font-size:calc(${cfg.fontSizeCss} + 2px);font-weight:800;text-decoration:underline;color:#0f172a;">${esc(vt.groupName)}${methodHtml}</td>
           </tr>
           ${rowsHtml}
         </tbody>
@@ -253,25 +367,67 @@ function renderTestGroupTable(vt: VisitTestDetail, cfg: ResolvedPageConfig, show
   `;
 }
 
-function renderSingleSignature(name: string, qualification: string, signatureDataUrl: string): string {
-  const sigImg = signatureDataUrl
-    ? `<img src="${esc(signatureDataUrl)}" alt="Signature" style="height:44px;max-width:150px;object-fit:contain;margin-bottom:2px;" />`
-    : `<div style="height:34px;"></div>`;
+function renderSingleSignature(
+  name: string,
+  qualification: string,
+  signatureDataUrl: string,
+  showImage: boolean,
+  showNameTitle: boolean,
+): string {
+  const sigImg =
+    showImage && signatureDataUrl
+      ? `<img src="${esc(signatureDataUrl)}" alt="Signature" style="height:44px;max-width:150px;object-fit:contain;margin-bottom:2px;" />`
+      : showNameTitle
+        ? `<div style="height:34px;"></div>`
+        : '';
+
+  const textBlock = showNameTitle
+    ? `<div style="border-top:1px solid #64748b;padding-top:3px;font-size:11px;font-weight:700;color:#0f172a;">${esc(name)}</div>
+       ${qualification ? `<div style="font-size:9.5px;color:#475569;">${esc(qualification)}</div>` : ''}`
+    : '';
+
+  if (!sigImg && !textBlock) return '';
 
   return `
-    <div style="text-align:center;min-width:170px;">
+    <div style="text-align:center;min-width:150px;">
       ${sigImg}
-      <div style="border-top:1px solid #64748b;padding-top:3px;font-size:11px;font-weight:700;color:#0f172a;">${esc(name)}</div>
-      ${qualification ? `<div style="font-size:9.5px;color:#475569;">${esc(qualification)}</div>` : ''}
+      ${textBlock}
     </div>
   `;
 }
 
-function renderSignatureBlock(settings: LabSettings): string {
+function renderSignatureBlock(settings: LabSettings, letterhead: boolean): string {
+  const showImage = letterhead ? settings.signatureOnLetterhead !== false : settings.signatureOnPlain !== false;
+  const showNameTitle = letterhead ? settings.doctorNameOnLetterhead !== false : settings.doctorNameOnPlain !== false;
+  if (!showImage && !showNameTitle) return '';
+
+  const signatories = parseSignatories(settings.signatoriesJson);
+  if (signatories.length > 0) {
+    const cells = signatories
+      .map((sig) =>
+        renderSingleSignature(
+          sig.title || settings.doctorName || 'Authorized Signatory',
+          sig.subTitle,
+          sig.signatureImageDataUrl,
+          showImage,
+          showNameTitle,
+        ),
+      )
+      .filter(Boolean);
+    if (cells.length === 0) return '';
+    return `
+      <div style="display:flex;justify-content:${cells.length === 1 ? 'flex-end' : 'space-between'};align-items:flex-end;gap:16px;margin-top:22px;padding-top:8px;">
+        ${cells.join('')}
+      </div>
+    `;
+  }
+
   const primary = renderSingleSignature(
     settings.doctorName || 'Authorized Signatory',
     settings.doctorQualification || '',
     settings.signatureDataUrl || '',
+    showImage,
+    showNameTitle,
   );
 
   if (settings.dualSignatureEnabled) {
@@ -279,6 +435,8 @@ function renderSignatureBlock(settings: LabSettings): string {
       settings.techName || 'Lab Technician',
       settings.techQualification || '',
       settings.techSignatureDataUrl || '',
+      showImage,
+      showNameTitle,
     );
     return `
       <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:22px;padding-top:8px;">
@@ -326,17 +484,19 @@ function renderReportSections(
   const tests = resolvePrintableTests(detail, options);
   const hasUnapproved = tests.some((t) => !t.approved);
   const showTestMethod = settings.showTestMethod !== false;
-  const headerHtml = options.letterhead ? renderLetterheadHeader(settings, cfg.accentColor) : '';
-  const signatureHtml = options.showSignature ? renderSignatureBlock(settings) : '';
+  const headerHtml =
+    options.letterhead && !cfg.hasFullPageLetterhead ? renderLetterheadHeader(settings, cfg.accentColor) : '';
+  const signatureHtml = options.showSignature ? renderSignatureBlock(settings, options.letterhead) : '';
 
   const footerText = (settings.footerText ?? '').trim() || `${settings.labName} — End of Report`;
-  const footerHtml = options.letterhead
-    ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
+  const footerHtml =
+    options.letterhead && !cfg.hasFullPageLetterhead
+      ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
          <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
          <span>${esc(footerText)}</span>
          ${settings.showPageNumbers !== false ? `<span>${options.layout === 'separate' ? 'Page 1 of 1' : 'Report'}</span>` : ''}
        </div>`
-    : '';
+      : '';
 
   const html =
     options.layout === 'separate'
@@ -345,7 +505,7 @@ function renderReportSections(
             const pageBreak = forcePageBreakFirst || idx > 0 ? 'page-break-before: always;' : '';
             const draftHtml = buildDraftOverlayHtml(settings, !vt.approved);
             const pageFooter =
-              options.letterhead && settings.showPageNumbers !== false
+              options.letterhead && !cfg.hasFullPageLetterhead && settings.showPageNumbers !== false
                 ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
                      <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
                      <span>${esc(footerText)}</span>
@@ -358,7 +518,7 @@ function renderReportSections(
                 <div style="position:relative;z-index:1;">
                   ${headerHtml}
                   ${renderPatientMetaBox(detail, settings, vt.sampleCollectedAt, vt.completedAt)}
-                  ${renderTestGroupTable(vt, cfg, showTestMethod)}
+                  ${renderTestGroupTable(vt, cfg, settings, showTestMethod)}
                   ${signatureHtml}
                   ${pageFooter}
                 </div>
@@ -372,7 +532,7 @@ function renderReportSections(
           <div style="position:relative;z-index:1;">
             ${headerHtml}
             ${renderPatientMetaBox(detail, settings, tests[0]?.sampleCollectedAt, tests[0]?.completedAt)}
-            ${tests.map((vt) => renderTestGroupTable(vt, cfg, showTestMethod)).join('')}
+            ${tests.map((vt) => renderTestGroupTable(vt, cfg, settings, showTestMethod)).join('')}
             ${signatureHtml}
             ${footerHtml}
           </div>
@@ -391,7 +551,22 @@ function buildWatermarksHtml(settings: LabSettings, letterhead: boolean): string
 }
 
 function wrapReportDocument(title: string, cfg: ResolvedPageConfig, watermarksHtml: string, bodyHtml: string): string {
-  const pageRule = `@page { size: ${cfg.paperSize} ${cfg.orientation}; margin: ${cfg.marginTopMm}mm ${cfg.marginRightMm}mm ${cfg.marginBottomMm}mm ${cfg.marginLeftMm}mm; }`;
+  const pageRule = cfg.hasFullPageLetterhead
+    ? `@page { size: ${cfg.paperSize} ${cfg.orientation}; margin: 0; }`
+    : `@page { size: ${cfg.paperSize} ${cfg.orientation}; margin: ${cfg.marginTopMm}mm ${cfg.marginRightMm}mm ${cfg.marginBottomMm}mm ${cfg.marginLeftMm}mm; }`;
+  const printRules = cfg.hasFullPageLetterhead
+    ? `.lh-print-spacer { display: none; } @media print { .sheet { padding: 0 !important; } .lh-print-spacer { display: table-row !important; } .lh-print-cell { padding: 0 ${cfg.marginRightMm}mm 0 ${cfg.marginLeftMm}mm !important; } }`
+    : '@media print { .sheet { padding: 0 !important; } }';
+  const fullPageBg = cfg.hasFullPageLetterhead
+    ? `<img src="${esc(cfg.fullPageImageDataUrl)}" alt="Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />`
+    : '';
+  const innerSheet = cfg.hasFullPageLetterhead
+    ? `<table style="width:100%;border-collapse:collapse;">
+        <thead><tr class="lh-print-spacer"><td style="height: ${cfg.marginTopMm}mm;padding:0;border:0;"></td></tr></thead>
+        <tfoot><tr class="lh-print-spacer"><td style="height: ${cfg.marginBottomMm}mm;padding:0;border:0;"></td></tr></tfoot>
+        <tbody><tr><td class="lh-print-cell" style="padding:0;border:0;">${bodyHtml}</td></tr></tbody>
+      </table>`
+    : bodyHtml;
   return `<!doctype html>
 <html>
 <head>
@@ -400,13 +575,15 @@ function wrapReportDocument(title: string, cfg: ResolvedPageConfig, watermarksHt
   <style>
     ${pageRule}
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: ${cfg.fontFamily}; font-size: ${cfg.fontSizePt}pt; color: #0f172a; background: #ffffff; }
-    .sheet { position: relative; z-index: 1; }
+    body { margin: 0; font-family: ${cfg.fontFamily}; font-size: ${cfg.fontSizeCss}; line-height: ${cfg.lineHeightCss}; color: #0f172a; background: #ffffff; }
+    .sheet { position: relative; z-index: 1; padding: ${cfg.marginTopMm}mm ${cfg.marginRightMm}mm ${cfg.marginBottomMm}mm ${cfg.marginLeftMm}mm; }
+    ${printRules}
   </style>
 </head>
 <body>
+  ${fullPageBg}
   ${watermarksHtml}
-  <div class="sheet">${bodyHtml}</div>
+  <div class="sheet">${innerSheet}</div>
 </body>
 </html>`;
 }
@@ -488,6 +665,35 @@ export function buildReceiptPrintHtml(
 
   const overpaid = Math.max(0, Math.round((detail.paidAmount - detail.total) * 100) / 100);
 
+  const invoiceHeaderCfg = !isThermal ? parseInvoiceHeader(settings.invoiceHeaderJson) : null;
+  const headerSectionHtml = invoiceHeaderCfg
+    ? `
+      <div style="border-bottom:1.5px solid #0f172a;padding:${invoiceHeaderCfg.headerPaddingMm}mm;margin-bottom:8px;min-height:${invoiceHeaderCfg.headerHeightCm}cm;display:flex;flex-direction:${invoiceHeaderCfg.logoSide === 'right' ? 'row-reverse' : 'row'};align-items:center;justify-content:space-between;gap:10px;">
+        ${
+          invoiceHeaderCfg.logoImageDataUrl
+            ? `<img src="${esc(invoiceHeaderCfg.logoImageDataUrl)}" alt="Logo" style="max-height:64px;max-width:120px;object-fit:contain;" />`
+            : ''
+        }
+        <div style="flex:1;">
+          ${invoiceHeaderCfg.headerTexts
+            .map(
+              (line) =>
+                `<div style="font-size:${line.fontSizePx}px;font-weight:${line.bold ? 700 : 400};font-style:${line.italic ? 'italic' : 'normal'};text-decoration:${line.underline ? 'underline' : 'none'};text-align:${line.align};color:${esc(line.color)};line-height:1.35;">${esc(line.text)}</div>`,
+            )
+            .join('')}
+          <div style="margin-top:4px;font-weight:700;letter-spacing:0.6px;font-size:0.9em;text-align:center;">CASH RECEIPT / BILL (${format.toUpperCase()})</div>
+        </div>
+      </div>
+    `
+    : `
+      <div style="text-align:center;border-bottom:1.5px solid #0f172a;padding-bottom:6px;margin-bottom:8px;">
+        <div style="font-size:1.25em;font-weight:800;">${esc(settings.labName)}</div>
+        ${settings.address ? `<div style="font-size:0.85em;color:#475569;">${esc(settings.address)}</div>` : ''}
+        ${settings.phones ? `<div style="font-size:0.85em;color:#475569;">Ph: ${esc(settings.phones)}</div>` : ''}
+        <div style="margin-top:4px;font-weight:700;letter-spacing:0.6px;font-size:0.95em;">CASH RECEIPT / BILL (${format.toUpperCase()})</div>
+      </div>
+    `;
+
   return `<!doctype html>
 <html>
 <head>
@@ -500,12 +706,7 @@ export function buildReceiptPrintHtml(
   </style>
 </head>
 <body>
-  <div style="text-align:center;border-bottom:1.5px solid #0f172a;padding-bottom:6px;margin-bottom:8px;">
-    <div style="font-size:1.25em;font-weight:800;">${esc(settings.labName)}</div>
-    ${settings.address ? `<div style="font-size:0.85em;color:#475569;">${esc(settings.address)}</div>` : ''}
-    ${settings.phones ? `<div style="font-size:0.85em;color:#475569;">Ph: ${esc(settings.phones)}</div>` : ''}
-    <div style="margin-top:4px;font-weight:700;letter-spacing:0.6px;font-size:0.95em;">CASH RECEIPT / BILL (${format.toUpperCase()})</div>
-  </div>
+  ${headerSectionHtml}
 
   <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-bottom:8px;font-size:0.92em;">
     <div>

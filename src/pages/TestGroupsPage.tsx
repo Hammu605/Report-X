@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Edit3, FolderPlus, Plus, Search, Trash2 } from 'lucide-react';
+import { Edit3, FolderPlus, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import TestGroupEditorModal from '../components/TestGroupEditorModal';
 import { labApi } from '../lib/api';
 import { formatCurrencyINR } from '../lib/format';
@@ -13,16 +13,40 @@ export default function TestGroupsPage() {
   const [catManagerOpen, setCatManagerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<TestGroup | null | 'new'>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = async (): Promise<boolean> => {
     setError(null);
     try {
       const [g, cats] = await Promise.all([labApi.listTestGroups(), labApi.listTestCategories()]);
       setGroups(g);
       setCategories(cats);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load test catalogue');
+      return false;
+    }
+  };
+
+  const handleSyncDefaultTests = async () => {
+    setSyncing(true);
+    setError(null);
+    setSyncMessage(null);
+    try {
+      const res = await labApi.syncSeedCatalogue();
+      const loaded = await load();
+      if (!loaded) return;
+      setSyncMessage(
+        res.addedGroups > 0 || res.addedPackages > 0
+          ? `Added ${res.addedGroups} default test(s) and ${res.addedPackages} package(s). Total tests: ${res.totalGroups}.`
+          : `Default catalogue is already up to date (${res.totalGroups} tests).`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to sync default tests');
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -74,6 +98,14 @@ export default function TestGroupsPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
+            onClick={handleSyncDefaultTests}
+            disabled={syncing}
+            className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 text-xs font-medium px-3.5 py-2 rounded-lg shadow-sm"
+          >
+            <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+            {syncing ? 'Syncing...' : 'Sync Default Tests'}
+          </button>
+          <button
             onClick={() => setCatManagerOpen((o) => !o)}
             className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium px-3.5 py-2 rounded-lg shadow-sm"
           >
@@ -87,6 +119,12 @@ export default function TestGroupsPage() {
           </button>
         </div>
       </div>
+
+      {syncMessage && (
+        <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+          {syncMessage}
+        </div>
+      )}
 
       {error && (
         <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>

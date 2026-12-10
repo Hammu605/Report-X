@@ -94,6 +94,7 @@ export interface LabApiBridge {
   listAuditLogs(filters?: { entityId?: string; limit?: number }): Promise<AuditLogEntry[]>;
 
   listTestGroups(): Promise<TestGroup[]>;
+  syncSeedCatalogue(): Promise<{ addedGroups: number; addedPackages: number; totalGroups: number }>;
   upsertTestGroup(input: unknown): Promise<TestGroup>;
   deleteTestGroup(id: string): Promise<void>;
   listTestCategories(): Promise<Array<{ id: string; name: string; sortOrder: number }>>;
