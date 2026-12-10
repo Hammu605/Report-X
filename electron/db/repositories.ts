@@ -5,10 +5,12 @@ import {
   calculateVisitTotals,
   evaluateDerivedParameters,
   evaluateResultFlag,
+  evaluateWestgardFlag,
   resolveReferenceRange,
 } from '../../src/shared/calculations';
 import type {
   AnalyticsSummary,
+  AuditLogEntry,
   DashboardStats,
   Gender,
   GlobalSearchResult,
@@ -18,6 +20,8 @@ import type {
   Payment,
   PaymentInput,
   PrintLayoutMode,
+  QcControl,
+  QcEntry,
   Referer,
   RefererCommissionRow,
   RegisterVisitInput,
@@ -52,6 +56,7 @@ export interface UpsertTestGroupInput {
   partnerPrice: number;
   sampleType: string;
   defaultMethod: string;
+  defaultRemarks?: string;
   active?: boolean;
   parameters: Array<{
     id?: string;
@@ -105,6 +110,7 @@ export interface JsonBackupBundle {
 const BACKUP_TABLES = [
   'settings',
   'referers',
+  'test_categories',
   'test_groups',
   'test_parameters',
   'parameter_reference_ranges',
@@ -116,6 +122,9 @@ const BACKUP_TABLES = [
   'visit_tests',
   'test_results',
   'payments',
+  'audit_logs',
+  'qc_controls',
+  'qc_entries',
 ] as const;
 
 function toLocalIso(d: Date = new Date()): string {
@@ -144,16 +153,43 @@ export class LabRepository {
       phones: String(row.phones ?? ''),
       email: String(row.email ?? ''),
       website: String(row.website ?? ''),
+      nablNumber: String(row.nabl_number ?? ''),
+      footerText: String(row.footer_text ?? ''),
       logoDataUrl: String(row.logo_data_url ?? ''),
+      bannerDataUrl: String(row.banner_data_url ?? ''),
       watermarkDataUrl: String(row.watermark_data_url ?? ''),
       watermarkEnabled: Number(row.watermark_enabled ?? 1) === 1,
+      watermarkOpacity: Number(row.watermark_opacity ?? 0.07),
       doctorName: String(row.doctor_name ?? ''),
       doctorQualification: String(row.doctor_qualification ?? ''),
       signatureDataUrl: String(row.signature_data_url ?? ''),
+      dualSignatureEnabled: Number(row.dual_signature_enabled ?? 0) === 1,
+      techName: String(row.tech_name ?? ''),
+      techQualification: String(row.tech_qualification ?? ''),
+      techSignatureDataUrl: String(row.tech_signature_data_url ?? ''),
       showSignatureDefault: Number(row.show_signature_default ?? 1) === 1,
       letterheadDefault: Number(row.letterhead_default ?? 1) === 1,
+      paperSize: (String(row.paper_size ?? 'A4') as LabSettings['paperSize']),
+      orientation: (String(row.orientation ?? 'portrait') as LabSettings['orientation']),
+      marginTopMm: Number(row.margin_top_mm ?? 10),
+      marginBottomMm: Number(row.margin_bottom_mm ?? 10),
+      marginLeftMm: Number(row.margin_left_mm ?? 12),
+      marginRightMm: Number(row.margin_right_mm ?? 12),
       letterheadTopMarginMm: Number(row.letterhead_top_margin_mm ?? 36),
       letterheadBottomMarginMm: Number(row.letterhead_bottom_margin_mm ?? 22),
+      letterheadLeftMarginMm: Number(row.letterhead_left_margin_mm ?? 12),
+      letterheadRightMarginMm: Number(row.letterhead_right_margin_mm ?? 12),
+      fontFamily: String(row.font_family ?? 'Arial, Helvetica, sans-serif'),
+      fontSizePt: Number(row.font_size_pt ?? 10.5),
+      rowDensity: (String(row.row_density ?? 'normal') as LabSettings['rowDensity']),
+      headerStyle: (String(row.header_style ?? 'classic_split') as LabSettings['headerStyle']),
+      accentColor: String(row.accent_color ?? '#1e4fc2'),
+      showQrCode: Number(row.show_qr_code ?? 1) === 1,
+      showBarcode: Number(row.show_barcode ?? 1) === 1,
+      showTestMethod: Number(row.show_test_method ?? 0) === 1,
+      showPageNumbers: Number(row.show_page_numbers ?? 1) === 1,
+      showCollectedReportedTimes: Number(row.show_collected_reported_times ?? 1) === 1,
+      showDraftWatermark: Number(row.show_draft_watermark ?? 1) === 1,
       receiptFormatDefault: (String(row.receipt_format_default ?? 'a5') as LabSettings['receiptFormatDefault']),
       barcodeWidthMm: Number(row.barcode_width_mm ?? 50),
       barcodeHeightMm: Number(row.barcode_height_mm ?? 25),
@@ -171,10 +207,16 @@ export class LabRepository {
     this.store.run(
       `UPDATE settings SET
         lab_name = ?, tagline = ?, address = ?, phones = ?, email = ?, website = ?,
-        logo_data_url = ?, watermark_data_url = ?, watermark_enabled = ?,
+        nabl_number = ?, footer_text = ?,
+        logo_data_url = ?, banner_data_url = ?, watermark_data_url = ?, watermark_enabled = ?, watermark_opacity = ?,
         doctor_name = ?, doctor_qualification = ?, signature_data_url = ?,
+        dual_signature_enabled = ?, tech_name = ?, tech_qualification = ?, tech_signature_data_url = ?,
         show_signature_default = ?, letterhead_default = ?,
-        letterhead_top_margin_mm = ?, letterhead_bottom_margin_mm = ?,
+        paper_size = ?, orientation = ?,
+        margin_top_mm = ?, margin_bottom_mm = ?, margin_left_mm = ?, margin_right_mm = ?,
+        letterhead_top_margin_mm = ?, letterhead_bottom_margin_mm = ?, letterhead_left_margin_mm = ?, letterhead_right_margin_mm = ?,
+        font_family = ?, font_size_pt = ?, row_density = ?, header_style = ?, accent_color = ?,
+        show_qr_code = ?, show_barcode = ?, show_test_method = ?, show_page_numbers = ?, show_collected_reported_times = ?, show_draft_watermark = ?,
         receipt_format_default = ?, barcode_width_mm = ?, barcode_height_mm = ?,
         uid_prefix = ?, next_uid = ?, invoice_prefix = ?, next_invoice_no = ?,
         updated_at = ?, sync_dirty = 1
@@ -186,16 +228,43 @@ export class LabRepository {
         merged.phones,
         merged.email,
         merged.website,
+        merged.nablNumber,
+        merged.footerText,
         merged.logoDataUrl,
+        merged.bannerDataUrl,
         merged.watermarkDataUrl,
         merged.watermarkEnabled ? 1 : 0,
+        merged.watermarkOpacity,
         merged.doctorName,
         merged.doctorQualification,
         merged.signatureDataUrl,
+        merged.dualSignatureEnabled ? 1 : 0,
+        merged.techName,
+        merged.techQualification,
+        merged.techSignatureDataUrl,
         merged.showSignatureDefault ? 1 : 0,
         merged.letterheadDefault ? 1 : 0,
+        merged.paperSize,
+        merged.orientation,
+        merged.marginTopMm,
+        merged.marginBottomMm,
+        merged.marginLeftMm,
+        merged.marginRightMm,
         merged.letterheadTopMarginMm,
         merged.letterheadBottomMarginMm,
+        merged.letterheadLeftMarginMm,
+        merged.letterheadRightMarginMm,
+        merged.fontFamily,
+        merged.fontSizePt,
+        merged.rowDensity,
+        merged.headerStyle,
+        merged.accentColor,
+        merged.showQrCode ? 1 : 0,
+        merged.showBarcode ? 1 : 0,
+        merged.showTestMethod ? 1 : 0,
+        merged.showPageNumbers ? 1 : 0,
+        merged.showCollectedReportedTimes ? 1 : 0,
+        merged.showDraftWatermark ? 1 : 0,
         merged.receiptFormatDefault,
         merged.barcodeWidthMm,
         merged.barcodeHeightMm,
@@ -287,11 +356,19 @@ export class LabRepository {
 
     return visits.map((v) => {
       const tests = this.store.queryAll<Record<string, unknown>>(
-        'SELECT id, group_code, group_name, status, sample_collected FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY created_at ASC',
+        'SELECT id, group_code, group_name, status, approved, sample_collected FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY created_at ASC',
         [String(v.id)],
       );
       const total = Number(v.total ?? 0);
       const paid = Number(v.paid_amount ?? 0);
+      const mappedTests = tests.map((t) => ({
+        id: String(t.id),
+        code: String(t.group_code),
+        name: String(t.group_name),
+        status: String(t.status) as 'pending' | 'completed',
+        approved: Number(t.approved ?? 0) === 1,
+        sampleCollected: Number(t.sample_collected ?? 0) === 1,
+      }));
       return {
         visitId: String(v.id),
         patientId: String(v.patient_id),
@@ -308,13 +385,9 @@ export class LabRepository {
         total,
         balance: Math.max(0, Math.round((total - paid) * 100) / 100),
         status: String(v.status ?? 'pending') as VisitListRow['status'],
-        tests: tests.map((t) => ({
-          id: String(t.id),
-          code: String(t.group_code),
-          name: String(t.group_name),
-          status: String(t.status) as 'pending' | 'completed',
-          sampleCollected: Number(t.sample_collected ?? 0) === 1,
-        })),
+        allApproved: mappedTests.length > 0 && mappedTests.every((t) => t.approved),
+        isHomeCollection: Number(v.is_home_collection ?? 0) === 1,
+        tests: mappedTests,
       };
     });
   }
@@ -400,9 +473,10 @@ export class LabRepository {
         `INSERT INTO visits (
           id, patient_id, invoice_no, snap_uid, snap_title, snap_full_name, snap_age, snap_age_unit,
           snap_gender, snap_mobile, snap_email, snap_address, snap_care_of, referer_id, referer_name,
-          doctor_name, partner_price_applied, subtotal, discount, total, paid_amount, visit_date,
+          doctor_name, partner_price_applied, is_home_collection, collection_slot, collection_address,
+          subtotal, discount, total, paid_amount, visit_date,
           print_mode, status, created_at, updated_at, sync_dirty
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, ?, 'separate', 'pending', ?, ?, 1)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, ?, 'separate', 'pending', ?, ?, 1)`,
         [
           visitId,
           patientId,
@@ -421,6 +495,9 @@ export class LabRepository {
           refererName,
           input.doctorName ?? (refererName !== 'SELF' ? refererName : ''),
           input.partnerPriceApplied ? 1 : 0,
+          input.isHomeCollection ? 1 : 0,
+          input.collectionSlot ?? '',
+          input.collectionAddress ?? input.patient.address ?? '',
           Math.max(0, input.visitDiscount || 0),
           visitDate,
           now,
@@ -447,6 +524,7 @@ export class LabRepository {
       }
 
       this.recalculateVisit(visitId);
+      this.writeAudit('visit', visitId, 'REGISTERED', `Registered ${input.patient.fullName.trim()} (#${uid}) • ${invoiceNo}`);
       return this.getPatientDetail(visitId);
     });
   }
@@ -472,6 +550,7 @@ export class LabRepository {
         },
       );
       this.recalculateVisit(visitId);
+      this.writeAudit('visit', visitId, 'BILLING_ITEM_ADDED', `Added ${item.kind} billing item`);
       return this.getPatientDetail(visitId);
     });
   }
@@ -498,6 +577,7 @@ export class LabRepository {
         [now, now, billingItemId, visitId],
       );
       this.recalculateVisit(visitId);
+      this.writeAudit('visit', visitId, 'BILLING_ITEM_REMOVED', `Removed billing item ${billingItemId}`);
       return this.getPatientDetail(visitId);
     });
   }
@@ -510,6 +590,7 @@ export class LabRepository {
         visitId,
       ]);
       this.recalculateVisit(visitId);
+      this.writeAudit('visit', visitId, 'DISCOUNT_UPDATED', `Updated visit discount to ₹${Math.max(0, visitDiscount)}`);
       return this.getPatientDetail(visitId);
     });
   }
@@ -554,6 +635,12 @@ export class LabRepository {
         ],
       );
       this.recalculateVisit(visitId);
+      this.writeAudit(
+        'visit',
+        visitId,
+        payment.isRefund ? 'REFUND' : 'PAYMENT',
+        `${payment.isRefund ? 'Refunded' : 'Collected'} ₹${amt.toFixed(2)} via ${payment.mode ?? 'Cash'}`,
+      );
       return this.getPatientDetail(visitId);
     });
   }
@@ -599,10 +686,15 @@ export class LabRepository {
         groupName: String(vt.group_name),
         category: String(vt.category ?? ''),
         sampleType: String(vt.sample_type ?? ''),
+        defaultMethod: String(vt.default_method ?? ''),
         mrp: Number(vt.mrp ?? 0),
         status: String(vt.status ?? 'pending') as 'pending' | 'completed',
+        approved: Number(vt.approved ?? 0) === 1,
+        approvedAt: vt.approved_at ? String(vt.approved_at) : null,
+        approvedBy: String(vt.approved_by ?? ''),
         sampleCollected: Number(vt.sample_collected ?? 0) === 1,
         sampleCollectedAt: vt.sample_collected_at ? String(vt.sample_collected_at) : null,
+        collectedBy: String(vt.collected_by ?? ''),
         completedAt: vt.completed_at ? String(vt.completed_at) : null,
         remarks: String(vt.remarks ?? ''),
         results: resRows.map((r) => this.mapResultRow(r)),
@@ -667,6 +759,9 @@ export class LabRepository {
       refererName: String(v.referer_name ?? 'SELF'),
       doctorName: String(v.doctor_name ?? ''),
       partnerPriceApplied: Number(v.partner_price_applied ?? 0) === 1,
+      isHomeCollection: Number(v.is_home_collection ?? 0) === 1,
+      collectionSlot: String(v.collection_slot ?? ''),
+      collectionAddress: String(v.collection_address ?? ''),
       subtotal: Number(v.subtotal ?? 0),
       discount: Number(v.discount ?? 0),
       total,
@@ -684,16 +779,19 @@ export class LabRepository {
     };
   }
 
-  listSampleQueue(filter?: 'pending' | 'collected' | 'all') {
+  listSampleQueue(filter?: 'pending' | 'collected' | 'home' | 'all') {
     const clauses = ['vt.deleted_at IS NULL', 'v.deleted_at IS NULL'];
     if (filter === 'pending') clauses.push('vt.sample_collected = 0');
     if (filter === 'collected') clauses.push('vt.sample_collected = 1');
+    if (filter === 'home') clauses.push('v.is_home_collection = 1');
 
     return this.store.queryAll<Record<string, unknown>>(
       `SELECT vt.id as visitTestId, vt.visit_id as visitId, vt.group_code as groupCode, vt.group_name as groupName,
               vt.sample_type as sampleType, vt.sample_collected as sampleCollected, vt.sample_collected_at as sampleCollectedAt,
+              vt.collected_by as collectedBy,
               v.snap_uid as uid, v.snap_title as title, v.snap_full_name as fullName,
-              v.snap_age as age, v.snap_age_unit as ageUnit, v.snap_gender as gender, v.invoice_no as invoiceNo, v.visit_date as visitDate
+              v.snap_age as age, v.snap_age_unit as ageUnit, v.snap_gender as gender, v.invoice_no as invoiceNo, v.visit_date as visitDate,
+              v.is_home_collection as isHomeCollection, v.collection_slot as collectionSlot, v.collection_address as collectionAddress
        FROM visit_tests vt
        JOIN visits v ON v.id = vt.visit_id
        WHERE ${clauses.join(' AND ')}
@@ -706,6 +804,10 @@ export class LabRepository {
       sampleType: String(r.sampleType ?? ''),
       sampleCollected: Number(r.sampleCollected ?? 0) === 1,
       sampleCollectedAt: r.sampleCollectedAt ? String(r.sampleCollectedAt) : null,
+      collectedBy: String(r.collectedBy ?? ''),
+      isHomeCollection: Number(r.isHomeCollection ?? 0) === 1,
+      collectionSlot: String(r.collectionSlot ?? ''),
+      collectionAddress: String(r.collectionAddress ?? ''),
       uid: String(r.uid),
       patientName: `${r.title ? `${r.title} ` : ''}${r.fullName}`.trim(),
       ageGender: `${r.age} ${r.ageUnit} / ${r.gender}`,
@@ -714,13 +816,22 @@ export class LabRepository {
     }));
   }
 
-  markSamplesCollected(visitTestIds: string[], collectedAt?: string): void {
+  markSamplesCollected(visitTestIds: string[], collectedAt?: string, collectedBy?: string): void {
     const ts = collectedAt || new Date().toISOString();
+    const collector = collectedBy?.trim() || null;
     this.store.transaction(() => {
       for (const id of visitTestIds) {
         this.store.run(
-          'UPDATE visit_tests SET sample_collected = 1, sample_collected_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
-          [ts, ts, id],
+          'UPDATE visit_tests SET sample_collected = 1, sample_collected_at = ?, collected_by = COALESCE(?, collected_by), updated_at = ?, sync_dirty = 1 WHERE id = ?',
+          [ts, collector, ts, id],
+        );
+      }
+      if (visitTestIds.length > 0) {
+        this.writeAudit(
+          'sample',
+          visitTestIds[0],
+          'SAMPLE_COLLECTED',
+          `Collected ${visitTestIds.length} sample(s)${collector ? ` by ${collector}` : ''}`,
         );
       }
     });
@@ -735,11 +846,19 @@ export class LabRepository {
     );
     return visits.map((v) => {
       const tests = this.store.queryAll<Record<string, unknown>>(
-        'SELECT id, group_code, group_name, status, sample_collected FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY created_at ASC',
+        'SELECT id, group_code, group_name, status, approved, sample_collected FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY created_at ASC',
         [String(v.id)],
       );
       const total = Number(v.total ?? 0);
       const paid = Number(v.paid_amount ?? 0);
+      const mappedTests = tests.map((t) => ({
+        id: String(t.id),
+        code: String(t.group_code),
+        name: String(t.group_name),
+        status: String(t.status) as 'pending' | 'completed',
+        approved: Number(t.approved ?? 0) === 1,
+        sampleCollected: Number(t.sample_collected ?? 0) === 1,
+      }));
       return {
         visitId: String(v.id),
         patientId: String(v.patient_id),
@@ -756,13 +875,9 @@ export class LabRepository {
         total,
         balance: Math.max(0, Math.round((total - paid) * 100) / 100),
         status: String(v.status ?? 'pending') as VisitListRow['status'],
-        tests: tests.map((t) => ({
-          id: String(t.id),
-          code: String(t.group_code),
-          name: String(t.group_name),
-          status: String(t.status) as 'pending' | 'completed',
-          sampleCollected: Number(t.sample_collected ?? 0) === 1,
-        })),
+        allApproved: mappedTests.length > 0 && mappedTests.every((t) => t.approved),
+        isHomeCollection: Number(v.is_home_collection ?? 0) === 1,
+        tests: mappedTests,
       };
     });
   }
@@ -776,6 +891,11 @@ export class LabRepository {
           [upd.visitTestId, visitId],
         );
         if (!vt) continue;
+        if (Number(vt.approved ?? 0) === 1) {
+          throw new Error(
+            `Test "${String(vt.group_name ?? upd.visitTestId)}" is signed/approved and locked. Unapprove before editing.`,
+          );
+        }
 
         const existingResults = this.store.queryAll<Record<string, unknown>>(
           'SELECT * FROM test_results WHERE visit_test_id = ? AND deleted_at IS NULL ORDER BY sort_order ASC',
@@ -838,14 +958,444 @@ export class LabRepository {
 
       if (markAllComplete) {
         this.store.run(
-          "UPDATE visit_tests SET status = 'completed', completed_at = COALESCE(completed_at, ?), updated_at = ?, sync_dirty = 1 WHERE visit_id = ? AND deleted_at IS NULL",
+          "UPDATE visit_tests SET status = 'completed', completed_at = COALESCE(completed_at, ?), updated_at = ?, sync_dirty = 1 WHERE visit_id = ? AND deleted_at IS NULL AND approved = 0",
           [now, now, visitId],
         );
       }
 
       this.recalculateVisit(visitId);
+      this.writeAudit(
+        'visit',
+        visitId,
+        'RESULTS_SAVED',
+        markAllComplete ? 'Saved results & marked complete' : `Saved ${updates.length} test group(s)`,
+      );
       return this.getPatientDetail(visitId);
     });
+  }
+
+  approveVisitTests(visitId: string, visitTestIds?: string[]): VisitDetail {
+    return this.store.transaction(() => {
+      const settings = this.getSettings();
+      const approver = settings.doctorName.trim() || 'Admin';
+      const now = new Date().toISOString();
+
+      if (visitTestIds && visitTestIds.length > 0) {
+        for (const id of visitTestIds) {
+          this.store.run(
+            "UPDATE visit_tests SET approved = 1, approved_at = ?, approved_by = ?, updated_at = ?, sync_dirty = 1 WHERE id = ? AND visit_id = ? AND status = 'completed' AND deleted_at IS NULL",
+            [now, approver, now, id, visitId],
+          );
+        }
+      } else {
+        this.store.run(
+          "UPDATE visit_tests SET approved = 1, approved_at = ?, approved_by = ?, updated_at = ?, sync_dirty = 1 WHERE visit_id = ? AND status = 'completed' AND approved = 0 AND deleted_at IS NULL",
+          [now, approver, now, visitId],
+        );
+      }
+
+      this.writeAudit('visit', visitId, 'REPORT_APPROVED', `Approved report(s) by ${approver}`, approver);
+      return this.getPatientDetail(visitId);
+    });
+  }
+
+  unapproveVisitTest(visitId: string, visitTestId: string): VisitDetail {
+    return this.store.transaction(() => {
+      const now = new Date().toISOString();
+      this.store.run(
+        "UPDATE visit_tests SET approved = 0, approved_at = NULL, approved_by = '', updated_at = ?, sync_dirty = 1 WHERE id = ? AND visit_id = ? AND deleted_at IS NULL",
+        [now, visitTestId, visitId],
+      );
+      this.writeAudit('visit', visitId, 'REPORT_UNAPPROVED', `Unlocked test ${visitTestId} for editing`);
+      return this.getPatientDetail(visitId);
+    });
+  }
+
+  updateVisitDetails(
+    visitId: string,
+    patch: {
+      title?: string;
+      fullName?: string;
+      age?: number;
+      ageUnit?: 'Years' | 'Months' | 'Days';
+      gender?: Gender;
+      mobile?: string;
+      email?: string;
+      address?: string;
+      careOf?: string;
+      refererId?: string;
+      doctorName?: string;
+      isHomeCollection?: boolean;
+      collectionSlot?: string;
+      collectionAddress?: string;
+    },
+  ): VisitDetail {
+    return this.store.transaction(() => {
+      const visit = this.store.queryOne<Record<string, unknown>>(
+        'SELECT * FROM visits WHERE id = ? AND deleted_at IS NULL',
+        [visitId],
+      );
+      if (!visit) throw new Error('Visit not found');
+
+      const now = new Date().toISOString();
+      const patientId = String(visit.patient_id);
+      const patientRow = this.store.queryOne<Record<string, unknown>>(
+        'SELECT * FROM patients WHERE id = ?',
+        [patientId],
+      );
+
+      const nextTitle = patch.title !== undefined ? patch.title : String(visit.snap_title ?? '');
+      const nextFullName = patch.fullName !== undefined ? patch.fullName.trim() : String(visit.snap_full_name ?? '');
+      const nextAge = patch.age !== undefined ? Number(patch.age) : Number(visit.snap_age ?? 0);
+      const nextAgeUnit = (patch.ageUnit !== undefined ? patch.ageUnit : String(visit.snap_age_unit ?? 'Years')) as
+        | 'Years'
+        | 'Months'
+        | 'Days';
+      const nextGender = (patch.gender !== undefined ? patch.gender : String(visit.snap_gender ?? 'Male')) as Gender;
+      const nextMobile = patch.mobile !== undefined ? patch.mobile : String(visit.snap_mobile ?? '');
+      const nextEmail = patch.email !== undefined ? patch.email : String(patientRow?.email ?? '');
+      const nextAddress = patch.address !== undefined ? patch.address : String(patientRow?.address ?? '');
+      const nextCareOf = patch.careOf !== undefined ? patch.careOf : String(patientRow?.care_of ?? '');
+
+      let nextRefererId = String(visit.referer_id ?? '');
+      let nextRefererName = String(visit.referer_name ?? 'SELF');
+      if (patch.refererId !== undefined) {
+        nextRefererId = patch.refererId;
+        if (patch.refererId) {
+          const ref = this.store.queryOne<Record<string, unknown>>(
+            'SELECT name FROM referers WHERE id = ? AND deleted_at IS NULL',
+            [patch.refererId],
+          );
+          nextRefererName = ref ? String(ref.name) : 'SELF';
+        } else {
+          nextRefererName = 'SELF';
+        }
+      }
+
+      const nextDoctorName = patch.doctorName !== undefined ? patch.doctorName : String(visit.doctor_name ?? '');
+      const nextIsHome =
+        patch.isHomeCollection !== undefined
+          ? patch.isHomeCollection
+            ? 1
+            : 0
+          : Number(visit.is_home_collection ?? 0);
+      const nextSlot = patch.collectionSlot !== undefined ? patch.collectionSlot : String(visit.collection_slot ?? '');
+      const nextColAddr =
+        patch.collectionAddress !== undefined ? patch.collectionAddress : String(visit.collection_address ?? '');
+
+      this.store.run(
+        `UPDATE patients SET title = ?, full_name = ?, age = ?, age_unit = ?, gender = ?, mobile = ?, email = ?, address = ?, care_of = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?`,
+        [nextTitle, nextFullName, nextAge, nextAgeUnit, nextGender, nextMobile, nextEmail, nextAddress, nextCareOf, now, patientId],
+      );
+
+      this.store.run(
+        `UPDATE visits SET snap_title = ?, snap_full_name = ?, snap_age = ?, snap_age_unit = ?, snap_gender = ?, snap_mobile = ?,
+         referer_id = ?, referer_name = ?, doctor_name = ?, is_home_collection = ?, collection_slot = ?, collection_address = ?,
+         updated_at = ?, sync_dirty = 1 WHERE id = ?`,
+        [
+          nextTitle,
+          nextFullName,
+          nextAge,
+          nextAgeUnit,
+          nextGender,
+          nextMobile,
+          nextRefererId,
+          nextRefererName,
+          nextDoctorName,
+          nextIsHome,
+          nextSlot,
+          nextColAddr,
+          now,
+          visitId,
+        ],
+      );
+
+      const demographicsChanged =
+        nextAge !== Number(visit.snap_age ?? 0) ||
+        nextAgeUnit !== String(visit.snap_age_unit ?? 'Years') ||
+        nextGender !== String(visit.snap_gender ?? 'Male');
+
+      if (demographicsChanged) {
+        const nextAgeDays = ageToDays(nextAge, nextAgeUnit);
+        const unapprovedTests = this.store.queryAll<Record<string, unknown>>(
+          'SELECT id FROM visit_tests WHERE visit_id = ? AND approved = 0 AND deleted_at IS NULL',
+          [visitId],
+        );
+        for (const vt of unapprovedTests) {
+          const results = this.store.queryAll<Record<string, unknown>>(
+            'SELECT * FROM test_results WHERE visit_test_id = ? AND deleted_at IS NULL',
+            [String(vt.id)],
+          );
+          for (const r of results) {
+            const rangeRows = this.store.queryAll<Record<string, unknown>>(
+              'SELECT * FROM parameter_reference_ranges WHERE parameter_id = ? AND deleted_at IS NULL',
+              [String(r.parameter_id)],
+            );
+            const resolved = resolveReferenceRange(
+              rangeRows.map((rr) => ({
+                id: String(rr.id),
+                parameterId: String(rr.parameter_id),
+                gender: String(rr.gender ?? 'Any') as ParameterReferenceRange['gender'],
+                ageMinDays: Number(rr.age_min_days ?? 0),
+                ageMaxDays: Number(rr.age_max_days ?? 45000),
+                low: rr.low === null || rr.low === undefined ? null : Number(rr.low),
+                high: rr.high === null || rr.high === undefined ? null : Number(rr.high),
+                displayText: String(rr.display_text ?? ''),
+              })),
+              nextAgeDays,
+              nextGender,
+            );
+            const flag = evaluateResultFlag(String(r.value ?? ''), {
+              low: resolved.low,
+              high: resolved.high,
+            });
+            this.store.run(
+              'UPDATE test_results SET ref_display = ?, ref_low = ?, ref_high = ?, flag = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
+              [resolved.text, resolved.low ?? null, resolved.high ?? null, flag, now, String(r.id)],
+            );
+          }
+        }
+      }
+
+      this.writeAudit('visit', visitId, 'PATIENT_UPDATED', `Updated demographics/visit for ${nextFullName}`);
+      return this.getPatientDetail(visitId);
+    });
+  }
+
+  deleteVisit(visitId: string): void {
+    this.store.transaction(() => {
+      const now = new Date().toISOString();
+      this.store.run(
+        'UPDATE visits SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
+        [now, now, visitId],
+      );
+      this.store.run(
+        'UPDATE visit_billing_items SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE visit_id = ?',
+        [now, now, visitId],
+      );
+      this.store.run(
+        'UPDATE payments SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE visit_id = ?',
+        [now, now, visitId],
+      );
+      this.store.run(
+        'UPDATE test_results SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE visit_test_id IN (SELECT id FROM visit_tests WHERE visit_id = ?)',
+        [now, now, visitId],
+      );
+      this.store.run(
+        'UPDATE visit_tests SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE visit_id = ?',
+        [now, now, visitId],
+      );
+      this.writeAudit('visit', visitId, 'VISIT_DELETED', `Soft-deleted visit ${visitId}`);
+    });
+  }
+
+  listAuditLogs(filters?: { entityId?: string; limit?: number }): AuditLogEntry[] {
+    const limit = Math.max(1, Math.min(500, filters?.limit ?? 150));
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (filters?.entityId) {
+      clauses.push('entity_id = ?');
+      params.push(filters.entityId);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    params.push(limit);
+    return this.store
+      .queryAll<Record<string, unknown>>(
+        `SELECT * FROM audit_logs ${where} ORDER BY created_at DESC LIMIT ?`,
+        params,
+      )
+      .map((r) => ({
+        id: String(r.id),
+        entityType: String(r.entity_type),
+        entityId: String(r.entity_id),
+        action: String(r.action),
+        summary: String(r.summary ?? ''),
+        actor: String(r.actor ?? 'Admin'),
+        createdAt: String(r.created_at),
+      }));
+  }
+
+  listTestCategories(): Array<{ id: string; name: string; sortOrder: number }> {
+    return this.store
+      .queryAll<Record<string, unknown>>(
+        'SELECT * FROM test_categories WHERE deleted_at IS NULL ORDER BY sort_order ASC, name ASC',
+      )
+      .map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        sortOrder: Number(r.sort_order ?? 0),
+      }));
+  }
+
+  upsertTestCategory(name: string): { id: string; name: string; sortOrder: number } {
+    const clean = name.trim();
+    if (!clean) throw new Error('Category name is required');
+    const existing = this.store.queryOne<Record<string, unknown>>(
+      'SELECT * FROM test_categories WHERE LOWER(name) = LOWER(?) AND deleted_at IS NULL',
+      [clean],
+    );
+    if (existing) {
+      return { id: String(existing.id), name: String(existing.name), sortOrder: Number(existing.sort_order ?? 0) };
+    }
+    const countRow = this.store.queryOne<{ cnt: number }>(
+      'SELECT COUNT(*) as cnt FROM test_categories WHERE deleted_at IS NULL',
+    );
+    const id = randomUUID();
+    const sortOrder = Number(countRow?.cnt ?? 0);
+    const now = new Date().toISOString();
+    this.store.run(
+      'INSERT INTO test_categories (id, name, sort_order, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, ?, 1)',
+      [id, clean, sortOrder, now, now],
+    );
+    return { id, name: clean, sortOrder };
+  }
+
+  listQcControls(): QcControl[] {
+    return this.store
+      .queryAll<Record<string, unknown>>(
+        'SELECT * FROM qc_controls WHERE deleted_at IS NULL ORDER BY test_name ASC, parameter_name ASC',
+      )
+      .map((r) => ({
+        id: String(r.id),
+        testName: String(r.test_name),
+        parameterName: String(r.parameter_name),
+        controlLevel: String(r.control_level ?? 'Normal'),
+        lotNumber: String(r.lot_number ?? ''),
+        unit: String(r.unit ?? ''),
+        targetMean: Number(r.target_mean ?? 0),
+        sd: Number(r.sd ?? 1),
+        createdAt: String(r.created_at),
+        updatedAt: String(r.updated_at),
+      }));
+  }
+
+  upsertQcControl(input: {
+    id?: string;
+    testName: string;
+    parameterName: string;
+    controlLevel?: string;
+    lotNumber?: string;
+    unit?: string;
+    targetMean: number;
+    sd: number;
+  }): QcControl {
+    const id = input.id || randomUUID();
+    const now = new Date().toISOString();
+    const controlLevel = input.controlLevel ?? 'Normal';
+    const testName = input.testName.trim();
+    const parameterName = input.parameterName.trim();
+    const lotNumber = input.lotNumber ?? '';
+    const unit = input.unit ?? '';
+    const targetMean = Number(input.targetMean);
+    const sd = Number(input.sd);
+
+    const existing = this.store.queryOne<Record<string, unknown>>(
+      'SELECT created_at FROM qc_controls WHERE id = ?',
+      [id],
+    );
+    if (existing) {
+      this.store.run(
+        `UPDATE qc_controls SET test_name = ?, parameter_name = ?, control_level = ?, lot_number = ?, unit = ?, target_mean = ?, sd = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
+        [testName, parameterName, controlLevel, lotNumber, unit, targetMean, sd, now, id],
+      );
+    } else {
+      this.store.run(
+        `INSERT INTO qc_controls (id, test_name, parameter_name, control_level, lot_number, unit, target_mean, sd, created_at, updated_at, sync_dirty)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [id, testName, parameterName, controlLevel, lotNumber, unit, targetMean, sd, now, now],
+      );
+    }
+    this.writeAudit('qc', id, 'QC_CONTROL_SAVED', `Saved QC control ${testName} / ${parameterName} (${controlLevel})`);
+    return {
+      id,
+      testName,
+      parameterName,
+      controlLevel,
+      lotNumber,
+      unit,
+      targetMean,
+      sd,
+      createdAt: existing ? String(existing.created_at) : now,
+      updatedAt: now,
+    };
+  }
+
+  recordQcEntry(input: {
+    controlId: string;
+    measuredValue: number;
+    runDate?: string;
+    note?: string;
+  }): QcEntry {
+    const control = this.store.queryOne<Record<string, unknown>>(
+      'SELECT * FROM qc_controls WHERE id = ? AND deleted_at IS NULL',
+      [input.controlId],
+    );
+    if (!control) throw new Error('QC control not found');
+
+    const mean = Number(control.target_mean ?? 0);
+    const sd = Number(control.sd ?? 1);
+    const measured = Number(input.measuredValue);
+    const zScore = sd > 0 ? Math.round(((measured - mean) / sd) * 100) / 100 : 0;
+    const status = evaluateWestgardFlag(measured, mean, sd);
+
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    const runDate = input.runDate || now;
+    const note = input.note ?? '';
+
+    this.store.run(
+      `INSERT INTO qc_entries (id, control_id, measured_value, z_score, status, run_date, note, created_at, updated_at, sync_dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [id, input.controlId, measured, zScore, status, runDate, note, now, now],
+    );
+    this.writeAudit(
+      'qc',
+      input.controlId,
+      'QC_ENTRY_RECORDED',
+      `QC ${String(control.test_name)} ${String(control.parameter_name)}: ${measured} (z=${zScore}, ${status})`,
+    );
+
+    return {
+      id,
+      controlId: input.controlId,
+      measuredValue: measured,
+      zScore,
+      status,
+      runDate,
+      note,
+      createdAt: now,
+    };
+  }
+
+  listQcEntries(controlId?: string): QcEntry[] {
+    const sql = controlId
+      ? 'SELECT * FROM qc_entries WHERE control_id = ? AND deleted_at IS NULL ORDER BY run_date ASC, created_at ASC'
+      : 'SELECT * FROM qc_entries WHERE deleted_at IS NULL ORDER BY run_date ASC, created_at ASC';
+    const params = controlId ? [controlId] : [];
+    return this.store.queryAll<Record<string, unknown>>(sql, params).map((r) => ({
+      id: String(r.id),
+      controlId: String(r.control_id),
+      measuredValue: Number(r.measured_value ?? 0),
+      zScore: Number(r.z_score ?? 0),
+      status: String(r.status ?? 'in_control') as QcEntry['status'],
+      runDate: String(r.run_date),
+      note: String(r.note ?? ''),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  private writeAudit(
+    entityType: string,
+    entityId: string,
+    action: string,
+    summary: string,
+    actor = 'Admin',
+  ): void {
+    const now = new Date().toISOString();
+    this.store.run(
+      'INSERT INTO audit_logs (id, entity_type, entity_id, action, summary, actor, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)',
+      [randomUUID(), entityType, entityId, action, summary, actor, now, now],
+    );
   }
 
   listTestGroups(): TestGroup[] {
@@ -896,6 +1446,7 @@ export class LabRepository {
         partnerPrice: Number(g.partner_price ?? 0),
         sampleType: String(g.sample_type ?? ''),
         defaultMethod: String(g.default_method ?? ''),
+        defaultRemarks: String(g.default_remarks ?? ''),
         active: Number(g.active ?? 1) === 1,
         parameters,
         createdAt: String(g.created_at),
@@ -912,7 +1463,7 @@ export class LabRepository {
       if (existing) {
         this.store.run(
           `UPDATE test_groups SET code = ?, name = ?, category = ?, mrp = ?, partner_price = ?,
-           sample_type = ?, default_method = ?, active = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
+           sample_type = ?, default_method = ?, default_remarks = ?, active = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
           [
             input.code.trim(),
             input.name.trim(),
@@ -921,6 +1472,7 @@ export class LabRepository {
             input.partnerPrice,
             input.sampleType.trim(),
             input.defaultMethod.trim(),
+            (input.defaultRemarks ?? '').trim(),
             input.active === false ? 0 : 1,
             now,
             groupId,
@@ -938,8 +1490,8 @@ export class LabRepository {
       } else {
         this.store.run(
           `INSERT INTO test_groups (
-            id, code, name, category, mrp, partner_price, sample_type, default_method, active, created_at, updated_at, sync_dirty
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            id, code, name, category, mrp, partner_price, sample_type, default_method, default_remarks, active, created_at, updated_at, sync_dirty
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
           [
             groupId,
             input.code.trim(),
@@ -949,11 +1501,24 @@ export class LabRepository {
             input.partnerPrice,
             input.sampleType.trim(),
             input.defaultMethod.trim(),
+            (input.defaultRemarks ?? '').trim(),
             input.active === false ? 0 : 1,
             now,
             now,
           ],
         );
+      }
+      if (input.category.trim()) {
+        const catExists = this.store.queryOne<{ id: string }>(
+          'SELECT id FROM test_categories WHERE lower(name) = lower(?) AND deleted_at IS NULL',
+          [input.category.trim()],
+        );
+        if (!catExists) {
+          this.store.run(
+            'INSERT INTO test_categories (id, name, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, 1)',
+            [randomUUID(), input.category.trim(), now, now],
+          );
+        }
       }
 
       input.parameters.forEach((p, idx) => {
@@ -1211,13 +1776,27 @@ export class LabRepository {
       this.store.queryOne<{ cnt: number }>(
         'SELECT COUNT(*) as cnt FROM visit_tests vt JOIN visits v ON v.id = vt.visit_id WHERE vt.deleted_at IS NULL AND v.deleted_at IS NULL AND vt.sample_collected = 0',
       )?.cnt ?? 0;
+    const signaturePending =
+      this.store.queryOne<{ cnt: number }>(
+        "SELECT COUNT(DISTINCT v.id) as cnt FROM visits v JOIN visit_tests vt ON vt.visit_id = v.id WHERE v.deleted_at IS NULL AND vt.deleted_at IS NULL AND vt.status = 'completed' AND vt.approved = 0",
+      )?.cnt ?? 0;
     const invoicesUnpaid =
       this.store.queryOne<{ cnt: number }>(
         'SELECT COUNT(*) as cnt FROM visits WHERE deleted_at IS NULL AND (total - paid_amount) > 0.01',
       )?.cnt ?? 0;
 
-    // Trend buckets
+    // Trend buckets (continuous axis slots)
     const trendMap = new Map<string, { registrations: number; completed: number }>();
+    if (range === 'today') {
+      for (let h = 8; h <= 20; h++) {
+        trendMap.set(`${String(h).padStart(2, '0')}:00`, { registrations: 0, completed: 0 });
+      }
+    } else {
+      const days = range === '7d' ? 7 : 30;
+      for (let i = days - 1; i >= 0; i--) {
+        trendMap.set(toLocalDateStr(new Date(Date.now() - i * 86400000)), { registrations: 0, completed: 0 });
+      }
+    }
     for (const v of visits) {
       const key =
         range === 'today'
@@ -1234,9 +1813,10 @@ export class LabRepository {
 
     const popularTestGroups = this.store
       .queryAll<{ code: string; name: string; cnt: number }>(
-        `SELECT group_code as code, group_name as name, COUNT(*) as cnt
-         FROM visit_tests WHERE deleted_at IS NULL
-         GROUP BY group_code, group_name ORDER BY cnt DESC LIMIT 6`,
+        `SELECT vt.group_code as code, vt.group_name as name, COUNT(*) as cnt
+         FROM visit_tests vt JOIN visits v ON v.id = vt.visit_id
+         WHERE vt.deleted_at IS NULL AND v.deleted_at IS NULL
+         GROUP BY vt.group_code, vt.group_name ORDER BY cnt DESC LIMIT 6`,
       )
       .map((r) => ({ code: r.code, name: r.name, count: Number(r.cnt) }));
 
@@ -1274,6 +1854,7 @@ export class LabRepository {
       workQueue: {
         pendingReports: allPending.length,
         samplesNotCollected,
+        signaturePending,
         invoicesUnpaid,
       },
       popularTestGroups,
@@ -1313,9 +1894,10 @@ export class LabRepository {
 
     const paymentByMode = this.store
       .queryAll<{ mode: string; amt: number }>(
-        `SELECT mode, SUM(CASE WHEN is_refund = 1 THEN -amount ELSE amount END) as amt
-         FROM payments WHERE deleted_at IS NULL ${cutoff ? 'AND substr(paid_at, 1, 10) >= ?' : ''}
-         GROUP BY mode`,
+        `SELECT p.mode, SUM(CASE WHEN p.is_refund = 1 THEN -p.amount ELSE p.amount END) as amt
+         FROM payments p JOIN visits v ON v.id = p.visit_id
+         WHERE p.deleted_at IS NULL AND v.deleted_at IS NULL ${cutoff ? 'AND substr(p.paid_at, 1, 10) >= ?' : ''}
+         GROUP BY p.mode`,
         cutoff ? [cutoff] : [],
       )
       .map((r) => ({ mode: r.mode, amount: Math.round(Number(r.amt ?? 0) * 100) / 100 }));
@@ -1444,10 +2026,24 @@ export class LabRepository {
     const visitTestId = randomUUID();
     this.store.run(
       `INSERT INTO visit_tests (
-        id, visit_id, group_id, billing_item_id, group_code, group_name, category, sample_type, mrp,
-        status, sample_collected, created_at, updated_at, sync_dirty
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, 1)`,
-      [visitTestId, visitId, grp.id, billingItemId, grp.code, grp.name, grp.category, grp.sampleType, price, now, now],
+        id, visit_id, group_id, billing_item_id, group_code, group_name, category, sample_type, default_method, mrp,
+        status, approved, sample_collected, remarks, created_at, updated_at, sync_dirty
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, ?, ?, ?, 1)`,
+      [
+        visitTestId,
+        visitId,
+        grp.id,
+        billingItemId,
+        grp.code,
+        grp.name,
+        grp.category,
+        grp.sampleType,
+        grp.defaultMethod ?? '',
+        price,
+        grp.defaultRemarks ?? '',
+        now,
+        now,
+      ],
     );
 
     for (const param of grp.parameters) {

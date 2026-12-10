@@ -35,16 +35,43 @@ CREATE TABLE IF NOT EXISTS settings (
   phones TEXT NOT NULL DEFAULT '',
   email TEXT NOT NULL DEFAULT '',
   website TEXT NOT NULL DEFAULT '',
+  nabl_number TEXT NOT NULL DEFAULT '',
+  footer_text TEXT NOT NULL DEFAULT '',
   logo_data_url TEXT NOT NULL DEFAULT '',
+  banner_data_url TEXT NOT NULL DEFAULT '',
   watermark_data_url TEXT NOT NULL DEFAULT '',
   watermark_enabled INTEGER NOT NULL DEFAULT 1,
+  watermark_opacity REAL NOT NULL DEFAULT 0.07,
   doctor_name TEXT NOT NULL DEFAULT '',
   doctor_qualification TEXT NOT NULL DEFAULT '',
   signature_data_url TEXT NOT NULL DEFAULT '',
+  dual_signature_enabled INTEGER NOT NULL DEFAULT 0,
+  tech_name TEXT NOT NULL DEFAULT '',
+  tech_qualification TEXT NOT NULL DEFAULT '',
+  tech_signature_data_url TEXT NOT NULL DEFAULT '',
   show_signature_default INTEGER NOT NULL DEFAULT 1,
   letterhead_default INTEGER NOT NULL DEFAULT 1,
+  paper_size TEXT NOT NULL DEFAULT 'A4',
+  orientation TEXT NOT NULL DEFAULT 'portrait',
+  margin_top_mm REAL NOT NULL DEFAULT 10,
+  margin_bottom_mm REAL NOT NULL DEFAULT 10,
+  margin_left_mm REAL NOT NULL DEFAULT 12,
+  margin_right_mm REAL NOT NULL DEFAULT 12,
   letterhead_top_margin_mm REAL NOT NULL DEFAULT 36,
   letterhead_bottom_margin_mm REAL NOT NULL DEFAULT 22,
+  letterhead_left_margin_mm REAL NOT NULL DEFAULT 12,
+  letterhead_right_margin_mm REAL NOT NULL DEFAULT 12,
+  font_family TEXT NOT NULL DEFAULT 'Arial, Helvetica, sans-serif',
+  font_size_pt REAL NOT NULL DEFAULT 10.5,
+  row_density TEXT NOT NULL DEFAULT 'normal',
+  header_style TEXT NOT NULL DEFAULT 'classic_split',
+  accent_color TEXT NOT NULL DEFAULT '#1e4fc2',
+  show_qr_code INTEGER NOT NULL DEFAULT 1,
+  show_barcode INTEGER NOT NULL DEFAULT 1,
+  show_test_method INTEGER NOT NULL DEFAULT 0,
+  show_page_numbers INTEGER NOT NULL DEFAULT 1,
+  show_collected_reported_times INTEGER NOT NULL DEFAULT 1,
+  show_draft_watermark INTEGER NOT NULL DEFAULT 1,
   receipt_format_default TEXT NOT NULL DEFAULT 'a5',
   barcode_width_mm REAL NOT NULL DEFAULT 50,
   barcode_height_mm REAL NOT NULL DEFAULT 25,
@@ -71,6 +98,15 @@ CREATE TABLE IF NOT EXISTS referers (
   sync_dirty INTEGER NOT NULL DEFAULT 1
 );
 
+CREATE TABLE IF NOT EXISTS test_categories (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  sync_dirty INTEGER NOT NULL DEFAULT 1
+);
+
 CREATE TABLE IF NOT EXISTS test_groups (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL,
@@ -80,6 +116,7 @@ CREATE TABLE IF NOT EXISTS test_groups (
   partner_price REAL NOT NULL DEFAULT 0,
   sample_type TEXT NOT NULL DEFAULT '',
   default_method TEXT NOT NULL DEFAULT '',
+  default_remarks TEXT NOT NULL DEFAULT '',
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
@@ -180,6 +217,9 @@ CREATE TABLE IF NOT EXISTS visits (
   referer_name TEXT NOT NULL DEFAULT 'SELF',
   doctor_name TEXT NOT NULL DEFAULT '',
   partner_price_applied INTEGER NOT NULL DEFAULT 0,
+  is_home_collection INTEGER NOT NULL DEFAULT 0,
+  collection_slot TEXT NOT NULL DEFAULT '',
+  collection_address TEXT NOT NULL DEFAULT '',
   subtotal REAL NOT NULL DEFAULT 0,
   discount REAL NOT NULL DEFAULT 0,
   total REAL NOT NULL DEFAULT 0,
@@ -218,10 +258,15 @@ CREATE TABLE IF NOT EXISTS visit_tests (
   group_name TEXT NOT NULL,
   category TEXT NOT NULL DEFAULT '',
   sample_type TEXT NOT NULL DEFAULT '',
+  default_method TEXT NOT NULL DEFAULT '',
   mrp REAL NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'pending',
+  approved INTEGER NOT NULL DEFAULT 0,
+  approved_at TEXT,
+  approved_by TEXT NOT NULL DEFAULT '',
   sample_collected INTEGER NOT NULL DEFAULT 0,
   sample_collected_at TEXT,
+  collected_by TEXT NOT NULL DEFAULT '',
   completed_at TEXT,
   remarks TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
@@ -268,12 +313,56 @@ CREATE TABLE IF NOT EXISTS payments (
   sync_dirty INTEGER NOT NULL DEFAULT 1
 );
 
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  actor TEXT NOT NULL DEFAULT 'Admin',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  sync_dirty INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS qc_controls (
+  id TEXT PRIMARY KEY,
+  test_name TEXT NOT NULL,
+  parameter_name TEXT NOT NULL,
+  control_level TEXT NOT NULL DEFAULT 'Normal',
+  lot_number TEXT NOT NULL DEFAULT '',
+  unit TEXT NOT NULL DEFAULT '',
+  target_mean REAL NOT NULL DEFAULT 0,
+  sd REAL NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  sync_dirty INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS qc_entries (
+  id TEXT PRIMARY KEY,
+  control_id TEXT NOT NULL,
+  measured_value REAL NOT NULL,
+  z_score REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'in_control',
+  run_date TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  sync_dirty INTEGER NOT NULL DEFAULT 1
+);
+
 CREATE INDEX IF NOT EXISTS idx_patients_mobile ON patients(mobile);
 CREATE INDEX IF NOT EXISTS idx_patients_uid ON patients(uid);
 CREATE INDEX IF NOT EXISTS idx_visits_date ON visits(visit_date);
 CREATE INDEX IF NOT EXISTS idx_visits_patient ON visits(patient_id);
 CREATE INDEX IF NOT EXISTS idx_visit_tests_visit ON visit_tests(visit_id);
 CREATE INDEX IF NOT EXISTS idx_test_results_vt ON test_results(visit_test_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+CREATE INDEX IF NOT EXISTS idx_qc_entries_control ON qc_entries(control_id);
 `;
 
 export class SqliteStore {
@@ -309,8 +398,9 @@ export class SqliteStore {
 
   private initialize(): void {
     this.db.run(SCHEMA_SQL);
-    const now = new Date().toISOString();
+    this.runMigrations();
 
+    const now = new Date().toISOString();
     const settingsRow = this.queryOne<{ id: string }>('SELECT id FROM settings LIMIT 1');
     if (!settingsRow) {
       this.run(
@@ -334,27 +424,126 @@ export class SqliteStore {
       );
     }
 
-    const groupCount = this.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM test_groups');
-    if ((groupCount?.cnt ?? 0) === 0) {
-      this.seedCatalogue(now);
-    }
-
+    this.ensureSeedCatalogueUpToDate(now);
     this.persist();
   }
 
-  private seedCatalogue(now: string): void {
-    const groupIdByCode = new Map<string, string>();
+  private getTableColumns(table: string): Set<string> {
+    const rows = this.queryAll<{ name: string }>(`PRAGMA table_info(${table})`);
+    return new Set(rows.map((r) => String(r.name)));
+  }
+
+  private ensureColumn(table: string, column: string, definition: string): boolean {
+    const cols = this.getTableColumns(table);
+    if (cols.has(column)) return false;
+    this.db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    return true;
+  }
+
+  private runMigrations(): void {
+    // v1.0.0 -> v1.1.0 settings columns
+    this.ensureColumn('settings', 'tagline', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'address', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'phones', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'email', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'website', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'nabl_number', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'footer_text', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'logo_data_url', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'banner_data_url', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'watermark_data_url', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'watermark_enabled', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'watermark_opacity', 'REAL NOT NULL DEFAULT 0.07');
+    this.ensureColumn('settings', 'doctor_name', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'doctor_qualification', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'signature_data_url', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'dual_signature_enabled', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('settings', 'tech_name', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'tech_qualification', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'tech_signature_data_url', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'show_signature_default', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'letterhead_default', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'paper_size', "TEXT NOT NULL DEFAULT 'A4'");
+    this.ensureColumn('settings', 'orientation', "TEXT NOT NULL DEFAULT 'portrait'");
+    this.ensureColumn('settings', 'margin_top_mm', 'REAL NOT NULL DEFAULT 10');
+    this.ensureColumn('settings', 'margin_bottom_mm', 'REAL NOT NULL DEFAULT 10');
+    this.ensureColumn('settings', 'margin_left_mm', 'REAL NOT NULL DEFAULT 12');
+    this.ensureColumn('settings', 'margin_right_mm', 'REAL NOT NULL DEFAULT 12');
+    this.ensureColumn('settings', 'letterhead_top_margin_mm', 'REAL NOT NULL DEFAULT 36');
+    this.ensureColumn('settings', 'letterhead_bottom_margin_mm', 'REAL NOT NULL DEFAULT 22');
+    this.ensureColumn('settings', 'letterhead_left_margin_mm', 'REAL NOT NULL DEFAULT 12');
+    this.ensureColumn('settings', 'letterhead_right_margin_mm', 'REAL NOT NULL DEFAULT 12');
+    this.ensureColumn('settings', 'font_family', "TEXT NOT NULL DEFAULT 'Arial, Helvetica, sans-serif'");
+    this.ensureColumn('settings', 'font_size_pt', 'REAL NOT NULL DEFAULT 10.5');
+    this.ensureColumn('settings', 'row_density', "TEXT NOT NULL DEFAULT 'normal'");
+    this.ensureColumn('settings', 'header_style', "TEXT NOT NULL DEFAULT 'classic_split'");
+    this.ensureColumn('settings', 'accent_color', "TEXT NOT NULL DEFAULT '#1e4fc2'");
+    this.ensureColumn('settings', 'show_qr_code', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'show_barcode', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'show_test_method', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('settings', 'show_page_numbers', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'show_collected_reported_times', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'show_draft_watermark', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'receipt_format_default', "TEXT NOT NULL DEFAULT 'a5'");
+    this.ensureColumn('settings', 'barcode_width_mm', 'REAL NOT NULL DEFAULT 50');
+    this.ensureColumn('settings', 'barcode_height_mm', 'REAL NOT NULL DEFAULT 25');
+    this.ensureColumn('settings', 'uid_prefix', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'next_uid', 'INTEGER NOT NULL DEFAULT 45001');
+    this.ensureColumn('settings', 'invoice_prefix', "TEXT NOT NULL DEFAULT 'INV-'");
+    this.ensureColumn('settings', 'next_invoice_no', 'INTEGER NOT NULL DEFAULT 1001');
+    this.ensureColumn('settings', 'deleted_at', 'TEXT');
+    this.ensureColumn('settings', 'sync_dirty', 'INTEGER NOT NULL DEFAULT 1');
+
+    // test_groups
+    this.ensureColumn('test_groups', 'default_remarks', "TEXT NOT NULL DEFAULT ''");
+
+    // visits home collection
+    this.ensureColumn('visits', 'is_home_collection', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('visits', 'collection_slot', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('visits', 'collection_address', "TEXT NOT NULL DEFAULT ''");
+
+    // visit_tests approval & collector tracking (backfill v1.0.0 completed tests to approved=1)
+    const addedApproved = this.ensureColumn('visit_tests', 'approved', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('visit_tests', 'approved_at', 'TEXT');
+    this.ensureColumn('visit_tests', 'approved_by', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('visit_tests', 'collected_by', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('visit_tests', 'default_method', "TEXT NOT NULL DEFAULT ''");
+
+    if (addedApproved) {
+      this.db.run(
+        "UPDATE visit_tests SET approved = 1, approved_at = COALESCE(completed_at, updated_at), approved_by = 'Admin' WHERE status = 'completed'",
+      );
+    }
+  }
+
+  private ensureSeedCatalogueUpToDate(now: string): void {
+    const existingRows = this.queryAll<{ id: string; code: string }>('SELECT id, code FROM test_groups');
+    const groupIdByCode = new Map<string, string>(existingRows.map((r) => [r.code, r.id]));
+
     this.db.run('BEGIN TRANSACTION');
     try {
       for (const grp of SEED_TEST_GROUPS) {
+        if (groupIdByCode.has(grp.code)) continue;
         const groupId = randomUUID();
         groupIdByCode.set(grp.code, groupId);
         this.run(
           `INSERT INTO test_groups (
-            id, code, name, category, mrp, partner_price, sample_type, default_method, active,
+            id, code, name, category, mrp, partner_price, sample_type, default_method, default_remarks, active,
             created_at, updated_at, sync_dirty
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0)`,
-          [groupId, grp.code, grp.name, grp.category, grp.mrp, grp.partnerPrice, grp.sampleType, grp.defaultMethod, now, now],
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0)`,
+          [
+            groupId,
+            grp.code,
+            grp.name,
+            grp.category,
+            grp.mrp,
+            grp.partnerPrice,
+            grp.sampleType,
+            grp.defaultMethod,
+            grp.defaultRemarks ?? '',
+            now,
+            now,
+          ],
         );
 
         grp.parameters.forEach((param, idx) => {
@@ -404,7 +593,10 @@ export class SqliteStore {
         });
       }
 
+      const existingPkgRows = this.queryAll<{ code: string }>('SELECT code FROM test_packages');
+      const existingPkgCodes = new Set(existingPkgRows.map((p) => p.code));
       for (const pkg of SEED_TEST_PACKAGES) {
+        if (existingPkgCodes.has(pkg.code)) continue;
         const pkgId = randomUUID();
         this.run(
           `INSERT INTO test_packages (
@@ -421,6 +613,23 @@ export class SqliteStore {
               [randomUUID(), pkgId, gid, now, now],
             );
           }
+        }
+      }
+
+      // Seed test_categories from distinct group categories
+      const existingCats = new Set(
+        this.queryAll<{ name: string }>('SELECT name FROM test_categories WHERE deleted_at IS NULL').map((c) => c.name),
+      );
+      const distinctCats = this.queryAll<{ category: string }>(
+        "SELECT DISTINCT category FROM test_groups WHERE category != '' AND deleted_at IS NULL",
+      );
+      for (const c of distinctCats) {
+        if (!existingCats.has(c.category)) {
+          this.run(
+            'INSERT INTO test_categories (id, name, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, 0)',
+            [randomUUID(), c.category, now, now],
+          );
+          existingCats.add(c.category);
         }
       }
 
@@ -488,7 +697,6 @@ export class SqliteStore {
     fs.writeFileSync(tmp, data);
     fs.renameSync(tmp, target);
 
-    // Keep last 14 daily backups
     const files = fs
       .readdirSync(this.backupDir)
       .filter((f) => f.startsWith('report-x-') && f.endsWith('.db'))
@@ -514,11 +722,9 @@ export class SqliteStore {
   }
 
   importBuffer(buf: Uint8Array): void {
-    // Safety backup before overwriting active database
     this.createPreRestoreBackup();
 
     const nextDb = new this.sqlJs.Database(buf);
-    // Validate required tables exist
     const check = nextDb.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='visits'");
     const valid = check.step();
     check.free();
@@ -529,6 +735,8 @@ export class SqliteStore {
     this.db.close();
     this.db = nextDb;
     this.db.run(SCHEMA_SQL);
+    this.runMigrations();
+    this.ensureSeedCatalogueUpToDate(new Date().toISOString());
     this.persist();
   }
 
