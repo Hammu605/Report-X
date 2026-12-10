@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Activity,
   BarChart3,
   Box,
   ClipboardList,
@@ -12,6 +13,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sliders,
   TestTube2,
   UserCheck,
   Users,
@@ -48,6 +50,8 @@ const CATALOGUE_NAV: NavItem[] = [
 const MANAGEMENT_NAV: NavItem[] = [
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'referers', label: 'Referers', icon: UserCheck },
+  { id: 'qc-logs', label: 'Internal QC Log', icon: Activity },
+  { id: 'page-setup', label: 'Page Setup', icon: Sliders },
 ];
 
 export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortable, children }: LayoutProps) {

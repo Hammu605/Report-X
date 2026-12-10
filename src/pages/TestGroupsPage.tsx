@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import { Edit3, FolderPlus, Plus, Search, Trash2 } from 'lucide-react';
 import TestGroupEditorModal from '../components/TestGroupEditorModal';
 import { labApi } from '../lib/api';
 import { formatCurrencyINR } from '../lib/format';
@@ -7,45 +7,120 @@ import type { TestGroup } from '../shared/types';
 
 export default function TestGroupsPage() {
   const [groups, setGroups] = useState<TestGroup[]>([]);
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; sortOrder: number }>>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [catManagerOpen, setCatManagerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<TestGroup | null | 'new'>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const load = () => {
-    labApi.listTestGroups().then(setGroups);
+  const load = async () => {
+    setError(null);
+    try {
+      const [g, cats] = await Promise.all([labApi.listTestGroups(), labApi.listTestCategories()]);
+      setGroups(g);
+      setCategories(cats);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load test catalogue');
+    }
   };
 
   useEffect(() => {
     load();
   }, []);
 
+  const allCategoryNames = useMemo(() => {
+    const names = new Set<string>(categories.map((c) => c.name));
+    groups.forEach((g) => {
+      if (g.category?.trim()) names.add(g.category.trim());
+    });
+    return Array.from(names).sort();
+  }, [categories, groups]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return groups;
-    return groups.filter(
-      (g) =>
+    return groups.filter((g) => {
+      if (selectedCategory !== 'All' && g.category !== selectedCategory) return false;
+      if (!q) return true;
+      return (
         g.name.toLowerCase().includes(q) ||
         g.code.toLowerCase().includes(q) ||
-        g.category.toLowerCase().includes(q),
-    );
-  }, [groups, query]);
+        g.category.toLowerCase().includes(q)
+      );
+    });
+  }, [groups, query, selectedCategory]);
+
+  const handleAddCategory = async () => {
+    if (!newCategoryName.trim()) return;
+    setError(null);
+    try {
+      await labApi.upsertTestCategory(newCategoryName.trim());
+      setNewCategoryName('');
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to add category');
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Test groups</h1>
-          <p className="text-xs text-slate-500">Manage pre-loaded and custom pathology test templates ({groups.length})</p>
+          <p className="text-xs text-slate-500">
+            Manage pre-loaded & custom pathology templates ({groups.length} tests • {allCategoryNames.length} categories)
+          </p>
         </div>
-        <button
-          onClick={() => setEditing('new')}
-          className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-4 py-2 rounded-lg shadow-sm"
-        >
-          <Plus className="w-4 h-4" /> New Test Group
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setCatManagerOpen((o) => !o)}
+            className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium px-3.5 py-2 rounded-lg shadow-sm"
+          >
+            <FolderPlus className="w-4 h-4" /> Categories
+          </button>
+          <button
+            onClick={() => setEditing('new')}
+            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-4 py-2 rounded-lg shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> New Test Group
+          </button>
+        </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-        <div className="relative max-w-md">
+      {error && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>
+      )}
+
+      {catManagerOpen && (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+          <div className="text-xs font-bold uppercase text-slate-500">Department / Category Manager</div>
+          <div className="flex flex-wrap gap-2">
+            {allCategoryNames.map((name) => (
+              <span key={name} className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
+                {name}
+              </span>
+            ))}
+          </div>
+          <div className="flex gap-2 max-w-md">
+            <input
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              placeholder="New department category (e.g. Serology, Hormones)"
+              className="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg text-xs"
+            />
+            <button
+              onClick={handleAddCategory}
+              className="px-3.5 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium"
+            >
+              Add Category
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           <input
             value={query}
@@ -54,6 +129,16 @@ export default function TestGroupsPage() {
             className="w-full pl-9 pr-3 py-1.5 border border-slate-200 rounded-lg text-sm"
           />
         </div>
+        <select
+          value={selectedCategory}
+          onChange={(e) => setSelectedCategory(e.target.value)}
+          className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium bg-white"
+        >
+          <option value="All">All Categories ({groups.length})</option>
+          {allCategoryNames.map((name) => (
+            <option key={name} value={name}>{name}</option>
+          ))}
+        </select>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
@@ -89,8 +174,12 @@ export default function TestGroupsPage() {
                   </button>
                   <button
                     onClick={async () => {
-                      await labApi.deleteTestGroup(g.id);
-                      load();
+                      try {
+                        await labApi.deleteTestGroup(g.id);
+                        load();
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : 'Delete failed');
+                      }
                     }}
                     className="p-1 text-slate-400 hover:text-rose-600"
                     title="Delete"
@@ -107,6 +196,7 @@ export default function TestGroupsPage() {
       {editing && (
         <TestGroupEditorModal
           initial={editing === 'new' ? null : editing}
+          categories={allCategoryNames}
           onClose={() => setEditing(null)}
           onSave={async (payload) => {
             await labApi.upsertTestGroup(payload);

@@ -6,8 +6,10 @@ import type { AppRoute } from './lib/format';
 import AnalyticsPage from './pages/AnalyticsPage';
 import DashboardPage from './pages/DashboardPage';
 import FillReportPage from './pages/FillReportPage';
+import PageSetupPage from './pages/PageSetupPage';
 import PatientDetailPage from './pages/PatientDetailPage';
 import PatientsPage from './pages/PatientsPage';
+import QcLogsPage from './pages/QcLogsPage';
 import ReferersPage from './pages/ReferersPage';
 import RegistrationPage from './pages/RegistrationPage';
 import ReportsQueuePage from './pages/ReportsQueuePage';
@@ -57,7 +59,7 @@ export default function App() {
       case 'registration':
         return <RegistrationPage onBack={() => setRoute('dashboard')} onRegistered={openVisitDetail} />;
       case 'patients':
-        return <PatientsPage onOpenVisit={openVisitDetail} />;
+        return <PatientsPage onOpenVisit={openVisitDetail} onFillReport={openFillReport} />;
       case 'patient-detail':
         return selectedVisitId ? (
           <PatientDetailPage
@@ -67,7 +69,7 @@ export default function App() {
             onOpenVisit={openVisitDetail}
           />
         ) : (
-          <PatientsPage onOpenVisit={openVisitDetail} />
+          <PatientsPage onOpenVisit={openVisitDetail} onFillReport={openFillReport} />
         );
       case 'reports':
         return <ReportsQueuePage onOpenVisit={openVisitDetail} onFillReport={openFillReport} />;
@@ -87,6 +89,10 @@ export default function App() {
         return <AnalyticsPage />;
       case 'referers':
         return <ReferersPage />;
+      case 'page-setup':
+        return <PageSetupPage />;
+      case 'qc-logs':
+        return <QcLogsPage />;
       case 'settings':
         return <SettingsPage />;
     }

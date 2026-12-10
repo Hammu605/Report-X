@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
+import { daysToDisplayAgeUnit, displayAgeUnitToDays } from '../lib/ageRangeUnits';
 import { validateTestGroupInput } from '../lib/catalogueValidation';
-import type { ParameterInputType, RangeGender, TestGroup } from '../shared/types';
+import type { AgeUnit, ParameterInputType, RangeGender, TestGroup } from '../shared/types';
 
 interface EditableRange {
   id?: string;
   gender: RangeGender;
-  ageMinDays: string;
-  ageMaxDays: string;
+  minVal: string;
+  minUnit: AgeUnit;
+  maxVal: string;
+  maxUnit: AgeUnit;
   low: string;
   high: string;
   displayText: string;
@@ -28,11 +31,30 @@ interface EditableParameter {
 
 interface TestGroupEditorModalProps {
   initial?: TestGroup | null;
+  categories?: string[];
   onClose: () => void;
   onSave: (payload: unknown) => Promise<void>;
 }
 
-export default function TestGroupEditorModal({ initial, onClose, onSave }: TestGroupEditorModalProps) {
+function makeDefaultRange(): EditableRange {
+  return {
+    gender: 'Any',
+    minVal: '0',
+    minUnit: 'Days',
+    maxVal: '120',
+    maxUnit: 'Years',
+    low: '',
+    high: '',
+    displayText: '',
+  };
+}
+
+export default function TestGroupEditorModal({
+  initial,
+  categories = [],
+  onClose,
+  onSave,
+}: TestGroupEditorModalProps) {
   const [code, setCode] = useState(initial?.code ?? '');
   const [name, setName] = useState(initial?.name ?? '');
   const [category, setCategory] = useState(initial?.category ?? 'Biochemistry Report');
@@ -40,6 +62,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
   const [partnerPrice, setPartnerPrice] = useState(String(initial?.partnerPrice ?? 0));
   const [sampleType, setSampleType] = useState(initial?.sampleType ?? 'Serum (SST)');
   const [defaultMethod, setDefaultMethod] = useState(initial?.defaultMethod ?? '');
+  const [defaultRemarks, setDefaultRemarks] = useState(initial?.defaultRemarks ?? '');
   const [params, setParams] = useState<EditableParameter[]>(
     initial?.parameters.map((p) => ({
       id: p.id,
@@ -51,15 +74,21 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
       optionsText: p.options.join(', '),
       formula: p.formula,
       method: p.method,
-      ranges: p.ranges.map((r) => ({
-        id: r.id,
-        gender: r.gender,
-        ageMinDays: String(r.ageMinDays),
-        ageMaxDays: String(r.ageMaxDays),
-        low: r.low === null || r.low === undefined ? '' : String(r.low),
-        high: r.high === null || r.high === undefined ? '' : String(r.high),
-        displayText: r.displayText,
-      })),
+      ranges: p.ranges.map((r) => {
+        const minDisp = daysToDisplayAgeUnit(r.ageMinDays);
+        const maxDisp = daysToDisplayAgeUnit(r.ageMaxDays);
+        return {
+          id: r.id,
+          gender: r.gender,
+          minVal: String(minDisp.value),
+          minUnit: minDisp.unit,
+          maxVal: String(maxDisp.value),
+          maxUnit: maxDisp.unit,
+          low: r.low === null || r.low === undefined ? '' : String(r.low),
+          high: r.high === null || r.high === undefined ? '' : String(r.high),
+          displayText: r.displayText,
+        };
+      }),
     })) ?? [
       {
         code: 'P1',
@@ -70,7 +99,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
         optionsText: '',
         formula: '',
         method: '',
-        ranges: [{ gender: 'Any', ageMinDays: '0', ageMaxDays: '45000', low: '', high: '', displayText: '' }],
+        ranges: [makeDefaultRange()],
       },
     ],
   );
@@ -89,9 +118,20 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
         optionsText: '',
         formula: '',
         method: '',
-        ranges: [{ gender: 'Any', ageMinDays: '0', ageMaxDays: '45000', low: '', high: '', displayText: '' }],
+        ranges: [makeDefaultRange()],
       },
     ]);
+  };
+
+  const moveParameter = (index: number, delta: -1 | 1) => {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= params.length) return;
+    setParams((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(index, 1);
+      copy.splice(nextIdx, 0, item);
+      return copy;
+    });
   };
 
   const handleSave = async () => {
@@ -112,17 +152,21 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
       formula: p.formula.trim(),
       method: p.method.trim(),
       sortOrder: idx + 1,
-      ranges: p.ranges.map((r) => ({
-        id: r.id,
-        gender: r.gender,
-        ageMinDays: parseRequiredNum(r.ageMinDays),
-        ageMaxDays: parseRequiredNum(r.ageMaxDays),
-        low: parseOptionalNum(r.low),
-        high: parseOptionalNum(r.high),
-        displayText:
-          r.displayText.trim() ||
-          (r.low.trim() && r.high.trim() ? `${r.low.trim()} - ${r.high.trim()}` : ''),
-      })),
+      ranges: p.ranges.map((r) => {
+        const minNum = parseRequiredNum(r.minVal);
+        const maxNum = parseRequiredNum(r.maxVal);
+        return {
+          id: r.id,
+          gender: r.gender,
+          ageMinDays: Number.isNaN(minNum) ? Number.NaN : displayAgeUnitToDays(minNum, r.minUnit),
+          ageMaxDays: Number.isNaN(maxNum) ? Number.NaN : displayAgeUnitToDays(maxNum, r.maxUnit),
+          low: parseOptionalNum(r.low),
+          high: parseOptionalNum(r.high),
+          displayText:
+            r.displayText.trim() ||
+            (r.low.trim() && r.high.trim() ? `${r.low.trim()} - ${r.high.trim()}` : ''),
+        };
+      }),
     }));
 
     const validationErr = validateTestGroupInput({
@@ -147,6 +191,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
         partnerPrice: Number(partnerPrice) || 0,
         sampleType: sampleType.trim(),
         defaultMethod: defaultMethod.trim(),
+        defaultRemarks: defaultRemarks.trim(),
         active: true,
         parameters: normalizedParams,
       });
@@ -188,7 +233,17 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
-              <input value={category} onChange={(e) => setCategory(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+              <input
+                list="reportx-categories"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              />
+              <datalist id="reportx-categories">
+                {categories.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">MRP (₹)</label>
@@ -205,6 +260,15 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Default Method</label>
               <input value={defaultMethod} onChange={(e) => setDefaultMethod(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+            </div>
+            <div className="sm:col-span-4">
+              <label className="block text-xs font-medium text-slate-600 mb-1">Default Remarks / Interpretation (pre-filled when ordered)</label>
+              <input
+                value={defaultRemarks}
+                onChange={(e) => setDefaultRemarks(e.target.value)}
+                placeholder="Optional default pathologist impression or clinical note..."
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
+              />
             </div>
           </div>
 
@@ -257,7 +321,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                     placeholder="Unit"
                     className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                   />
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-1 items-center">
                     <select
                       value={p.inputType}
                       onChange={(e) =>
@@ -273,15 +337,33 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                     </select>
                     <button
                       type="button"
-                      onClick={() => setParams((prev) => prev.filter((_, i) => i !== pIdx))}
-                      className="p-1.5 text-slate-400 hover:text-rose-600"
+                      disabled={pIdx === 0}
+                      onClick={() => moveParameter(pIdx, -1)}
+                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      title="Move up"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pIdx === params.length - 1}
+                      onClick={() => moveParameter(pIdx, 1)}
+                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      title="Move down"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setParams((prev) => prev.filter((_, i) => i !== pIdx))}
+                      className="p-1 text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <input
                     value={p.formula}
                     onChange={(e) =>
@@ -289,6 +371,14 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                     }
                     placeholder="Derived Formula (optional, e.g. TBIL - DBIL)"
                     className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white font-mono"
+                  />
+                  <input
+                    value={p.method}
+                    onChange={(e) =>
+                      setParams((prev) => prev.map((x, i) => (i === pIdx ? { ...x, method: e.target.value } : x)))
+                    }
+                    placeholder="Parameter Method (optional)"
+                    className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                   />
                   {p.inputType === 'select' && (
                     <input
@@ -298,7 +388,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                           prev.map((x, i) => (i === pIdx ? { ...x, optionsText: e.target.value } : x)),
                         )
                       }
-                      placeholder="Dropdown options (comma separated, e.g. Negative, Positive)"
+                      placeholder="Dropdown options (comma separated)"
                       className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                     />
                   )}
@@ -307,21 +397,13 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                 {/* Ranges */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Reference Ranges (Age in days, 0–45000 = all ages)</span>
+                    <span>Reference Ranges (Age brackets in Days / Months / Years)</span>
                     <button
                       type="button"
                       onClick={() =>
                         setParams((prev) =>
                           prev.map((x, i) =>
-                            i === pIdx
-                              ? {
-                                  ...x,
-                                  ranges: [
-                                    ...x.ranges,
-                                    { gender: 'Any', ageMinDays: '0', ageMaxDays: '45000', low: '', high: '', displayText: '' },
-                                  ],
-                                }
-                              : x,
+                            i === pIdx ? { ...x, ranges: [...x.ranges, makeDefaultRange()] } : x,
                           ),
                         )
                       }
@@ -332,7 +414,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                   </div>
 
                   {p.ranges.map((r, rIdx) => (
-                    <div key={rIdx} className="grid grid-cols-6 gap-2 items-center">
+                    <div key={rIdx} className="grid grid-cols-12 gap-1.5 items-center">
                       <select
                         value={r.gender}
                         onChange={(e) =>
@@ -349,53 +431,106 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                             ),
                           )
                         }
-                        className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                        className="col-span-2 px-1.5 py-1 border border-slate-200 rounded text-xs bg-white"
                       >
                         <option value="Any">Any</option>
                         <option value="Male">Male</option>
                         <option value="Female">Female</option>
                         <option value="Other">Other</option>
                       </select>
-                      <input
-                        type="number"
-                        value={r.ageMinDays}
-                        onChange={(e) =>
-                          setParams((prev) =>
-                            prev.map((x, i) =>
-                              i === pIdx
-                                ? {
-                                    ...x,
-                                    ranges: x.ranges.map((rr, j) =>
-                                      j === rIdx ? { ...rr, ageMinDays: e.target.value } : rr,
-                                    ),
-                                  }
-                                : x,
-                            ),
-                          )
-                        }
-                        placeholder="Min days"
-                        className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
-                      />
-                      <input
-                        type="number"
-                        value={r.ageMaxDays}
-                        onChange={(e) =>
-                          setParams((prev) =>
-                            prev.map((x, i) =>
-                              i === pIdx
-                                ? {
-                                    ...x,
-                                    ranges: x.ranges.map((rr, j) =>
-                                      j === rIdx ? { ...rr, ageMaxDays: e.target.value } : rr,
-                                    ),
-                                  }
-                                : x,
-                            ),
-                          )
-                        }
-                        placeholder="Max days"
-                        className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
-                      />
+
+                      <div className="col-span-3 flex">
+                        <input
+                          type="number"
+                          min={0}
+                          value={r.minVal}
+                          onChange={(e) =>
+                            setParams((prev) =>
+                              prev.map((x, i) =>
+                                i === pIdx
+                                  ? {
+                                      ...x,
+                                      ranges: x.ranges.map((rr, j) =>
+                                        j === rIdx ? { ...rr, minVal: e.target.value } : rr,
+                                      ),
+                                    }
+                                  : x,
+                              ),
+                            )
+                          }
+                          placeholder="Min"
+                          className="w-1/2 px-1.5 py-1 border border-slate-200 rounded-l text-xs bg-white"
+                        />
+                        <select
+                          value={r.minUnit}
+                          onChange={(e) =>
+                            setParams((prev) =>
+                              prev.map((x, i) =>
+                                i === pIdx
+                                  ? {
+                                      ...x,
+                                      ranges: x.ranges.map((rr, j) =>
+                                        j === rIdx ? { ...rr, minUnit: e.target.value as AgeUnit } : rr,
+                                      ),
+                                    }
+                                  : x,
+                              ),
+                            )
+                          }
+                          className="w-1/2 px-1 py-1 border border-l-0 border-slate-200 rounded-r text-[11px] bg-white"
+                        >
+                          <option value="Days">D</option>
+                          <option value="Months">M</option>
+                          <option value="Years">Y</option>
+                        </select>
+                      </div>
+
+                      <div className="col-span-3 flex">
+                        <input
+                          type="number"
+                          min={0}
+                          value={r.maxVal}
+                          onChange={(e) =>
+                            setParams((prev) =>
+                              prev.map((x, i) =>
+                                i === pIdx
+                                  ? {
+                                      ...x,
+                                      ranges: x.ranges.map((rr, j) =>
+                                        j === rIdx ? { ...rr, maxVal: e.target.value } : rr,
+                                      ),
+                                    }
+                                  : x,
+                              ),
+                            )
+                          }
+                          placeholder="Max"
+                          className="w-1/2 px-1.5 py-1 border border-slate-200 rounded-l text-xs bg-white"
+                        />
+                        <select
+                          value={r.maxUnit}
+                          onChange={(e) =>
+                            setParams((prev) =>
+                              prev.map((x, i) =>
+                                i === pIdx
+                                  ? {
+                                      ...x,
+                                      ranges: x.ranges.map((rr, j) =>
+                                        j === rIdx ? { ...rr, maxUnit: e.target.value as AgeUnit } : rr,
+                                      ),
+                                    }
+                                  : x,
+                              ),
+                            )
+                          }
+                          className="w-1/2 px-1 py-1 border border-l-0 border-slate-200 rounded-r text-[11px] bg-white"
+                        >
+                          <option value="Days">D</option>
+                          <option value="Months">M</option>
+                          <option value="Years">Y</option>
+                        </select>
+                      </div>
+
                       <input
                         value={r.low}
                         onChange={(e) =>
@@ -411,7 +546,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                           )
                         }
                         placeholder="Low"
-                        className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                        className="col-span-1 px-1.5 py-1 border border-slate-200 rounded text-xs bg-white"
                       />
                       <input
                         value={r.high}
@@ -428,9 +563,9 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                           )
                         }
                         placeholder="High"
-                        className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                        className="col-span-1 px-1.5 py-1 border border-slate-200 rounded text-xs bg-white"
                       />
-                      <div className="flex gap-1">
+                      <div className="col-span-2 flex gap-1">
                         <input
                           value={r.displayText}
                           onChange={(e) =>
@@ -448,7 +583,7 @@ export default function TestGroupEditorModal({ initial, onClose, onSave }: TestG
                             )
                           }
                           placeholder="Display"
-                          className="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                          className="w-full px-1.5 py-1 border border-slate-200 rounded text-xs bg-white"
                         />
                         {p.ranges.length > 1 && (
                           <button

@@ -10,6 +10,8 @@ export type AppRoute =
   | 'test-packages'
   | 'analytics'
   | 'referers'
+  | 'page-setup'
+  | 'qc-logs'
   | 'settings';
 
 export function formatCurrencyINR(amount: number): string {
@@ -61,6 +63,8 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   'test-packages': 'Test Packages',
   analytics: 'Analytics',
   referers: 'Referers',
+  'page-setup': 'Page Setup Studio',
+  'qc-logs': 'Internal QC Log',
   settings: 'Settings',
 };
 
