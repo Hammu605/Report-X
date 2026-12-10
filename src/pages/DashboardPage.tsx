@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, FileText, RefreshCw } from 'lucide-react';
 import { labApi } from '../lib/api';
+import { buildTrendAxisSlots } from '../lib/clinicalHelpers';
 import { formatCurrencyINR, formatDateShort, getGreetingForHour } from '../lib/format';
 import type { AppRoute } from '../lib/format';
 import type { DashboardStats } from '../shared/types';
@@ -34,7 +35,7 @@ export default function DashboardPage({ onNavigate, onOpenVisit }: DashboardPage
     year: 'numeric',
   });
 
-  const maxTrend = Math.max(2, ...(stats?.trends.flatMap((t) => [t.registrations, t.completed]) ?? [2]));
+  const trendSlots = buildTrendAxisSlots(stats?.trends ?? []);
   const maxPop = Math.max(1, ...(stats?.popularTestGroups.map((p) => p.count) ?? [1]));
   const maxRef = Math.max(1, ...(stats?.referralSources.map((r) => r.count) ?? [1]));
 
@@ -139,24 +140,24 @@ export default function DashboardPage({ onNavigate, onOpenVisit }: DashboardPage
             </div>
           </div>
 
-          {!stats || stats.trends.length === 0 ? (
+          {trendSlots.length === 0 ? (
             <div className="h-52 flex items-center justify-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg">
               No registrations recorded for this period yet.
             </div>
           ) : (
-            <div className="h-52 flex items-end gap-3 pt-4 px-2 border-b border-slate-100">
-              {stats.trends.slice(-14).map((t) => (
+            <div className="h-52 flex items-end gap-2 pt-4 px-2 border-b border-slate-100">
+              {trendSlots.slice(-14).map((t) => (
                 <div key={t.label} className="flex-1 flex flex-col items-center gap-1.5 min-w-[24px]">
                   <div className="w-full h-36 flex items-end justify-center gap-1">
                     <div
-                      title={`Patients: ${t.registrations}`}
-                      style={{ height: `${Math.max(4, (t.registrations / maxTrend) * 100)}%` }}
-                      className="w-2.5 bg-blue-700 rounded-t"
+                      title={`${t.label} • Patients: ${t.registrations}`}
+                      style={{ height: `${t.regHeightPct}%` }}
+                      className="w-2.5 bg-blue-700 rounded-t transition-all"
                     />
                     <div
-                      title={`Reports: ${t.completed}`}
-                      style={{ height: `${Math.max(4, (t.completed / maxTrend) * 100)}%` }}
-                      className="w-2.5 bg-teal-600 rounded-t"
+                      title={`${t.label} • Completed: ${t.completed}`}
+                      style={{ height: `${t.compHeightPct}%` }}
+                      className="w-2.5 bg-teal-600 rounded-t transition-all"
                     />
                   </div>
                   <span className="text-[10px] text-slate-400 truncate max-w-full">{t.label.slice(-5)}</span>
@@ -195,6 +196,20 @@ export default function DashboardPage({ onNavigate, onOpenVisit }: DashboardPage
               </span>
               <span className="flex items-center gap-1 font-semibold text-slate-900">
                 {stats?.workQueue.samplesNotCollected ?? 0}
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              </span>
+            </button>
+
+            <button
+              onClick={() => onNavigate('reports')}
+              className="w-full py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 px-2 rounded-lg transition-colors"
+            >
+              <span className="flex items-center gap-2.5 text-slate-700">
+                <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                Signature pending
+              </span>
+              <span className="flex items-center gap-1 font-semibold text-slate-900">
+                {stats?.workQueue.signaturePending ?? 0}
                 <ChevronRight className="w-4 h-4 text-slate-400" />
               </span>
             </button>

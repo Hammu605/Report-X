@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Edit3, Eye } from 'lucide-react';
+import { Download, Edit3, Eye, MessageCircle, Printer } from 'lucide-react';
+import BatchWhatsAppModal from '../components/BatchWhatsAppModal';
+import PrintPreviewModal from '../components/PrintPreviewModal';
 import { labApi } from '../lib/api';
 import { formatDateShort } from '../lib/format';
-import type { VisitListRow } from '../shared/types';
+import { sanitizeFilename } from '../shared/calculations';
+import { buildReportPrintHtml } from '../shared/printTemplates';
+import type { LabSettings, VisitDetail, VisitListRow } from '../shared/types';
 
 interface ReportsQueuePageProps {
   onOpenVisit: (visitId: string) => void;
@@ -12,47 +16,167 @@ interface ReportsQueuePageProps {
 export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQueuePageProps) {
   const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('pending');
   const [rows, setRows] = useState<VisitListRow[]>([]);
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [batchPreview, setBatchPreview] = useState<{ details: VisitDetail[]; settings: LabSettings } | null>(null);
+  const [batchWhatsApp, setBatchWhatsApp] = useState<{ details: VisitDetail[]; settings: LabSettings } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    labApi.listReportsQueue(filter).then(setRows);
+    labApi.listReportsQueue(filter).then((r) => {
+      setRows(r);
+      setSelected({});
+    });
   }, [filter]);
+
+  const selectedIds = Object.entries(selected)
+    .filter(([, v]) => v)
+    .map(([k]) => k);
+
+  const fetchSelectedDetails = async () => {
+    const [settings, ...details] = await Promise.all([
+      labApi.getSettings(),
+      ...selectedIds.map((id) => labApi.getPatientDetail(id)),
+    ]);
+    return { settings, details };
+  };
+
+  const handleBatchPrint = async () => {
+    if (selectedIds.length === 0) return;
+    setBusy(true);
+    try {
+      const data = await fetchSelectedDetails();
+      setBatchPreview(data);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBatchExportPdfs = async () => {
+    if (selectedIds.length === 0) return;
+    setBusy(true);
+    setToast(null);
+    try {
+      const { settings, details } = await fetchSelectedDetails();
+      const items = details.map((d) => ({
+        filename: `${sanitizeFilename(`${d.patientSnapshot.fullName}-${d.patientSnapshot.uid}-${d.invoiceNo}`)}.pdf`,
+        html: buildReportPrintHtml(d, settings, {
+          letterhead: settings.letterheadDefault,
+          showSignature: settings.showSignatureDefault,
+          layout: d.printMode,
+        }),
+      }));
+      const res = await labApi.batchExportPdfs(items);
+      if (res.saved) {
+        setToast(`Exported ${res.count} PDF(s) to ${res.dirPath}`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBatchWhatsApp = async () => {
+    if (selectedIds.length === 0) return;
+    setBusy(true);
+    try {
+      const data = await fetchSelectedDetails();
+      setBatchWhatsApp(data);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const allChecked = rows.length > 0 && selectedIds.length === rows.length;
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Reports</h1>
-          <p className="text-xs text-slate-500">Enter lab values and verify completed reports</p>
+          <p className="text-xs text-slate-500">Enter lab values, verify sign-off, and run batch print / PDF / WhatsApp</p>
         </div>
-        <div className="inline-flex bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
-          {(['pending', 'completed', 'all'] as const).map((k) => (
-            <button
-              key={k}
-              onClick={() => setFilter(k)}
-              className={`px-3 py-1 rounded-md text-xs font-medium capitalize ${
-                filter === k ? 'bg-slate-900 text-white' : 'text-slate-600'
-              }`}
-            >
-              {k}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedIds.length > 0 && (
+            <>
+              <button
+                onClick={handleBatchPrint}
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+              >
+                <Printer className="w-3.5 h-3.5" /> Batch Print ({selectedIds.length})
+              </button>
+              <button
+                onClick={handleBatchExportPdfs}
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+              >
+                <Download className="w-3.5 h-3.5" /> Batch PDFs
+              </button>
+              <button
+                onClick={handleBatchWhatsApp}
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> Batch WhatsApp
+              </button>
+            </>
+          )}
+          <div className="inline-flex bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
+            {(['pending', 'completed', 'all'] as const).map((k) => (
+              <button
+                key={k}
+                onClick={() => setFilter(k)}
+                className={`px-3 py-1 rounded-md text-xs font-medium capitalize ${
+                  filter === k ? 'bg-slate-900 text-white' : 'text-slate-600'
+                }`}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
+
+      {toast && (
+        <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex justify-between items-center">
+          <span>{toast}</span>
+          <button onClick={() => setToast(null)} className="underline">Dismiss</button>
+        </div>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-[11px] font-semibold uppercase text-slate-400 bg-slate-50 border-b border-slate-200">
+              <th className="py-3 px-4 w-8">
+                <input
+                  type="checkbox"
+                  checked={allChecked}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    const next: Record<string, boolean> = {};
+                    if (checked) rows.forEach((r) => { next[r.visitId] = true; });
+                    setSelected(next);
+                  }}
+                />
+              </th>
               <th className="py-3 px-4">UID / Date</th>
               <th className="py-3 px-4">Patient</th>
               <th className="py-3 px-4">Tests</th>
-              <th className="py-3 px-4">Status</th>
+              <th className="py-3 px-4">Status & Sign-off</th>
               <th className="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.map((r) => (
               <tr key={r.visitId} className="hover:bg-slate-50">
+                <td className="py-3 px-4">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selected[r.visitId])}
+                    onChange={(e) => setSelected((s) => ({ ...s, [r.visitId]: e.target.checked }))}
+                  />
+                </td>
                 <td className="py-3 px-4">
                   <div className="font-semibold text-blue-600">#{r.uid}</div>
                   <div className="text-xs text-slate-400">{formatDateShort(r.visitDate)}</div>
@@ -67,28 +191,44 @@ export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQ
                       <span
                         key={t.id}
                         className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                          t.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                          t.approved
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : t.status === 'completed'
+                              ? 'bg-indigo-50 text-indigo-700'
+                              : 'bg-amber-50 text-amber-700'
                         }`}
                       >
-                        {t.name}
+                        {t.name}{t.approved ? ' ✓' : ''}
                       </span>
                     ))}
                   </div>
                 </td>
                 <td className="py-3 px-4">
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${
-                      r.status === 'completed'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : r.status === 'partial'
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'bg-amber-50 text-amber-700'
-                    }`}
-                  >
-                    {r.status}
-                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${
+                        r.status === 'completed'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : r.status === 'partial'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
+                      {r.status}
+                    </span>
+                    {r.status === 'completed' && !r.allApproved && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700">
+                        Sign Pending
+                      </span>
+                    )}
+                    {r.allApproved && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700">
+                        Signed
+                      </span>
+                    )}
+                  </div>
                 </td>
-                <td className="py-3 px-4 text-right space-x-2">
+                <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
                   <button
                     onClick={() => onFillReport(r.visitId)}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
@@ -106,7 +246,7 @@ export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQ
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-10 text-center text-sm text-slate-400">
+                <td colSpan={6} className="py-10 text-center text-sm text-slate-400">
                   No reports found in this filter.
                 </td>
               </tr>
@@ -114,6 +254,27 @@ export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQ
           </tbody>
         </table>
       </div>
+
+      {batchPreview && (
+        <PrintPreviewModal
+          open={true}
+          onClose={() => setBatchPreview(null)}
+          kind="batch"
+          detail={batchPreview.details[0]}
+          batchDetails={batchPreview.details}
+          settings={batchPreview.settings}
+          onSettingsChange={(next) => setBatchPreview((prev) => (prev ? { ...prev, settings: next } : prev))}
+        />
+      )}
+
+      {batchWhatsApp && (
+        <BatchWhatsAppModal
+          open={true}
+          onClose={() => setBatchWhatsApp(null)}
+          visits={batchWhatsApp.details}
+          settings={batchWhatsApp.settings}
+        />
+      )}
     </div>
   );
 }

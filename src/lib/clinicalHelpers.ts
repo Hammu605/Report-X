@@ -3,6 +3,72 @@ import type { VisitTestDetail } from '../shared/types';
 
 export const DEFAULT_MARK_ALL_COMPLETE = false;
 
+export type PatientColumnKey =
+  | 'uid'
+  | 'name'
+  | 'ageGender'
+  | 'refBy'
+  | 'tests'
+  | 'status'
+  | 'due'
+  | 'date';
+
+export const DEFAULT_PATIENT_COLUMNS: Record<PatientColumnKey, boolean> = {
+  uid: true,
+  name: true,
+  ageGender: true,
+  refBy: true,
+  tests: true,
+  status: true,
+  due: true,
+  date: true,
+};
+
+export function toggleColumnVisibility(
+  cols: Record<PatientColumnKey, boolean>,
+  key: PatientColumnKey,
+): Record<PatientColumnKey, boolean> {
+  const next = { ...cols, [key]: !cols[key] };
+  if (!Object.values(next).some(Boolean)) {
+    return cols;
+  }
+  return next;
+}
+
+export function clampVisitDiscount(discount: number, subtotal: number, itemDiscounts: number): number {
+  const maxDiscount = Math.max(0, (Number(subtotal) || 0) - (Number(itemDiscounts) || 0));
+  const safe = Math.max(0, Number(discount) || 0);
+  return Math.min(maxDiscount, safe);
+}
+
+export function buildTrendAxisSlots(
+  trends: Array<{ label: string; registrations: number; completed: number }>,
+): Array<{ label: string; registrations: number; completed: number; regHeightPct: number; compHeightPct: number }> {
+  const maxVal = Math.max(
+    1,
+    ...trends.flatMap((t) => [Number(t.registrations) || 0, Number(t.completed) || 0]),
+  );
+  return trends.map((t) => {
+    const reg = Number(t.registrations) || 0;
+    const comp = Number(t.completed) || 0;
+    return {
+      label: t.label,
+      registrations: reg,
+      completed: comp,
+      regHeightPct: reg <= 0 ? 0 : Math.round((reg / maxVal) * 100),
+      compHeightPct: comp <= 0 ? 0 : Math.round((comp / maxVal) * 100),
+    };
+  });
+}
+
+export function buildWhatsAppReportMessage(
+  patient: { title?: string; fullName: string; uid: string; invoiceNo: string },
+  labName: string,
+): string {
+  const fullName = `${patient.title ? `${patient.title} ` : ''}${patient.fullName}`.trim();
+  return `Hello ${fullName}, your lab report from ${labName} (UID: ${patient.uid}, Invoice: ${patient.invoiceNo}) is ready. Please find the attached PDF.`;
+}
+
 export function computeFillProgress(tests: Pick<VisitTestDetail, 'results'>[]): {
   filled: number;
   total: number;

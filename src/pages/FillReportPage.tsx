@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowLeft, ChevronDown, ChevronUp, MessageSquarePlus, Printer } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Lock,
+  MessageSquarePlus,
+  Printer,
+  ShieldCheck,
+  Unlock,
+} from 'lucide-react';
 import PrintPreviewModal from '../components/PrintPreviewModal';
 import { labApi } from '../lib/api';
 import { applyDerivedAndFlags, computeFillProgress, DEFAULT_MARK_ALL_COMPLETE } from '../lib/clinicalHelpers';
@@ -22,6 +33,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [singlePreviewId, setSinglePreviewId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([labApi.getPatientDetail(visitId), labApi.getSettings()]).then(([d, s]) => {
@@ -82,8 +94,13 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
 
   const handleSaveAll = async (forceComplete: boolean = markAllComplete): Promise<VisitDetail> => {
     setSaving(true);
+    setError(null);
     try {
-      const updates = tests.map((vt) => ({
+      const unlocked = tests.filter((vt) => !vt.approved);
+      if (unlocked.length === 0) {
+        return detail;
+      }
+      const updates = unlocked.map((vt) => ({
         visitTestId: vt.id,
         remarks: vt.remarks,
         results: vt.results.map((r) => ({ resultId: r.id, value: r.value, note: r.note })),
@@ -93,13 +110,49 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
       setTests(saved.visitTests);
       setDirty(false);
       return saved;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save report values');
+      throw e;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleApproveAll = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await handleSaveAll(false);
+      const approved = await labApi.approveVisitTests(detail.id);
+      setDetail(approved);
+      setTests(approved.visitTests);
+      setDirty(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Approval failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUnapproveTest = async (visitTestId: string) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await labApi.unapproveVisitTest(detail.id, visitTestId);
+      setDetail(updated);
+      setTests(updated.visitTests);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to unapprove test');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="max-w-5xl mx-auto pb-24 space-y-4">
+    <div className="max-w-5xl mx-auto pb-8 space-y-4">
+      {error && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>
+      )}
       {/* Patient Banner */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -156,9 +209,34 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
                 >
                   {vt.status === 'completed' ? 'Complete' : 'Pending'}
                 </span>
+                {vt.approved && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                    <ShieldCheck className="w-3 h-3" /> Signed by {vt.approvedBy || 'Admin'}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-3">
+                {vt.approved ? (
+                  <button
+                    onClick={() => handleUnapproveTest(vt.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 text-xs font-medium hover:bg-amber-100"
+                  >
+                    <Unlock className="w-3 h-3" /> Unapprove to Edit
+                  </button>
+                ) : vt.status === 'completed' ? (
+                  <button
+                    onClick={async () => {
+                      await handleSaveAll(false);
+                      const updated = await labApi.approveVisitTests(detail.id, [vt.id]);
+                      setDetail(updated);
+                      setTests(updated.visitTests);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-medium hover:bg-emerald-100"
+                  >
+                    <CheckCircle2 className="w-3 h-3" /> Approve Test
+                  </button>
+                ) : null}
                 <button
                   onClick={async () => {
                     await handleSaveAll(false);
@@ -179,6 +257,12 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
 
             {isOpen && (
               <div className="p-4 space-y-3">
+                {vt.approved && (
+                  <div className="px-3.5 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs flex items-center gap-2">
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>This test report is signed & locked. Click <strong>Unapprove to Edit</strong> to modify values.</span>
+                  </div>
+                )}
                 {dlcCheck.active && !dlcCheck.valid && (
                   <div className="px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -208,6 +292,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
                           heading={showHeading ? r.sectionHeading : undefined}
                           result={r}
                           isDerived={isDerived}
+                          locked={vt.approved}
                           noteOpen={Boolean(noteOpen[r.id] || r.note)}
                           onToggleNote={() => setNoteOpen((n) => ({ ...n, [r.id]: !n[r.id] }))}
                           onChangeValue={(val) => updateValue(vt.id, r.id, val)}
@@ -222,9 +307,10 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
                   <label className="block text-xs font-medium text-slate-500 mb-1">Remarks / Impression</label>
                   <input
                     value={vt.remarks}
+                    disabled={vt.approved}
                     onChange={(e) => updateRemarks(vt.id, e.target.value)}
                     placeholder="Optional clinical remarks or pathologist impression..."
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs disabled:bg-slate-50"
                   />
                 </div>
               </div>
@@ -234,7 +320,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
       })}
 
       {/* Bottom Sticky Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-4 z-30">
+      <div className="sticky bottom-0 bg-white border border-slate-200 rounded-xl shadow-md px-5 py-3 flex flex-wrap items-center justify-between gap-4 z-30">
         <div className="flex items-center gap-4 text-xs">
           <label className="flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
             <input
@@ -249,6 +335,15 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
         </div>
 
         <div className="flex items-center gap-2.5">
+          {tests.some((t) => !t.approved && t.status === 'completed') && (
+            <button
+              onClick={handleApproveAll}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" /> Approve All Completed
+            </button>
+          )}
           <button
             onClick={async () => {
               await handleSaveAll();
@@ -277,6 +372,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
           detail={detail}
           settings={settings}
           singleTestId={singlePreviewId}
+          onSettingsChange={(next) => setSettings(next)}
         />
       )}
     </div>
@@ -287,6 +383,7 @@ function FragmentRow({
   heading,
   result: r,
   isDerived,
+  locked,
   noteOpen,
   onToggleNote,
   onChangeValue,
@@ -295,6 +392,7 @@ function FragmentRow({
   heading?: string;
   result: VisitTestDetail['results'][number];
   isDerived: boolean;
+  locked: boolean;
   noteOpen: boolean;
   onToggleNote: () => void;
   onChangeValue: (v: string) => void;
@@ -319,8 +417,9 @@ function FragmentRow({
             {r.inputType === 'select' && r.options.length > 0 ? (
               <select
                 value={r.value}
+                disabled={locked}
                 onChange={(e) => onChangeValue(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white disabled:bg-slate-50"
               >
                 <option value="">Select...</option>
                 {r.options.map((opt) => (
@@ -330,11 +429,11 @@ function FragmentRow({
             ) : (
               <input
                 value={r.value}
-                readOnly={isDerived}
+                readOnly={isDerived || locked}
                 onChange={(e) => onChangeValue(e.target.value)}
                 placeholder={isDerived ? 'Calculated' : 'Enter value'}
                 className={`w-full px-3 py-2 border rounded-lg text-sm ${
-                  isDerived
+                  isDerived || locked
                     ? 'bg-slate-50 border-slate-200 text-slate-600'
                     : r.flag === 'high'
                       ? 'border-rose-300 bg-rose-50/40 font-semibold'
@@ -357,9 +456,10 @@ function FragmentRow({
           {noteOpen && (
             <input
               value={r.note}
+              disabled={locked}
               onChange={(e) => onChangeNote(e.target.value)}
               placeholder="Parameter note..."
-              className="mt-1.5 w-full px-2.5 py-1 border border-slate-200 rounded text-xs"
+              className="mt-1.5 w-full px-2.5 py-1 border border-slate-200 rounded text-xs disabled:bg-slate-50"
             />
           )}
         </td>

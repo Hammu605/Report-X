@@ -2,22 +2,31 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Barcode,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
   Edit3,
+  FileText,
+  Home,
   MessageCircle,
   Plus,
   Printer,
   Receipt,
+  ShieldCheck,
   TestTube2,
   Trash2,
+  Unlock,
 } from 'lucide-react';
+import EditPatientModal from '../components/EditPatientModal';
 import PrintPreviewModal, { type PreviewKind } from '../components/PrintPreviewModal';
 import { labApi } from '../lib/api';
+import { buildWhatsAppReportMessage } from '../lib/clinicalHelpers';
 import { formatCurrencyINR, formatDateShort, formatDateTimeShort } from '../lib/format';
+import { sanitizeFilename } from '../shared/calculations';
 import { buildReportPrintHtml } from '../shared/printTemplates';
 import type {
+  AuditLogEntry,
   LabSettings,
   PaymentMode,
   PrintLayoutMode,
@@ -58,19 +67,30 @@ export default function PatientDetailPage({
 
   const [addTestModal, setAddTestModal] = useState(false);
   const [addTab, setAddTab] = useState<'groups' | 'packages'>('groups');
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [auditOpen, setAuditOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
-    const [d, s, g, pkgs] = await Promise.all([
-      labApi.getPatientDetail(visitId),
-      labApi.getSettings(),
-      labApi.listTestGroups(),
-      labApi.listPackages(),
-    ]);
-    setDetail(d);
-    setSettings(s);
-    setGroups(g.filter((x) => x.active));
-    setPackages(pkgs.filter((x) => x.active));
+    try {
+      const [d, s, g, pkgs, logs] = await Promise.all([
+        labApi.getPatientDetail(visitId),
+        labApi.getSettings(),
+        labApi.listTestGroups(),
+        labApi.listPackages(),
+        labApi.listAuditLogs({ entityId: visitId, limit: 25 }),
+      ]);
+      setDetail(d);
+      setSettings(s);
+      setGroups(g.filter((x) => x.active));
+      setPackages(pkgs.filter((x) => x.active));
+      setAuditLogs(logs);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load visit');
+    }
   };
 
   useEffect(() => {
@@ -105,7 +125,7 @@ export default function PatientDetailPage({
     });
     const res = await labApi.exportPdf(
       html,
-      `${p.fullName.replace(/\s+/g, '_')}-${p.uid}.pdf`,
+      `${sanitizeFilename(`${p.fullName}-${p.uid}`)}.pdf`,
     );
     if (res.saved) setToast(`PDF saved to ${res.filePath}`);
   };
@@ -116,14 +136,28 @@ export default function PatientDetailPage({
       showSignature: settings.showSignatureDefault,
       layout: detail.printMode,
     });
-    const msg = `Hello ${p.title ? `${p.title} ` : ''}${p.fullName}, your lab report from ${settings.labName} (UID: ${p.uid}, Invoice: ${detail.invoiceNo}) is ready. Please find the attached PDF.`;
+    const msg = buildWhatsAppReportMessage(
+      { title: p.title, fullName: p.fullName, uid: p.uid, invoiceNo: detail.invoiceNo },
+      settings.labName,
+    );
     const res = await labApi.shareWhatsApp(
       p.mobile,
       msg,
       html,
-      `${p.fullName.replace(/\s+/g, '_')}-${p.uid}.pdf`,
+      `${sanitizeFilename(`${p.fullName}-${p.uid}`)}.pdf`,
     );
     setToast(`PDF saved (${res.pdfPath}) & WhatsApp opened.`);
+  };
+
+  const handleApproveAll = async () => {
+    setError(null);
+    try {
+      await labApi.approveVisitTests(detail.id);
+      await load();
+      setToast('Completed tests signed & approved.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Approval failed');
+    }
   };
 
   const handleCollectSamples = async () => {
@@ -166,6 +200,13 @@ export default function PatientDetailPage({
         Back to Patients
       </button>
 
+      {error && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex justify-between items-center">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="underline">Dismiss</button>
+        </div>
+      )}
+
       {toast && (
         <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex justify-between items-center">
           <span>{toast}</span>
@@ -187,23 +228,45 @@ export default function PatientDetailPage({
                   {p.fullName}
                 </h1>
                 <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">#{p.uid}</span>
+                {detail.isHomeCollection && (
+                  <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold">
+                    <Home className="w-3 h-3" /> Home Collection {detail.collectionSlot ? `(${detail.collectionSlot})` : ''}
+                  </span>
+                )}
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
                 {p.age} {p.ageUnit} • {p.gender} • {detail.refererName || 'SELF'} • Registered {formatDateTimeShort(detail.visitDate)}
               </div>
-              <button
-                onClick={() => setMoreDetails((m) => !m)}
-                className="text-xs text-blue-600 font-medium mt-1 inline-flex items-center gap-1"
-              >
-                More details {moreDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </button>
               {moreDetails && (
                 <div className="mt-2 text-xs text-slate-600 space-y-0.5 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                   <div><strong>Mobile:</strong> {p.mobile || '-'} • <strong>Email:</strong> {p.email || '-'}</div>
                   <div><strong>Doctor:</strong> {detail.doctorName || '-'} • <strong>Care Of:</strong> {p.careOf || '-'}</div>
                   <div><strong>Address:</strong> {p.address || '-'}</div>
+                  {detail.isHomeCollection && (
+                    <div><strong>Collection Address:</strong> {detail.collectionAddress || p.address || '-'}</div>
+                  )}
                 </div>
               )}
+              <div className="flex items-center gap-3 mt-1">
+                <button
+                  onClick={() => setMoreDetails((m) => !m)}
+                  className="text-xs text-blue-600 font-medium inline-flex items-center gap-1"
+                >
+                  More details {moreDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  onClick={() => setEditModalOpen(true)}
+                  className="text-xs text-slate-600 hover:text-blue-600 font-medium inline-flex items-center gap-1"
+                >
+                  <Edit3 className="w-3 h-3" /> Edit Details
+                </button>
+                <button
+                  onClick={() => setDeleteConfirmOpen(true)}
+                  className="text-xs text-rose-600 hover:underline font-medium inline-flex items-center gap-1"
+                >
+                  <Trash2 className="w-3 h-3" /> Delete Visit
+                </button>
+              </div>
             </div>
           </div>
 
@@ -215,6 +278,15 @@ export default function PatientDetailPage({
               <Edit3 className="w-3.5 h-3.5" />
               Fill Report
             </button>
+            {detail.visitTests.some((t) => t.status === 'completed' && !t.approved) && (
+              <button
+                onClick={handleApproveAll}
+                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-sm"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Approve All
+              </button>
+            )}
             <button
               onClick={handleDownloadAll}
               className="inline-flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium px-3.5 py-2 rounded-lg"
@@ -338,9 +410,40 @@ export default function PatientDetailPage({
                         >
                           {vt.status === 'completed' ? 'Completed' : 'Pending'}
                         </span>
+                        {vt.approved ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                            <ShieldCheck className="w-3 h-3" /> Signed
+                          </span>
+                        ) : vt.status === 'completed' ? (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
+                            Sign Pending
+                          </span>
+                        ) : null}
                       </div>
 
                       <div className="flex items-center gap-2">
+                        {vt.status === 'completed' && !vt.approved && (
+                          <button
+                            onClick={async () => {
+                              await labApi.approveVisitTests(detail.id, [vt.id]);
+                              await load();
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+                          >
+                            <CheckCircle2 className="w-3 h-3" /> Approve
+                          </button>
+                        )}
+                        {vt.approved && (
+                          <button
+                            onClick={async () => {
+                              await labApi.unapproveVisitTest(detail.id, vt.id);
+                              await load();
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-amber-200 bg-amber-50 rounded-lg text-xs font-medium text-amber-700 hover:bg-amber-100"
+                          >
+                            <Unlock className="w-3 h-3" /> Unapprove
+                          </button>
+                        )}
                         <button
                           onClick={() => onFillReport(detail.id)}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50"
@@ -490,8 +593,14 @@ export default function PatientDetailPage({
               <h3 className="font-semibold text-slate-900 text-sm">Samples</h3>
               <div className="flex gap-1.5">
                 <button
+                  onClick={() => setPreviewKind('collection_slip')}
+                  className="text-xs px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 inline-flex items-center gap-1"
+                >
+                  <FileText className="w-3.5 h-3.5" /> Slip
+                </button>
+                <button
                   onClick={() => setPreviewKind('sticker')}
-                  className="text-xs px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 inline-flex items-center gap-1"
+                  className="text-xs px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 inline-flex items-center gap-1"
                 >
                   <Barcode className="w-3.5 h-3.5" /> Sticker
                 </button>
@@ -536,6 +645,31 @@ export default function PatientDetailPage({
                     <div className="text-slate-500 truncate mt-0.5">{pv.testNames.join(', ')}</div>
                   </button>
                 ))}
+              </div>
+            )}
+          </div>
+
+          {/* Audit Trail */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <button
+              onClick={() => setAuditOpen((o) => !o)}
+              className="w-full flex items-center justify-between text-sm font-semibold text-slate-900"
+            >
+              <span>Audit History ({auditLogs.length})</span>
+              {auditOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+            </button>
+            {auditOpen && (
+              <div className="mt-2.5 space-y-2 max-h-48 overflow-y-auto text-xs">
+                {auditLogs.map((log) => (
+                  <div key={log.id} className="p-2 rounded bg-slate-50 border border-slate-100">
+                    <div className="font-mono font-semibold text-blue-700">{log.action}</div>
+                    <div className="text-slate-700">{log.summary}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      {log.actor} • {formatDateTimeShort(log.createdAt)}
+                    </div>
+                  </div>
+                ))}
+                {auditLogs.length === 0 && <div className="text-slate-400">No audit entries yet.</div>}
               </div>
             )}
           </div>
@@ -651,6 +785,44 @@ export default function PatientDetailPage({
         </div>
       )}
 
+      {editModalOpen && (
+        <EditPatientModal
+          open={true}
+          onClose={() => setEditModalOpen(false)}
+          detail={detail}
+          onSaved={async () => {
+            await load();
+            setToast('Patient & visit details updated.');
+          }}
+        />
+      )}
+
+      {deleteConfirmOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-sm rounded-xl border border-slate-200 shadow-xl p-5 space-y-3">
+            <h3 className="font-bold text-slate-900">Delete Visit {detail.invoiceNo}?</h3>
+            <p className="text-xs text-slate-600">
+              Soft-deletes this visit, billing items, and results from dashboards and queues. Audit history is preserved.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => setDeleteConfirmOpen(false)} className="px-3.5 py-1.5 text-xs border border-slate-200 rounded-lg">
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  await labApi.deleteVisit(detail.id);
+                  setDeleteConfirmOpen(false);
+                  onBack();
+                }}
+                className="px-4 py-1.5 text-xs bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-semibold"
+              >
+                Delete Visit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {previewKind && (
         <PrintPreviewModal
           open={true}
@@ -659,6 +831,7 @@ export default function PatientDetailPage({
           detail={detail}
           settings={settings}
           singleTestId={singleTestId}
+          onSettingsChange={(next) => setSettings(next)}
         />
       )}
     </div>

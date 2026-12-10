@@ -1,30 +1,153 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Search } from 'lucide-react';
+import {
+  Calendar,
+  Columns,
+  Edit3,
+  Eye,
+  FileText,
+  MessageCircle,
+  MoreVertical,
+  Printer,
+  Receipt,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import EditPatientModal from '../components/EditPatientModal';
+import PrintPreviewModal, { type PreviewKind } from '../components/PrintPreviewModal';
 import { labApi } from '../lib/api';
-import { formatCurrencyINR } from '../lib/format';
-import type { VisitListRow } from '../shared/types';
+import {
+  buildWhatsAppReportMessage,
+  DEFAULT_PATIENT_COLUMNS,
+  type PatientColumnKey,
+  toggleColumnVisibility,
+} from '../lib/clinicalHelpers';
+import { formatCurrencyINR, formatDateShort } from '../lib/format';
+import { sanitizeFilename } from '../shared/calculations';
+import { buildReportPrintHtml } from '../shared/printTemplates';
+import type { LabSettings, VisitDetail, VisitListRow } from '../shared/types';
 
 interface PatientsPageProps {
   onOpenVisit: (visitId: string) => void;
+  onFillReport?: (visitId: string) => void;
 }
 
-export default function PatientsPage({ onOpenVisit }: PatientsPageProps) {
+const COLUMN_LABELS: Array<{ key: PatientColumnKey; label: string }> = [
+  { key: 'uid', label: 'Patient ID' },
+  { key: 'name', label: 'Name' },
+  { key: 'ageGender', label: 'Age / Gender' },
+  { key: 'refBy', label: 'Ref By' },
+  { key: 'tests', label: 'Tests' },
+  { key: 'status', label: 'Status' },
+  { key: 'due', label: 'Due' },
+  { key: 'date', label: 'Date' },
+];
+
+export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPageProps) {
   const [rows, setRows] = useState<VisitListRow[]>([]);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [visibleCols, setVisibleCols] = useState<Record<PatientColumnKey, boolean>>(DEFAULT_PATIENT_COLUMNS);
+  const [menuVisitId, setMenuVisitId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<VisitListRow | null>(null);
+
+  const [modalDetail, setModalDetail] = useState<{ detail: VisitDetail; settings: LabSettings } | null>(null);
+  const [editTarget, setEditTarget] = useState<VisitDetail | null>(null);
+  const [previewKind, setPreviewKind] = useState<PreviewKind | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const load = () => {
+    labApi
+      .listPatients({ query, status, fromDate: fromDate || undefined, toDate: toDate || undefined })
+      .then(setRows);
+  };
+
   useEffect(() => {
-    labApi.listPatients({ query, status, fromDate: fromDate || undefined, toDate: toDate || undefined }).then(setRows);
+    load();
   }, [query, status, fromDate, toDate]);
 
+  const loadVisitAndSettings = async (visitId: string) => {
+    const [detail, settings] = await Promise.all([labApi.getPatientDetail(visitId), labApi.getSettings()]);
+    return { detail, settings };
+  };
+
+  const openPreview = async (visitId: string, kind: PreviewKind) => {
+    setMenuVisitId(null);
+    const data = await loadVisitAndSettings(visitId);
+    setModalDetail(data);
+    setPreviewKind(kind);
+  };
+
+  const handleRowWhatsApp = async (visitId: string) => {
+    setMenuVisitId(null);
+    const { detail, settings } = await loadVisitAndSettings(visitId);
+    const p = detail.patientSnapshot;
+    const html = buildReportPrintHtml(detail, settings, {
+      letterhead: settings.letterheadDefault,
+      showSignature: settings.showSignatureDefault,
+      layout: detail.printMode,
+    });
+    const msg = buildWhatsAppReportMessage(
+      { title: p.title, fullName: p.fullName, uid: p.uid, invoiceNo: detail.invoiceNo },
+      settings.labName,
+    );
+    const res = await labApi.shareWhatsApp(
+      p.mobile,
+      msg,
+      html,
+      `${sanitizeFilename(`${p.fullName}-${p.uid}`)}.pdf`,
+    );
+    setToast(`PDF saved (${res.pdfPath}) & WhatsApp opened.`);
+  };
+
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Patients</h1>
-        <p className="text-xs text-slate-500">View and manage all registered patients • {rows.length} shown</p>
+    <div className="max-w-7xl mx-auto space-y-5" onClick={() => { if (menuVisitId) setMenuVisitId(null); }}>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Patients</h1>
+          <p className="text-xs text-slate-500">View and manage all registered patients • {rows.length} shown</p>
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setColumnsOpen((o) => !o);
+            }}
+            className="inline-flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 px-3.5 py-2 rounded-lg text-xs font-medium text-slate-700 shadow-sm"
+          >
+            <Columns className="w-3.5 h-3.5" /> Columns
+          </button>
+          {columnsOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute right-0 mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-lg p-2.5 z-30 space-y-1.5"
+            >
+              {COLUMN_LABELS.map((col) => (
+                <label key={col.key} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer py-0.5">
+                  <input
+                    type="checkbox"
+                    checked={visibleCols[col.key]}
+                    onChange={() => setVisibleCols((prev) => toggleColumnVisibility(prev, col.key))}
+                  />
+                  {col.label}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+
+      {toast && (
+        <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex justify-between items-center">
+          <span>{toast}</span>
+          <button onClick={() => setToast(null)} className="underline">Dismiss</button>
+        </div>
+      )}
 
       {/* Filters bar */}
       <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
@@ -60,83 +183,176 @@ export default function PatientsPage({ onOpenVisit }: PatientsPageProps) {
       </div>
 
       {/* Table */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-visible">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-b border-slate-200 bg-slate-50/70">
-                <th className="py-3 px-4">Patient ID</th>
-                <th className="py-3 px-4">Name</th>
-                <th className="py-3 px-4">Age / Gender</th>
-                <th className="py-3 px-4">Ref By</th>
-                <th className="py-3 px-4">Tests</th>
-                <th className="py-3 px-4 text-right">Due</th>
-                <th className="py-3 px-4 text-right">Action</th>
+                {visibleCols.uid && <th className="py-3 px-4">Patient ID</th>}
+                {visibleCols.name && <th className="py-3 px-4">Name</th>}
+                {visibleCols.ageGender && <th className="py-3 px-4">Age / Gender</th>}
+                {visibleCols.refBy && <th className="py-3 px-4">Ref By</th>}
+                {visibleCols.tests && <th className="py-3 px-4">Tests</th>}
+                {visibleCols.status && <th className="py-3 px-4">Status</th>}
+                {visibleCols.due && <th className="py-3 px-4 text-right">Due</th>}
+                {visibleCols.date && <th className="py-3 px-4">Date</th>}
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => (
                 <tr key={r.visitId} onClick={() => onOpenVisit(r.visitId)} className="hover:bg-slate-50/80 cursor-pointer">
-                  <td className="py-3 px-4 font-medium text-blue-600">{r.uid}</td>
-                  <td className="py-3 px-4 font-medium text-slate-900">
-                    {r.title ? `${r.title} ` : ''}
-                    {r.fullName}
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="text-slate-700 mr-1.5">
-                      {r.age}
-                      {r.ageUnit[0]}
-                    </span>
-                    <span
-                      className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold ${
-                        r.gender === 'Female'
-                          ? 'bg-teal-50 text-teal-700'
-                          : 'bg-blue-50 text-blue-700'
-                      }`}
-                    >
-                      {r.gender[0]}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-slate-600">{r.refererName || '-'}</td>
-                  <td className="py-3 px-4">
-                    <div className="flex flex-wrap gap-1.5">
-                      {r.tests.map((t) => (
-                        <span
-                          key={t.id}
-                          className={`inline-block max-w-[200px] truncate px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
-                            t.status === 'completed'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-blue-50 text-blue-700'
-                          }`}
-                        >
-                          {t.code} - {t.name}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 text-right font-medium text-xs">
-                    {r.balance > 0 ? (
-                      <span className="text-rose-600">{formatCurrencyINR(r.balance)}</span>
-                    ) : (
-                      <span className="text-emerald-600">Paid</span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4 text-right">
+                  {visibleCols.uid && <td className="py-3 px-4 font-medium text-blue-600">{r.uid}</td>}
+                  {visibleCols.name && (
+                    <td className="py-3 px-4 font-medium text-slate-900">
+                      {r.title ? `${r.title} ` : ''}
+                      {r.fullName}
+                      {r.isHomeCollection && (
+                        <span className="ml-1.5 px-1.5 py-0.5 text-[10px] rounded bg-amber-50 text-amber-700 font-semibold">HOME</span>
+                      )}
+                    </td>
+                  )}
+                  {visibleCols.ageGender && (
+                    <td className="py-3 px-4">
+                      <span className="text-slate-700 mr-1.5">
+                        {r.age}
+                        {r.ageUnit[0]}
+                      </span>
+                      <span
+                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold ${
+                          r.gender === 'Female'
+                            ? 'bg-teal-50 text-teal-700'
+                            : 'bg-blue-50 text-blue-700'
+                        }`}
+                      >
+                        {r.gender[0]}
+                      </span>
+                    </td>
+                  )}
+                  {visibleCols.refBy && <td className="py-3 px-4 text-slate-600">{r.refererName || '-'}</td>}
+                  {visibleCols.tests && (
+                    <td className="py-3 px-4">
+                      <div className="flex flex-wrap gap-1.5">
+                        {r.tests.map((t) => (
+                          <span
+                            key={t.id}
+                            className={`inline-block max-w-[200px] truncate px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                              t.status === 'completed'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-blue-50 text-blue-700'
+                            }`}
+                          >
+                            {t.code} - {t.name}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  )}
+                  {visibleCols.status && (
+                    <td className="py-3 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-medium capitalize ${
+                          r.allApproved
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : r.status === 'completed'
+                              ? 'bg-indigo-50 text-indigo-700'
+                              : r.status === 'partial'
+                                ? 'bg-blue-50 text-blue-700'
+                                : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {r.allApproved ? 'Signed' : r.status}
+                      </span>
+                    </td>
+                  )}
+                  {visibleCols.due && (
+                    <td className="py-3 px-4 text-right font-medium text-xs">
+                      {r.balance > 0 ? (
+                        <span className="text-rose-600">{formatCurrencyINR(r.balance)}</span>
+                      ) : (
+                        <span className="text-emerald-600">Paid</span>
+                      )}
+                    </td>
+                  )}
+                  {visibleCols.date && (
+                    <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">{formatDateShort(r.visitDate)}</td>
+                  )}
+                  <td className="py-3 px-4 text-right relative" onClick={(e) => e.stopPropagation()}>
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenVisit(r.visitId);
-                      }}
-                      className="text-xs font-medium text-blue-600 hover:underline"
+                      onClick={() => setMenuVisitId((cur) => (cur === r.visitId ? null : r.visitId))}
+                      className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800"
+                      title="Actions"
                     >
-                      Open
+                      <MoreVertical className="w-4 h-4" />
                     </button>
+                    {menuVisitId === r.visitId && (
+                      <div className="absolute right-4 top-10 w-44 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-40 text-left text-xs">
+                        <button
+                          onClick={() => {
+                            setMenuVisitId(null);
+                            onOpenVisit(r.visitId);
+                          }}
+                          className="w-full px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Open Detail
+                        </button>
+                        {onFillReport && (
+                          <button
+                            onClick={() => {
+                              setMenuVisitId(null);
+                              onFillReport(r.visitId);
+                            }}
+                            className="w-full px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> Fill Report
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openPreview(r.visitId, 'report')}
+                          className="w-full px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700"
+                        >
+                          <Printer className="w-3.5 h-3.5" /> Print Report
+                        </button>
+                        <button
+                          onClick={() => openPreview(r.visitId, 'receipt')}
+                          className="w-full px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700"
+                        >
+                          <Receipt className="w-3.5 h-3.5" /> Print Receipt
+                        </button>
+                        <button
+                          onClick={() => handleRowWhatsApp(r.visitId)}
+                          className="w-full px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-emerald-700"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                        </button>
+                        <button
+                          onClick={async () => {
+                            setMenuVisitId(null);
+                            const { detail } = await loadVisitAndSettings(r.visitId);
+                            setEditTarget(detail);
+                          }}
+                          className="w-full px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edit Patient
+                        </button>
+                        <div className="border-t border-slate-100 my-1" />
+                        <button
+                          onClick={() => {
+                            setMenuVisitId(null);
+                            setDeleteTarget(r);
+                          }}
+                          className="w-full px-3 py-2 hover:bg-rose-50 flex items-center gap-2 text-rose-600"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete Visit
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-sm text-slate-400">
+                  <td colSpan={9} className="py-10 text-center text-sm text-slate-400">
                     No patients registered matching filters.
                   </td>
                 </tr>
@@ -145,6 +361,57 @@ export default function PatientsPage({ onOpenVisit }: PatientsPageProps) {
           </table>
         </div>
       </div>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-sm rounded-xl border border-slate-200 shadow-xl p-5 space-y-3">
+            <h3 className="font-bold text-slate-900">Delete Visit?</h3>
+            <p className="text-xs text-slate-600">
+              Soft-delete visit <strong>{deleteTarget.invoiceNo}</strong> for{' '}
+              <strong>{deleteTarget.fullName}</strong>? This excludes its billing & reports from dashboards and queues.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => setDeleteTarget(null)} className="px-3.5 py-1.5 text-xs border border-slate-200 rounded-lg">
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  await labApi.deleteVisit(deleteTarget.visitId);
+                  setDeleteTarget(null);
+                  setToast('Visit deleted.');
+                  load();
+                }}
+                className="px-4 py-1.5 text-xs bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-semibold"
+              >
+                Delete Visit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editTarget && (
+        <EditPatientModal
+          open={true}
+          onClose={() => setEditTarget(null)}
+          detail={editTarget}
+          onSaved={() => {
+            setToast('Patient details updated.');
+            load();
+          }}
+        />
+      )}
+
+      {modalDetail && previewKind && (
+        <PrintPreviewModal
+          open={true}
+          onClose={() => setPreviewKind(null)}
+          kind={previewKind}
+          detail={modalDetail.detail}
+          settings={modalDetail.settings}
+          onSettingsChange={(next) => setModalDetail((prev) => (prev ? { ...prev, settings: next } : prev))}
+        />
+      )}
     </div>
   );
 }

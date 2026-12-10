@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Phone, Plus, Receipt, Search, Trash2, User, X } from 'lucide-react';
 import { labApi } from '../lib/api';
+import { clampVisitDiscount } from '../lib/clinicalHelpers';
 import { formatCurrencyINR, toLocalDateTimeInputValue } from '../lib/format';
 import { calculateVisitTotals } from '../shared/calculations';
 import type {
@@ -36,6 +37,7 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
   const [ageUnit, setAgeUnit] = useState<AgeUnit>('Years');
   const [gender, setGender] = useState<Gender>('Male');
   const [existingPatientId, setExistingPatientId] = useState<string | undefined>(undefined);
+  const [linkedPatientLabel, setLinkedPatientLabel] = useState<string>('');
   const [pastDateEnabled, setPastDateEnabled] = useState(false);
   const [pastDate, setPastDate] = useState(() => toLocalDateTimeInputValue());
 
@@ -46,6 +48,9 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
   const [careOf, setCareOf] = useState('');
   const [address, setAddress] = useState('');
   const [partnerPrice, setPartnerPrice] = useState(false);
+  const [isHomeCollection, setIsHomeCollection] = useState(false);
+  const [collectionSlot, setCollectionSlot] = useState('');
+  const [collectionAddress, setCollectionAddress] = useState('');
 
   const [groups, setGroups] = useState<TestGroup[]>([]);
   const [packages, setPackages] = useState<TestPackage[]>([]);
@@ -88,7 +93,8 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
 
   const selectReturningPatient = (p: Patient) => {
     setExistingPatientId(p.id);
-    setTitle(p.title || 'Mr.');
+    setLinkedPatientLabel(`#${p.uid} ${p.fullName}`);
+    setTitle(p.title ?? '');
     setFullName(p.fullName);
     setAge(String(p.age));
     setAgeUnit(p.ageUnit);
@@ -186,6 +192,9 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
         refererId: refererId || null,
         doctorName: doctorName.trim(),
         partnerPriceApplied: partnerPrice,
+        isHomeCollection,
+        collectionSlot: collectionSlot.trim(),
+        collectionAddress: (collectionAddress || address).trim(),
         visitDate: normalizedVisitDate,
         items: selectedLines.map((l) => ({ kind: l.kind, id: l.id, itemDiscount: l.itemDiscount })),
         visitDiscount,
@@ -237,10 +246,13 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
                 {existingPatientId && (
                   <button
                     type="button"
-                    onClick={() => setExistingPatientId(undefined)}
-                    className="text-xs text-amber-600 underline"
+                    onClick={() => {
+                      setExistingPatientId(undefined);
+                      setLinkedPatientLabel('');
+                    }}
+                    className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200"
                   >
-                    Linked (clear)
+                    Linked: {linkedPatientLabel || existingPatientId} (clear)
                   </button>
                 )}
               </div>
@@ -366,7 +378,7 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
                     const id = e.target.value;
                     setRefererId(id);
                     const found = referers.find((r) => r.id === id);
-                    if (found && !doctorName) setDoctorName(found.name);
+                    setDoctorName(found ? found.name : '');
                   }}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
                 >
@@ -423,6 +435,33 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
                 placeholder="Enter full address"
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
               />
+            </div>
+
+            <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isHomeCollection}
+                  onChange={(e) => setIsHomeCollection(e.target.checked)}
+                />
+                Home Sample Collection
+              </label>
+              {isHomeCollection && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    value={collectionSlot}
+                    onChange={(e) => setCollectionSlot(e.target.value)}
+                    placeholder="Collection Slot (e.g. Tomorrow 07:30 AM)"
+                    className="px-3 py-2 border border-slate-200 rounded-lg text-xs"
+                  />
+                  <input
+                    value={collectionAddress}
+                    onChange={(e) => setCollectionAddress(e.target.value)}
+                    placeholder="Collection Address (defaults to patient address)"
+                    className="px-3 py-2 border border-slate-200 rounded-lg text-xs"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -574,8 +613,13 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
                   <input
                     type="number"
                     min={0}
+                    max={Math.max(0, totals.subtotal - totals.itemDiscounts)}
                     value={visitDiscount}
-                    onChange={(e) => setVisitDiscount(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(e) =>
+                      setVisitDiscount(
+                        clampVisitDiscount(Number(e.target.value), totals.subtotal, totals.itemDiscounts),
+                      )
+                    }
                     className="w-24 px-2 py-1 border border-slate-200 rounded bg-white text-right text-xs"
                   />
                 </div>

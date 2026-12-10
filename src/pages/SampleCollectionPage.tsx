@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Barcode, CheckSquare, TestTube2 } from 'lucide-react';
-import PrintPreviewModal from '../components/PrintPreviewModal';
+import { Barcode, CheckSquare, FileText, Home, TestTube2 } from 'lucide-react';
+import PrintPreviewModal, { type PreviewKind } from '../components/PrintPreviewModal';
 import { labApi } from '../lib/api';
 import { formatDateShort } from '../lib/format';
 import type { LabSettings, VisitDetail } from '../shared/types';
@@ -13,6 +13,10 @@ interface SampleRow {
   sampleType: string;
   sampleCollected: boolean;
   sampleCollectedAt: string | null;
+  collectedBy: string;
+  isHomeCollection: boolean;
+  collectionSlot: string;
+  collectionAddress: string;
   uid: string;
   patientName: string;
   ageGender: string;
@@ -21,10 +25,15 @@ interface SampleRow {
 }
 
 export default function SampleCollectionPage() {
-  const [filter, setFilter] = useState<'pending' | 'collected' | 'all'>('pending');
+  const [filter, setFilter] = useState<'pending' | 'collected' | 'home' | 'all'>('pending');
   const [rows, setRows] = useState<SampleRow[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [stickerTarget, setStickerTarget] = useState<{ detail: VisitDetail; settings: LabSettings } | null>(null);
+  const [collectedBy, setCollectedBy] = useState('');
+  const [previewTarget, setPreviewTarget] = useState<{
+    detail: VisitDetail;
+    settings: LabSettings;
+    kind: PreviewKind;
+  } | null>(null);
 
   const load = () => {
     labApi.listSampleQueue(filter).then(setRows);
@@ -40,14 +49,14 @@ export default function SampleCollectionPage() {
 
   const collectSelected = async () => {
     if (selectedIds.length === 0) return;
-    await labApi.markSamplesCollected(selectedIds);
+    await labApi.markSamplesCollected(selectedIds, undefined, collectedBy.trim() || undefined);
     setSelected({});
     load();
   };
 
-  const openStickerForVisit = async (visitId: string) => {
+  const openPreviewForVisit = async (visitId: string, kind: PreviewKind) => {
     const [detail, settings] = await Promise.all([labApi.getPatientDetail(visitId), labApi.getSettings()]);
-    setStickerTarget({ detail, settings });
+    setPreviewTarget({ detail, settings, kind });
   };
 
   return (
@@ -55,10 +64,16 @@ export default function SampleCollectionPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Sample collection</h1>
-          <p className="text-xs text-slate-500">Track phlebotomy collection and print sample tube barcode stickers</p>
+          <p className="text-xs text-slate-500">Track phlebotomy & home collection, print collection slips, and barcode tube labels</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={collectedBy}
+            onChange={(e) => setCollectedBy(e.target.value)}
+            placeholder="Phlebotomist name..."
+            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white w-40"
+          />
           {selectedIds.length > 0 && (
             <button
               onClick={collectSelected}
@@ -69,15 +84,22 @@ export default function SampleCollectionPage() {
             </button>
           )}
           <div className="inline-flex bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
-            {(['pending', 'collected', 'all'] as const).map((f) => (
+            {(
+              [
+                ['pending', 'Pending'],
+                ['collected', 'Collected'],
+                ['home', 'Home Collections'],
+                ['all', 'All'],
+              ] as const
+            ).map(([k, label]) => (
               <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`px-3 py-1 rounded-md text-xs font-medium capitalize ${
-                  filter === f ? 'bg-slate-900 text-white' : 'text-slate-600'
+                key={k}
+                onClick={() => setFilter(k)}
+                className={`px-3 py-1 rounded-md text-xs font-medium ${
+                  filter === k ? 'bg-slate-900 text-white' : 'text-slate-600'
                 }`}
               >
-                {f}
+                {label}
               </button>
             ))}
           </div>
@@ -107,8 +129,23 @@ export default function SampleCollectionPage() {
                   />
                 </td>
                 <td className="py-3 px-4">
-                  <div className="font-semibold text-slate-900">{r.patientName} <span className="text-blue-600 text-xs">#{r.uid}</span></div>
+                  <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                    <span>{r.patientName}</span>
+                    <span className="text-blue-600 text-xs">#{r.uid}</span>
+                    {r.isHomeCollection && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-semibold">
+                        <Home className="w-3 h-3" /> HOME
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-slate-400">{r.ageGender} • {formatDateShort(r.visitDate)}</div>
+                  {r.isHomeCollection && (r.collectionSlot || r.collectionAddress) && (
+                    <div className="text-[11px] text-amber-700 mt-0.5">
+                      {r.collectionSlot ? `Slot: ${r.collectionSlot}` : ''}
+                      {r.collectionSlot && r.collectionAddress ? ' • ' : ''}
+                      {r.collectionAddress}
+                    </div>
+                  )}
                 </td>
                 <td className="py-3 px-4 text-xs font-medium text-slate-700">{r.sampleType || 'General'}</td>
                 <td className="py-3 px-4 text-xs text-slate-600">{r.groupCode} — {r.groupName}</td>
@@ -120,10 +157,19 @@ export default function SampleCollectionPage() {
                   >
                     {r.sampleCollected ? 'Collected' : 'Pending'}
                   </span>
+                  {r.collectedBy && (
+                    <div className="text-[10px] text-slate-400 mt-0.5">By: {r.collectedBy}</div>
+                  )}
                 </td>
-                <td className="py-3 px-4 text-right space-x-2">
+                <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                   <button
-                    onClick={() => openStickerForVisit(r.visitId)}
+                    onClick={() => openPreviewForVisit(r.visitId, 'collection_slip')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium hover:bg-slate-50"
+                  >
+                    <FileText className="w-3.5 h-3.5" /> Slip
+                  </button>
+                  <button
+                    onClick={() => openPreviewForVisit(r.visitId, 'sticker')}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium hover:bg-slate-50"
                   >
                     <Barcode className="w-3.5 h-3.5" /> Sticker
@@ -131,7 +177,7 @@ export default function SampleCollectionPage() {
                   {!r.sampleCollected && (
                     <button
                       onClick={async () => {
-                        await labApi.markSamplesCollected([r.visitTestId]);
+                        await labApi.markSamplesCollected([r.visitTestId], undefined, collectedBy.trim() || undefined);
                         load();
                       }}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
@@ -153,13 +199,13 @@ export default function SampleCollectionPage() {
         </table>
       </div>
 
-      {stickerTarget && (
+      {previewTarget && (
         <PrintPreviewModal
           open={true}
-          onClose={() => setStickerTarget(null)}
-          kind="sticker"
-          detail={stickerTarget.detail}
-          settings={stickerTarget.settings}
+          onClose={() => setPreviewTarget(null)}
+          kind={previewTarget.kind}
+          detail={previewTarget.detail}
+          settings={previewTarget.settings}
         />
       )}
     </div>
