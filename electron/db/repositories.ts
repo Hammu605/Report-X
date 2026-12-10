@@ -1192,7 +1192,7 @@ export class LabRepository {
   listAuditLogs(filters?: { entityId?: string; limit?: number }): AuditLogEntry[] {
     const limit = Math.max(1, Math.min(500, filters?.limit ?? 150));
     const clauses: string[] = [];
-    const params: unknown[] = [];
+    const params: SqlValue[] = [];
     if (filters?.entityId) {
       clauses.push('entity_id = ?');
       params.push(filters.entityId);

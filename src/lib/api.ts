@@ -1,11 +1,15 @@
 import type {
   AnalyticsSummary,
+  AuditLogEntry,
   DashboardStats,
+  Gender,
   GlobalSearchResult,
   LabSettings,
   Patient,
   PaymentInput,
   PrintLayoutMode,
+  QcControl,
+  QcEntry,
   Referer,
   RefererCommissionRow,
   RegisterVisitInput,
@@ -30,9 +34,29 @@ export interface LabApiBridge {
   removeBillingItem(visitId: string, billingItemId: string): Promise<VisitDetail>;
   updateVisitDiscount(visitId: string, discount: number): Promise<VisitDetail>;
   updateVisitPrintMode(visitId: string, printMode: PrintLayoutMode): Promise<VisitDetail>;
+  updateVisitDetails(
+    visitId: string,
+    patch: {
+      title?: string;
+      fullName?: string;
+      age?: number;
+      ageUnit?: 'Years' | 'Months' | 'Days';
+      gender?: Gender;
+      mobile?: string;
+      email?: string;
+      address?: string;
+      careOf?: string;
+      refererId?: string;
+      doctorName?: string;
+      isHomeCollection?: boolean;
+      collectionSlot?: string;
+      collectionAddress?: string;
+    },
+  ): Promise<VisitDetail>;
+  deleteVisit(visitId: string): Promise<void>;
   recordPayment(visitId: string, payment: PaymentInput): Promise<VisitDetail>;
 
-  listSampleQueue(filter?: 'pending' | 'collected' | 'all'): Promise<
+  listSampleQueue(filter?: 'pending' | 'collected' | 'home' | 'all'): Promise<
     Array<{
       visitTestId: string;
       visitId: string;
@@ -41,6 +65,10 @@ export interface LabApiBridge {
       sampleType: string;
       sampleCollected: boolean;
       sampleCollectedAt: string | null;
+      collectedBy: string;
+      isHomeCollection: boolean;
+      collectionSlot: string;
+      collectionAddress: string;
       uid: string;
       patientName: string;
       ageGender: string;
@@ -48,7 +76,7 @@ export interface LabApiBridge {
       visitDate: string;
     }>
   >;
-  markSamplesCollected(visitTestIds: string[], collectedAt?: string): Promise<void>;
+  markSamplesCollected(visitTestIds: string[], collectedAt?: string, collectedBy?: string): Promise<void>;
   listReportsQueue(filter?: 'pending' | 'completed' | 'all'): Promise<VisitListRow[]>;
   saveVisitResults(
     visitId: string,
@@ -60,10 +88,16 @@ export interface LabApiBridge {
     }>,
     markAllComplete: boolean,
   ): Promise<VisitDetail>;
+  approveVisitTests(visitId: string, visitTestIds?: string[]): Promise<VisitDetail>;
+  unapproveVisitTest(visitId: string, visitTestId: string): Promise<VisitDetail>;
+
+  listAuditLogs(filters?: { entityId?: string; limit?: number }): Promise<AuditLogEntry[]>;
 
   listTestGroups(): Promise<TestGroup[]>;
   upsertTestGroup(input: unknown): Promise<TestGroup>;
   deleteTestGroup(id: string): Promise<void>;
+  listTestCategories(): Promise<Array<{ id: string; name: string; sortOrder: number }>>;
+  upsertTestCategory(name: string): Promise<{ id: string; name: string; sortOrder: number }>;
 
   listPackages(): Promise<TestPackage[]>;
   upsertPackage(input: unknown): Promise<TestPackage>;
@@ -74,11 +108,33 @@ export interface LabApiBridge {
   deleteReferer(id: string): Promise<void>;
   getRefererCommissionReport(range: '7d' | '30d' | 'all'): Promise<RefererCommissionRow[]>;
 
+  listQcControls(): Promise<QcControl[]>;
+  upsertQcControl(input: {
+    id?: string;
+    testName: string;
+    parameterName: string;
+    controlLevel?: string;
+    lotNumber?: string;
+    unit?: string;
+    targetMean: number;
+    sd: number;
+  }): Promise<QcControl>;
+  recordQcEntry(input: {
+    controlId: string;
+    measuredValue: number;
+    runDate?: string;
+    note?: string;
+  }): Promise<QcEntry>;
+  listQcEntries(controlId?: string): Promise<QcEntry[]>;
+
   getDashboardStats(range: 'today' | '7d' | '30d'): Promise<DashboardStats>;
   getAnalytics(range: '7d' | '30d' | 'all'): Promise<AnalyticsSummary>;
 
   printHtml(html: string, options?: { silent?: boolean }): Promise<{ success: boolean; failureReason?: string }>;
   exportPdf(html: string, suggestedFilename: string): Promise<{ saved: boolean; filePath?: string }>;
+  batchExportPdfs(
+    items: Array<{ html: string; filename: string }>,
+  ): Promise<{ saved: boolean; dirPath?: string; count: number; filePaths: string[] }>;
   shareWhatsApp(
     mobile: string,
     message: string,

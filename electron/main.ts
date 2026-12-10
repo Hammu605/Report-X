@@ -4,6 +4,7 @@ import path from 'node:path';
 import { resolveDataDirectory } from './dataPath';
 import { LabRepository, type JsonBackupBundle } from './db/repositories';
 import { SqliteStore } from './db/sqliteStore';
+import { resolveBatchPdfTargets, sanitizePdfFilename } from './pdfHelpers';
 import { writeTempHtmlFile } from './tempPrintFile';
 
 app.commandLine.appendSwitch('start-maximized');
@@ -77,20 +78,34 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:updateVisitPrintMode', (_e, visitId: string, printMode) =>
     getRepo().updateVisitPrintMode(visitId, printMode),
   );
+  ipcMain.handle('lab:updateVisitDetails', (_e, visitId: string, patch) =>
+    getRepo().updateVisitDetails(visitId, patch),
+  );
+  ipcMain.handle('lab:deleteVisit', (_e, visitId: string) => getRepo().deleteVisit(visitId));
   ipcMain.handle('lab:recordPayment', (_e, visitId: string, payment) => getRepo().recordPayment(visitId, payment));
 
   ipcMain.handle('lab:listSampleQueue', (_e, filter) => getRepo().listSampleQueue(filter));
-  ipcMain.handle('lab:markSamplesCollected', (_e, ids: string[], at?: string) =>
-    getRepo().markSamplesCollected(ids, at),
+  ipcMain.handle('lab:markSamplesCollected', (_e, ids: string[], at?: string, collectedBy?: string) =>
+    getRepo().markSamplesCollected(ids, at, collectedBy),
   );
   ipcMain.handle('lab:listReportsQueue', (_e, filter) => getRepo().listReportsQueue(filter));
   ipcMain.handle('lab:saveVisitResults', (_e, visitId: string, updates, markAllComplete: boolean) =>
     getRepo().saveVisitResults(visitId, updates, markAllComplete),
   );
+  ipcMain.handle('lab:approveVisitTests', (_e, visitId: string, visitTestIds?: string[]) =>
+    getRepo().approveVisitTests(visitId, visitTestIds),
+  );
+  ipcMain.handle('lab:unapproveVisitTest', (_e, visitId: string, visitTestId: string) =>
+    getRepo().unapproveVisitTest(visitId, visitTestId),
+  );
+
+  ipcMain.handle('lab:listAuditLogs', (_e, filters) => getRepo().listAuditLogs(filters));
 
   ipcMain.handle('lab:listTestGroups', () => getRepo().listTestGroups());
   ipcMain.handle('lab:upsertTestGroup', (_e, input) => getRepo().upsertTestGroup(input));
   ipcMain.handle('lab:deleteTestGroup', (_e, id: string) => getRepo().deleteTestGroup(id));
+  ipcMain.handle('lab:listTestCategories', () => getRepo().listTestCategories());
+  ipcMain.handle('lab:upsertTestCategory', (_e, name: string) => getRepo().upsertTestCategory(name));
 
   ipcMain.handle('lab:listPackages', () => getRepo().listPackages());
   ipcMain.handle('lab:upsertPackage', (_e, input) => getRepo().upsertPackage(input));
@@ -100,6 +115,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:upsertReferer', (_e, input) => getRepo().upsertReferer(input));
   ipcMain.handle('lab:deleteReferer', (_e, id: string) => getRepo().deleteReferer(id));
   ipcMain.handle('lab:getRefererCommissionReport', (_e, range) => getRepo().getRefererCommissionReport(range));
+
+  ipcMain.handle('lab:listQcControls', () => getRepo().listQcControls());
+  ipcMain.handle('lab:upsertQcControl', (_e, input) => getRepo().upsertQcControl(input));
+  ipcMain.handle('lab:recordQcEntry', (_e, input) => getRepo().recordQcEntry(input));
+  ipcMain.handle('lab:listQcEntries', (_e, controlId?: string) => getRepo().listQcEntries(controlId));
 
   ipcMain.handle('lab:getDashboardStats', (_e, range) => getRepo().getDashboardStats(range));
   ipcMain.handle('lab:getAnalytics', (_e, range) => getRepo().getAnalytics(range));
@@ -118,9 +138,10 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:exportPdf', async (_e, html: string, suggestedFilename: string) => {
     const defaultDir = path.join(app.getPath('documents'), 'Report-X-PDFs');
     fs.mkdirSync(defaultDir, { recursive: true });
+    const safeName = sanitizePdfFilename(suggestedFilename);
     const res = await dialog.showSaveDialog({
       title: 'Save PDF Report / Receipt',
-      defaultPath: path.join(defaultDir, suggestedFilename),
+      defaultPath: path.join(defaultDir, safeName),
       filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
     });
     if (res.canceled || !res.filePath) return { saved: false };
@@ -130,12 +151,38 @@ function registerIpcHandlers(): void {
     return { saved: true, filePath: res.filePath };
   });
 
+  ipcMain.handle('lab:batchExportPdfs', async (_e, items: Array<{ html: string; filename: string }>) => {
+    if (!Array.isArray(items) || items.length === 0) {
+      return { saved: false, count: 0, filePaths: [] };
+    }
+    const defaultDir = path.join(app.getPath('documents'), 'Report-X-PDFs');
+    fs.mkdirSync(defaultDir, { recursive: true });
+    const res = await dialog.showOpenDialog({
+      title: `Select Folder to Export ${items.length} PDF(s)`,
+      defaultPath: defaultDir,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || res.filePaths.length === 0) {
+      return { saved: false, count: 0, filePaths: [] };
+    }
+    const chosenDir = res.filePaths[0];
+    const targets = resolveBatchPdfTargets(chosenDir, items);
+    const filePaths: string[] = [];
+    for (const target of targets) {
+      const buf = await generatePdfBuffer(target.html);
+      fs.writeFileSync(target.filePath, buf);
+      filePaths.push(target.filePath);
+    }
+    await shell.openPath(chosenDir);
+    return { saved: true, dirPath: chosenDir, count: filePaths.length, filePaths };
+  });
+
   ipcMain.handle(
     'lab:shareWhatsApp',
     async (_e, mobile: string, message: string, pdfHtml: string, suggestedFilename: string) => {
       const pdfDir = path.join(app.getPath('documents'), 'Report-X-PDFs');
       fs.mkdirSync(pdfDir, { recursive: true });
-      const pdfPath = path.join(pdfDir, suggestedFilename);
+      const pdfPath = path.join(pdfDir, sanitizePdfFilename(suggestedFilename));
       const buf = await generatePdfBuffer(pdfHtml);
       fs.writeFileSync(pdfPath, buf);
       shell.showItemInFolder(pdfPath);
@@ -258,27 +305,48 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
-  const resolved = resolveDataDirectory(process.env, app.getPath('userData'));
-  runtimeInfo = { ...resolved, version: app.getVersion() };
+  try {
+    const resolved = resolveDataDirectory(process.env, app.getPath('userData'));
+    runtimeInfo = { ...resolved, version: app.getVersion() };
 
-  const dbPath = path.join(resolved.dataDir, 'report-x.db');
-  const backupDir = path.join(resolved.dataDir, 'backups');
-  store = await SqliteStore.open(dbPath, backupDir);
-  store.createDailyBackupIfNeeded();
-  repo = new LabRepository(store);
+    const dbPath = path.join(resolved.dataDir, 'report-x.db');
+    const backupDir = path.join(resolved.dataDir, 'backups');
+    store = await SqliteStore.open(dbPath, backupDir);
+    store.createDailyBackupIfNeeded();
+    repo = new LabRepository(store);
 
-  registerIpcHandlers();
-  createWindow();
+    registerIpcHandlers();
+    createWindow();
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  } catch (err) {
+    dialog.showErrorBox(
+      'Report-X Startup Error',
+      err instanceof Error ? err.message : String(err),
+    );
+    app.quit();
+  }
 });
 
-app.on('window-all-closed', () => {
+app.on('before-quit', () => {
   if (store) {
     store.persist();
     store.close();
+    store = null;
+    repo = null;
   }
-  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    if (store) {
+      store.persist();
+      store.close();
+      store = null;
+      repo = null;
+    }
+    app.quit();
+  }
 });

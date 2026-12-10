@@ -18,18 +18,28 @@ contextBridge.exposeInMainWorld('labApi', {
   removeBillingItem: (visitId: string, billingItemId: string) => invoke('lab:removeBillingItem', visitId, billingItemId),
   updateVisitDiscount: (visitId: string, discount: number) => invoke('lab:updateVisitDiscount', visitId, discount),
   updateVisitPrintMode: (visitId: string, printMode: string) => invoke('lab:updateVisitPrintMode', visitId, printMode),
+  updateVisitDetails: (visitId: string, patch: unknown) => invoke('lab:updateVisitDetails', visitId, patch),
+  deleteVisit: (visitId: string) => invoke('lab:deleteVisit', visitId),
   recordPayment: (visitId: string, payment: unknown) => invoke('lab:recordPayment', visitId, payment),
 
   listSampleQueue: (filter?: string) => invoke('lab:listSampleQueue', filter),
-  markSamplesCollected: (visitTestIds: string[], collectedAt?: string) =>
-    invoke('lab:markSamplesCollected', visitTestIds, collectedAt),
+  markSamplesCollected: (visitTestIds: string[], collectedAt?: string, collectedBy?: string) =>
+    invoke('lab:markSamplesCollected', visitTestIds, collectedAt, collectedBy),
   listReportsQueue: (filter?: string) => invoke('lab:listReportsQueue', filter),
   saveVisitResults: (visitId: string, updates: unknown, markAllComplete: boolean) =>
     invoke('lab:saveVisitResults', visitId, updates, markAllComplete),
+  approveVisitTests: (visitId: string, visitTestIds?: string[]) =>
+    invoke('lab:approveVisitTests', visitId, visitTestIds),
+  unapproveVisitTest: (visitId: string, visitTestId: string) =>
+    invoke('lab:unapproveVisitTest', visitId, visitTestId),
+
+  listAuditLogs: (filters?: unknown) => invoke('lab:listAuditLogs', filters),
 
   listTestGroups: () => invoke('lab:listTestGroups'),
   upsertTestGroup: (input: unknown) => invoke('lab:upsertTestGroup', input),
   deleteTestGroup: (id: string) => invoke('lab:deleteTestGroup', id),
+  listTestCategories: () => invoke('lab:listTestCategories'),
+  upsertTestCategory: (name: string) => invoke('lab:upsertTestCategory', name),
 
   listPackages: () => invoke('lab:listPackages'),
   upsertPackage: (input: unknown) => invoke('lab:upsertPackage', input),
@@ -40,11 +50,18 @@ contextBridge.exposeInMainWorld('labApi', {
   deleteReferer: (id: string) => invoke('lab:deleteReferer', id),
   getRefererCommissionReport: (range: string) => invoke('lab:getRefererCommissionReport', range),
 
+  listQcControls: () => invoke('lab:listQcControls'),
+  upsertQcControl: (input: unknown) => invoke('lab:upsertQcControl', input),
+  recordQcEntry: (input: unknown) => invoke('lab:recordQcEntry', input),
+  listQcEntries: (controlId?: string) => invoke('lab:listQcEntries', controlId),
+
   getDashboardStats: (range: string) => invoke('lab:getDashboardStats', range),
   getAnalytics: (range: string) => invoke('lab:getAnalytics', range),
 
   printHtml: (html: string, options?: { silent?: boolean }) => invoke('lab:printHtml', html, options),
   exportPdf: (html: string, suggestedFilename: string) => invoke('lab:exportPdf', html, suggestedFilename),
+  batchExportPdfs: (items: Array<{ html: string; filename: string }>) =>
+    invoke('lab:batchExportPdfs', items),
   shareWhatsApp: (mobile: string, message: string, pdfHtml: string, suggestedFilename: string) =>
     invoke('lab:shareWhatsApp', mobile, message, pdfHtml, suggestedFilename),
   pickImageDataUrl: () => invoke('lab:pickImageDataUrl'),
