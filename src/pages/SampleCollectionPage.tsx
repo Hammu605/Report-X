@@ -29,6 +29,7 @@ export default function SampleCollectionPage() {
   const [rows, setRows] = useState<SampleRow[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [collectedBy, setCollectedBy] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<{
     detail: VisitDetail;
     settings: LabSettings;
@@ -36,7 +37,11 @@ export default function SampleCollectionPage() {
   } | null>(null);
 
   const load = () => {
-    labApi.listSampleQueue(filter).then(setRows);
+    setError(null);
+    labApi
+      .listSampleQueue(filter)
+      .then(setRows)
+      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load sample queue'));
   };
 
   useEffect(() => {
@@ -49,14 +54,24 @@ export default function SampleCollectionPage() {
 
   const collectSelected = async () => {
     if (selectedIds.length === 0) return;
-    await labApi.markSamplesCollected(selectedIds, undefined, collectedBy.trim() || undefined);
-    setSelected({});
-    load();
+    setError(null);
+    try {
+      await labApi.markSamplesCollected(selectedIds, undefined, collectedBy.trim() || undefined);
+      setSelected({});
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to mark samples collected');
+    }
   };
 
   const openPreviewForVisit = async (visitId: string, kind: PreviewKind) => {
-    const [detail, settings] = await Promise.all([labApi.getPatientDetail(visitId), labApi.getSettings()]);
-    setPreviewTarget({ detail, settings, kind });
+    setError(null);
+    try {
+      const [detail, settings] = await Promise.all([labApi.getPatientDetail(visitId), labApi.getSettings()]);
+      setPreviewTarget({ detail, settings, kind });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load sample preview');
+    }
   };
 
   return (
@@ -105,6 +120,10 @@ export default function SampleCollectionPage() {
           </div>
         </div>
       </div>
+
+      {error && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         <table className="w-full text-sm">
@@ -177,8 +196,13 @@ export default function SampleCollectionPage() {
                   {!r.sampleCollected && (
                     <button
                       onClick={async () => {
-                        await labApi.markSamplesCollected([r.visitTestId], undefined, collectedBy.trim() || undefined);
-                        load();
+                        setError(null);
+                        try {
+                          await labApi.markSamplesCollected([r.visitTestId], undefined, collectedBy.trim() || undefined);
+                          load();
+                        } catch (e) {
+                          setError(e instanceof Error ? e.message : 'Collection update failed');
+                        }
                       }}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
                     >

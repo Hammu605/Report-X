@@ -804,15 +804,30 @@ export default function PatientDetailPage({
             <p className="text-xs text-slate-600">
               Soft-deletes this visit, billing items, and results from dashboards and queues. Audit history is preserved.
             </p>
+            {(detail.paidAmount > 0 || detail.visitTests.some((t) => t.approved)) && (
+              <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs space-y-1">
+                {detail.paidAmount > 0 && (
+                  <div><strong>Payment Warning:</strong> {formatCurrencyINR(detail.paidAmount)} collected on this visit will be removed from revenue.</div>
+                )}
+                {detail.visitTests.some((t) => t.approved) && (
+                  <div><strong>Signed Reports:</strong> This visit contains approved/signed test reports.</div>
+                )}
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setDeleteConfirmOpen(false)} className="px-3.5 py-1.5 text-xs border border-slate-200 rounded-lg">
                 Cancel
               </button>
               <button
                 onClick={async () => {
-                  await labApi.deleteVisit(detail.id);
-                  setDeleteConfirmOpen(false);
-                  onBack();
+                  try {
+                    await labApi.deleteVisit(detail.id);
+                    setDeleteConfirmOpen(false);
+                    onBack();
+                  } catch (e) {
+                    setDeleteConfirmOpen(false);
+                    setError(e instanceof Error ? e.message : 'Failed to delete visit');
+                  }
                 }}
                 className="px-4 py-1.5 text-xs bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-semibold"
               >

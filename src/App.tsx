@@ -21,6 +21,7 @@ import TestPackagesPage from './pages/TestPackagesPage';
 export default function App() {
   const [route, setRoute] = useState<AppRoute>('dashboard');
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
+  const [reportsFilter, setReportsFilter] = useState<'pending' | 'completed' | 'sign_pending' | 'all'>('pending');
   const [searchOpen, setSearchOpen] = useState(false);
   const [isPortable, setIsPortable] = useState(false);
 
@@ -55,7 +56,16 @@ export default function App() {
   const renderPage = () => {
     switch (route) {
       case 'dashboard':
-        return <DashboardPage onNavigate={setRoute} onOpenVisit={openVisitDetail} />;
+        return (
+          <DashboardPage
+            onNavigate={setRoute}
+            onOpenVisit={openVisitDetail}
+            onOpenReports={(f) => {
+              setReportsFilter(f);
+              setRoute('reports');
+            }}
+          />
+        );
       case 'registration':
         return <RegistrationPage onBack={() => setRoute('dashboard')} onRegistered={openVisitDetail} />;
       case 'patients':
@@ -72,12 +82,24 @@ export default function App() {
           <PatientsPage onOpenVisit={openVisitDetail} onFillReport={openFillReport} />
         );
       case 'reports':
-        return <ReportsQueuePage onOpenVisit={openVisitDetail} onFillReport={openFillReport} />;
+        return (
+          <ReportsQueuePage
+            onOpenVisit={openVisitDetail}
+            onFillReport={openFillReport}
+            filter={reportsFilter}
+            onFilterChange={setReportsFilter}
+          />
+        );
       case 'fill-report':
         return selectedVisitId ? (
           <FillReportPage visitId={selectedVisitId} onBack={() => setRoute('patient-detail')} />
         ) : (
-          <ReportsQueuePage onOpenVisit={openVisitDetail} onFillReport={openFillReport} />
+          <ReportsQueuePage
+            onOpenVisit={openVisitDetail}
+            onFillReport={openFillReport}
+            filter={reportsFilter}
+            onFilterChange={setReportsFilter}
+          />
         );
       case 'sample-collection':
         return <SampleCollectionPage />;
@@ -94,7 +116,7 @@ export default function App() {
       case 'qc-logs':
         return <QcLogsPage />;
       case 'settings':
-        return <SettingsPage />;
+        return <SettingsPage onOpenPageSetup={() => setRoute('page-setup')} />;
     }
   };
 

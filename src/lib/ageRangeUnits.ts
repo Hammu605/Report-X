@@ -46,7 +46,7 @@ export function computeLeveyJenningsPoints(
         : padX + (idx / (entries.length - 1)) * innerW;
     const clampedZ = Math.max(-maxSdBand, Math.min(maxSdBand, Number(entry.zScore) || 0));
     // Zero SD sits at center; +4SD at top padY, -4SD at height-padY
-    const halfSpan = entries.length === 1 ? height / 2 : innerH / 2;
+    const halfSpan = innerH / 2;
     const rawY = midY - (clampedZ / maxSdBand) * halfSpan;
     const y = Math.max(0, Math.min(height, Math.round(rawY * 100) / 100));
     return {

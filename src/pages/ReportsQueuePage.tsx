@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download, Edit3, Eye, MessageCircle, Printer } from 'lucide-react';
 import BatchWhatsAppModal from '../components/BatchWhatsAppModal';
 import PrintPreviewModal from '../components/PrintPreviewModal';
@@ -8,26 +8,54 @@ import { sanitizeFilename } from '../shared/calculations';
 import { buildReportPrintHtml } from '../shared/printTemplates';
 import type { LabSettings, VisitDetail, VisitListRow } from '../shared/types';
 
+export type ReportsFilter = 'pending' | 'completed' | 'sign_pending' | 'all';
+
 interface ReportsQueuePageProps {
   onOpenVisit: (visitId: string) => void;
   onFillReport: (visitId: string) => void;
+  filter?: ReportsFilter;
+  onFilterChange?: (next: ReportsFilter) => void;
 }
 
-export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQueuePageProps) {
-  const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('pending');
-  const [rows, setRows] = useState<VisitListRow[]>([]);
+export default function ReportsQueuePage({
+  onOpenVisit,
+  onFillReport,
+  filter: controlledFilter,
+  onFilterChange,
+}: ReportsQueuePageProps) {
+  const [internalFilter, setInternalFilter] = useState<ReportsFilter>('pending');
+  const filter = controlledFilter ?? internalFilter;
+  const setFilter = (next: ReportsFilter) => {
+    setInternalFilter(next);
+    onFilterChange?.(next);
+  };
+
+  const [rawRows, setRawRows] = useState<VisitListRow[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [batchPreview, setBatchPreview] = useState<{ details: VisitDetail[]; settings: LabSettings } | null>(null);
   const [batchWhatsApp, setBatchWhatsApp] = useState<{ details: VisitDetail[]; settings: LabSettings } | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    labApi.listReportsQueue(filter).then((r) => {
-      setRows(r);
-      setSelected({});
-    });
+    setError(null);
+    const repoFilter = filter === 'sign_pending' ? 'all' : filter;
+    labApi
+      .listReportsQueue(repoFilter)
+      .then((r) => {
+        setRawRows(r);
+        setSelected({});
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load reports queue'));
   }, [filter]);
+
+  const rows = useMemo(() => {
+    if (filter === 'sign_pending') {
+      return rawRows.filter((r) => r.tests.some((t) => t.status === 'completed' && !t.approved));
+    }
+    return rawRows;
+  }, [rawRows, filter]);
 
   const selectedIds = Object.entries(selected)
     .filter(([, v]) => v)
@@ -44,9 +72,12 @@ export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQ
   const handleBatchPrint = async () => {
     if (selectedIds.length === 0) return;
     setBusy(true);
+    setError(null);
     try {
       const data = await fetchSelectedDetails();
       setBatchPreview(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to open batch print');
     } finally {
       setBusy(false);
     }
@@ -56,6 +87,7 @@ export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQ
     if (selectedIds.length === 0) return;
     setBusy(true);
     setToast(null);
+    setError(null);
     try {
       const { settings, details } = await fetchSelectedDetails();
       const items = details.map((d) => ({
@@ -70,6 +102,8 @@ export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQ
       if (res.saved) {
         setToast(`Exported ${res.count} PDF(s) to ${res.dirPath}`);
       }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Batch PDF export failed');
     } finally {
       setBusy(false);
     }
@@ -78,9 +112,12 @@ export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQ
   const handleBatchWhatsApp = async () => {
     if (selectedIds.length === 0) return;
     setBusy(true);
+    setError(null);
     try {
       const data = await fetchSelectedDetails();
       setBatchWhatsApp(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to open batch WhatsApp');
     } finally {
       setBusy(false);
     }
@@ -122,21 +159,34 @@ export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQ
             </>
           )}
           <div className="inline-flex bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
-            {(['pending', 'completed', 'all'] as const).map((k) => (
+            {(
+              [
+                ['pending', 'Pending'],
+                ['sign_pending', 'Sign Pending'],
+                ['completed', 'Completed'],
+                ['all', 'All'],
+              ] as const
+            ).map(([k, label]) => (
               <button
                 key={k}
                 onClick={() => setFilter(k)}
-                className={`px-3 py-1 rounded-md text-xs font-medium capitalize ${
+                className={`px-3 py-1 rounded-md text-xs font-medium ${
                   filter === k ? 'bg-slate-900 text-white' : 'text-slate-600'
                 }`}
               >
-                {k}
+                {label}
               </button>
             ))}
           </div>
         </div>
       </div>
 
+      {error && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex justify-between items-center">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="underline">Dismiss</button>
+        </div>
+      )}
       {toast && (
         <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex justify-between items-center">
           <span>{toast}</span>
@@ -216,7 +266,7 @@ export default function ReportsQueuePage({ onOpenVisit, onFillReport }: ReportsQ
                     >
                       {r.status}
                     </span>
-                    {r.status === 'completed' && !r.allApproved && (
+                    {r.tests.some((t) => t.status === 'completed' && !t.approved) && (
                       <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700">
                         Sign Pending
                       </span>

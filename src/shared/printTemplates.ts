@@ -60,6 +60,11 @@ function resolvePageConfig(settings: LabSettings, letterhead: boolean): Resolved
   const accentColor = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : '#1e4fc2';
   const fontSizePt = Math.min(14, Math.max(8, Number(settings.fontSizePt) || 11));
   const chosenFont = (settings.fontFamily ?? 'Arial').trim().replace(/['";<>]/g, '');
+  const resolvedFont = !chosenFont
+    ? 'Arial, Helvetica, sans-serif'
+    : chosenFont.includes(',')
+      ? chosenFont
+      : `'${chosenFont}', Arial, Helvetica, sans-serif`;
 
   return {
     paperSize: settings.paperSize ?? 'A4',
@@ -69,7 +74,7 @@ function resolvePageConfig(settings: LabSettings, letterhead: boolean): Resolved
     marginBottomMm: letterhead ? (settings.marginBottomMm ?? 12) : (settings.letterheadBottomMarginMm ?? 22),
     marginLeftMm: letterhead ? (settings.marginLeftMm ?? 12) : (settings.letterheadLeftMarginMm ?? 12),
     accentColor,
-    fontFamily: chosenFont ? `'${chosenFont}', Arial, Helvetica, sans-serif` : 'Arial, Helvetica, sans-serif',
+    fontFamily: resolvedFont,
     fontSizePt,
     rowPadY,
   };
@@ -180,7 +185,7 @@ function renderPatientMetaBox(
       </table>
       ${
         showBarcode
-          ? `<div style="transform:rotate(-90deg);transform-origin:center;width:24px;display:flex;align-items:center;justify-content:center;">${barcodeSvg}</div>`
+          ? `<div style="min-height:115px;width:42px;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><div style="transform:rotate(-90deg);transform-origin:center;">${barcodeSvg}</div></div>`
           : ''
       }
     </div>
@@ -290,6 +295,27 @@ function renderSignatureBlock(settings: LabSettings): string {
   `;
 }
 
+export function resolvePrintableTests(
+  detail: VisitDetail,
+  options: Pick<ReportPrintOptions, 'singleTestId' | 'includePending'>,
+): VisitTestDetail[] {
+  let tests = detail.visitTests;
+  if (options.singleTestId) {
+    return tests.filter((t) => t.id === options.singleTestId);
+  }
+  if (!options.includePending) {
+    const completed = tests.filter((t) => t.status === 'completed');
+    tests = completed.length > 0 ? completed : tests;
+  }
+  return tests;
+}
+
+function buildDraftOverlayHtml(settings: LabSettings, active: boolean): string {
+  if (!active || settings.showDraftWatermark === false) return '';
+  const opacity = Math.min(0.3, Math.max(0.03, Number(settings.watermarkOpacity) || 0.08));
+  return `<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-32deg);font-size:52px;font-weight:900;letter-spacing:4px;color:#dc2626;opacity:${opacity};pointer-events:none;z-index:0;white-space:nowrap;">DRAFT / UNAPPROVED</div>`;
+}
+
 function renderReportSections(
   detail: VisitDetail,
   settings: LabSettings,
@@ -297,14 +323,7 @@ function renderReportSections(
   cfg: ResolvedPageConfig,
   forcePageBreakFirst = false,
 ): { html: string; hasUnapproved: boolean } {
-  let tests = detail.visitTests;
-  if (options.singleTestId) {
-    tests = tests.filter((t) => t.id === options.singleTestId);
-  } else if (!options.includePending) {
-    const completed = tests.filter((t) => t.status === 'completed');
-    tests = completed.length > 0 ? completed : tests;
-  }
-
+  const tests = resolvePrintableTests(detail, options);
   const hasUnapproved = tests.some((t) => !t.approved);
   const showTestMethod = settings.showTestMethod !== false;
   const headerHtml = options.letterhead ? renderLetterheadHeader(settings, cfg.accentColor) : '';
@@ -323,7 +342,8 @@ function renderReportSections(
     options.layout === 'separate'
       ? tests
           .map((vt, idx) => {
-            const pageBreak = forcePageBreakFirst || idx > 0 ? ' style="page-break-before: always;"' : '';
+            const pageBreak = forcePageBreakFirst || idx > 0 ? 'page-break-before: always;' : '';
+            const draftHtml = buildDraftOverlayHtml(settings, !vt.approved);
             const pageFooter =
               options.letterhead && settings.showPageNumbers !== false
                 ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
@@ -333,43 +353,41 @@ function renderReportSections(
                    </div>`
                 : footerHtml;
             return `
-              <div${pageBreak}>
-                ${headerHtml}
-                ${renderPatientMetaBox(detail, settings, vt.sampleCollectedAt, vt.completedAt)}
-                ${renderTestGroupTable(vt, cfg, showTestMethod)}
-                ${signatureHtml}
-                ${pageFooter}
+              <div class="visit-block" style="position:relative;overflow:hidden;${pageBreak}">
+                ${draftHtml}
+                <div style="position:relative;z-index:1;">
+                  ${headerHtml}
+                  ${renderPatientMetaBox(detail, settings, vt.sampleCollectedAt, vt.completedAt)}
+                  ${renderTestGroupTable(vt, cfg, showTestMethod)}
+                  ${signatureHtml}
+                  ${pageFooter}
+                </div>
               </div>
             `;
           })
           .join('')
       : `
-        <div${forcePageBreakFirst ? ' style="page-break-before: always;"' : ''}>
-          ${headerHtml}
-          ${renderPatientMetaBox(detail, settings, tests[0]?.sampleCollectedAt, tests[0]?.completedAt)}
-          ${tests.map((vt) => renderTestGroupTable(vt, cfg, showTestMethod)).join('')}
-          ${signatureHtml}
-          ${footerHtml}
+        <div class="visit-block" style="position:relative;overflow:hidden;${forcePageBreakFirst ? 'page-break-before: always;' : ''}">
+          ${buildDraftOverlayHtml(settings, hasUnapproved)}
+          <div style="position:relative;z-index:1;">
+            ${headerHtml}
+            ${renderPatientMetaBox(detail, settings, tests[0]?.sampleCollectedAt, tests[0]?.completedAt)}
+            ${tests.map((vt) => renderTestGroupTable(vt, cfg, showTestMethod)).join('')}
+            ${signatureHtml}
+            ${footerHtml}
+          </div>
         </div>
       `;
 
   return { html, hasUnapproved };
 }
 
-function buildWatermarksHtml(settings: LabSettings, letterhead: boolean, hasUnapproved: boolean): string {
+function buildWatermarksHtml(settings: LabSettings, letterhead: boolean): string {
   const opacity = Math.min(0.3, Math.max(0.03, Number(settings.watermarkOpacity) || 0.08));
   const watermarkUrl = settings.watermarkEnabled ? settings.watermarkDataUrl || settings.logoDataUrl : '';
-  const imageWatermark =
-    letterhead && watermarkUrl
-      ? `<img src="${esc(watermarkUrl)}" alt="" style="position:fixed;top:52%;left:50%;transform:translate(-50%,-50%);width:280px;opacity:${opacity};pointer-events:none;z-index:0;" />`
-      : '';
-
-  const showDraft = settings.showDraftWatermark !== false && hasUnapproved;
-  const draftWatermark = showDraft
-    ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-32deg);font-size:52px;font-weight:900;letter-spacing:4px;color:#dc2626;opacity:${opacity};pointer-events:none;z-index:0;white-space:nowrap;">DRAFT / UNAPPROVED</div>`
+  return letterhead && watermarkUrl
+    ? `<img src="${esc(watermarkUrl)}" alt="" style="position:fixed;top:52%;left:50%;transform:translate(-50%,-50%);width:280px;opacity:${opacity};pointer-events:none;z-index:0;" />`
     : '';
-
-  return `${imageWatermark}${draftWatermark}`;
 }
 
 function wrapReportDocument(title: string, cfg: ResolvedPageConfig, watermarksHtml: string, bodyHtml: string): string {
@@ -399,8 +417,8 @@ export function buildReportPrintHtml(
   options: ReportPrintOptions,
 ): string {
   const cfg = resolvePageConfig(settings, options.letterhead);
-  const { html, hasUnapproved } = renderReportSections(detail, settings, options, cfg, false);
-  const watermarksHtml = buildWatermarksHtml(settings, options.letterhead, hasUnapproved);
+  const { html } = renderReportSections(detail, settings, options, cfg, false);
+  const watermarksHtml = buildWatermarksHtml(settings, options.letterhead);
   return wrapReportDocument(`${detail.patientSnapshot.fullName} - Lab Report`, cfg, watermarksHtml, html);
 }
 
@@ -410,15 +428,13 @@ export function buildBatchReportPrintHtml(
   options: ReportPrintOptions,
 ): string {
   const cfg = resolvePageConfig(settings, options.letterhead);
-  let anyUnapproved = false;
   const combined = details
     .map((detail, idx) => {
-      const rendered = renderReportSections(detail, settings, options, cfg, idx > 0);
-      if (rendered.hasUnapproved) anyUnapproved = true;
-      return rendered.html;
+      const effectiveOptions = options.perVisitLayout ? { ...options, layout: detail.printMode } : options;
+      return renderReportSections(detail, settings, effectiveOptions, cfg, idx > 0).html;
     })
     .join('');
-  const watermarksHtml = buildWatermarksHtml(settings, options.letterhead, anyUnapproved);
+  const watermarksHtml = buildWatermarksHtml(settings, options.letterhead);
   return wrapReportDocument(`Batch Reports (${details.length})`, cfg, watermarksHtml, combined);
 }
 

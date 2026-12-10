@@ -119,16 +119,21 @@ export default function QcLogsPage() {
 
   const handlePrintOrExport = async (mode: 'print' | 'pdf') => {
     if (!activeControl) return;
-    const settings = await labApi.getSettings();
-    const html = buildQcReportHtml(activeControl, entries, settings);
-    if (mode === 'print') {
-      await labApi.printHtml(html, { silent: false });
-    } else {
-      const res = await labApi.exportPdf(
-        html,
-        `${sanitizeFilename(`QC-${activeControl.testName}-${activeControl.parameterName}`)}.pdf`,
-      );
-      if (res.saved) setToast(`QC Report PDF saved to ${res.filePath}`);
+    setError(null);
+    try {
+      const settings = await labApi.getSettings();
+      const html = buildQcReportHtml(activeControl, entries, settings);
+      if (mode === 'print') {
+        await labApi.printHtml(html, { silent: false });
+      } else {
+        const res = await labApi.exportPdf(
+          html,
+          `${sanitizeFilename(`QC-${activeControl.testName}-${activeControl.parameterName}`)}.pdf`,
+        );
+        if (res.saved) setToast(`QC Report PDF saved to ${res.filePath}`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to export QC report');
     }
   };
 

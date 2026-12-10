@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS referers (
 CREATE TABLE IF NOT EXISTS test_categories (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT,
@@ -494,7 +495,8 @@ export class SqliteStore {
     this.ensureColumn('settings', 'deleted_at', 'TEXT');
     this.ensureColumn('settings', 'sync_dirty', 'INTEGER NOT NULL DEFAULT 1');
 
-    // test_groups
+    // test_categories & test_groups
+    this.ensureColumn('test_categories', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('test_groups', 'default_remarks', "TEXT NOT NULL DEFAULT ''");
 
     // visits home collection

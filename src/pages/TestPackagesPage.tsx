@@ -9,6 +9,7 @@ export default function TestPackagesPage() {
   const [groups, setGroups] = useState<TestGroup[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const [editId, setEditId] = useState<string | undefined>(undefined);
   const [code, setCode] = useState('');
@@ -41,15 +42,16 @@ export default function TestPackagesPage() {
     setMrp(String(pkg?.mrp ?? 0));
     setPartnerPrice(String(pkg?.partnerPrice ?? 0));
     setGroupIds(pkg?.groupIds ?? []);
+    setModalError(null);
     setModalOpen(true);
   };
 
   const handleSave = async () => {
     if (!code.trim() || !name.trim()) {
-      setError('Package code and name are required.');
+      setModalError('Package code and name are required.');
       return;
     }
-    setError(null);
+    setModalError(null);
     try {
       await labApi.upsertPackage({
         id: editId,
@@ -64,7 +66,7 @@ export default function TestPackagesPage() {
       setModalOpen(false);
       load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save package');
+      setModalError(e instanceof Error ? e.message : 'Failed to save package');
     }
   };
 
@@ -134,6 +136,9 @@ export default function TestPackagesPage() {
               <h3 className="font-bold text-slate-900">{editId ? 'Edit Package' : 'New Test Package'}</h3>
               <button onClick={() => setModalOpen(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
+            {modalError && (
+              <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{modalError}</div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Package Code" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />

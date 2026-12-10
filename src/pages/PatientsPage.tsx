@@ -58,11 +58,14 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
   const [editTarget, setEditTarget] = useState<VisitDetail | null>(null);
   const [previewKind, setPreviewKind] = useState<PreviewKind | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = () => {
+    setError(null);
     labApi
       .listPatients({ query, status, fromDate: fromDate || undefined, toDate: toDate || undefined })
-      .then(setRows);
+      .then(setRows)
+      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load patients'));
   };
 
   useEffect(() => {
@@ -76,31 +79,41 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
 
   const openPreview = async (visitId: string, kind: PreviewKind) => {
     setMenuVisitId(null);
-    const data = await loadVisitAndSettings(visitId);
-    setModalDetail(data);
-    setPreviewKind(kind);
+    setError(null);
+    try {
+      const data = await loadVisitAndSettings(visitId);
+      setModalDetail(data);
+      setPreviewKind(kind);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load preview');
+    }
   };
 
   const handleRowWhatsApp = async (visitId: string) => {
     setMenuVisitId(null);
-    const { detail, settings } = await loadVisitAndSettings(visitId);
-    const p = detail.patientSnapshot;
-    const html = buildReportPrintHtml(detail, settings, {
-      letterhead: settings.letterheadDefault,
-      showSignature: settings.showSignatureDefault,
-      layout: detail.printMode,
-    });
-    const msg = buildWhatsAppReportMessage(
-      { title: p.title, fullName: p.fullName, uid: p.uid, invoiceNo: detail.invoiceNo },
-      settings.labName,
-    );
-    const res = await labApi.shareWhatsApp(
-      p.mobile,
-      msg,
-      html,
-      `${sanitizeFilename(`${p.fullName}-${p.uid}`)}.pdf`,
-    );
-    setToast(`PDF saved (${res.pdfPath}) & WhatsApp opened.`);
+    setError(null);
+    try {
+      const { detail, settings } = await loadVisitAndSettings(visitId);
+      const p = detail.patientSnapshot;
+      const html = buildReportPrintHtml(detail, settings, {
+        letterhead: settings.letterheadDefault,
+        showSignature: settings.showSignatureDefault,
+        layout: detail.printMode,
+      });
+      const msg = buildWhatsAppReportMessage(
+        { title: p.title, fullName: p.fullName, uid: p.uid, invoiceNo: detail.invoiceNo },
+        settings.labName,
+      );
+      const res = await labApi.shareWhatsApp(
+        p.mobile,
+        msg,
+        html,
+        `${sanitizeFilename(`${p.fullName}-${p.uid}`)}.pdf`,
+      );
+      setToast(`PDF saved (${res.pdfPath}) & WhatsApp opened.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to share on WhatsApp');
+    }
   };
 
   return (
@@ -141,6 +154,13 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
           )}
         </div>
       </div>
+
+      {error && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex justify-between items-center">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="underline">Dismiss</button>
+        </div>
+      )}
 
       {toast && (
         <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex justify-between items-center">
@@ -184,7 +204,7 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
 
       {/* Table */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-visible">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto pb-52 min-h-[300px]">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-b border-slate-200 bg-slate-50/70">
@@ -328,8 +348,13 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
                         <button
                           onClick={async () => {
                             setMenuVisitId(null);
-                            const { detail } = await loadVisitAndSettings(r.visitId);
-                            setEditTarget(detail);
+                            setError(null);
+                            try {
+                              const { detail } = await loadVisitAndSettings(r.visitId);
+                              setEditTarget(detail);
+                            } catch (e) {
+                              setError(e instanceof Error ? e.message : 'Failed to load patient details');
+                            }
                           }}
                           className="w-full px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700"
                         >
@@ -370,16 +395,32 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
               Soft-delete visit <strong>{deleteTarget.invoiceNo}</strong> for{' '}
               <strong>{deleteTarget.fullName}</strong>? This excludes its billing & reports from dashboards and queues.
             </p>
+            {(deleteTarget.paidAmount > 0 || deleteTarget.tests.some((t) => t.approved)) && (
+              <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs space-y-1">
+                {deleteTarget.paidAmount > 0 && (
+                  <div><strong>Payment Warning:</strong> {formatCurrencyINR(deleteTarget.paidAmount)} collected on this visit will be removed from revenue.</div>
+                )}
+                {deleteTarget.tests.some((t) => t.approved) && (
+                  <div><strong>Signed Reports:</strong> This visit contains approved/signed test reports.</div>
+                )}
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setDeleteTarget(null)} className="px-3.5 py-1.5 text-xs border border-slate-200 rounded-lg">
                 Cancel
               </button>
               <button
                 onClick={async () => {
-                  await labApi.deleteVisit(deleteTarget.visitId);
-                  setDeleteTarget(null);
-                  setToast('Visit deleted.');
-                  load();
+                  setError(null);
+                  try {
+                    await labApi.deleteVisit(deleteTarget.visitId);
+                    setDeleteTarget(null);
+                    setToast('Visit deleted.');
+                    load();
+                  } catch (e) {
+                    setDeleteTarget(null);
+                    setError(e instanceof Error ? e.message : 'Delete visit failed');
+                  }
                 }}
                 className="px-4 py-1.5 text-xs bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-semibold"
               >

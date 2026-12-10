@@ -281,6 +281,7 @@ export interface VisitListRow {
   invoiceNo: string;
   visitDate: string;
   total: number;
+  paidAmount: number;
   balance: number;
   status: 'pending' | 'partial' | 'completed';
   allApproved: boolean;
@@ -347,6 +348,7 @@ export interface ReportPrintOptions {
   layout: PrintLayoutMode;
   includePending?: boolean;
   singleTestId?: string;
+  perVisitLayout?: boolean;
 }
 
 export interface DashboardStats {

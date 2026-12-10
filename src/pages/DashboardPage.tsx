@@ -9,9 +9,10 @@ import type { DashboardStats } from '../shared/types';
 interface DashboardPageProps {
   onNavigate: (route: AppRoute) => void;
   onOpenVisit: (visitId: string) => void;
+  onOpenReports?: (filter: 'pending' | 'completed' | 'sign_pending' | 'all') => void;
 }
 
-export default function DashboardPage({ onNavigate, onOpenVisit }: DashboardPageProps) {
+export default function DashboardPage({ onNavigate, onOpenVisit, onOpenReports }: DashboardPageProps) {
   const [range, setRange] = useState<'today' | '7d' | '30d'>('today');
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string>('');
@@ -173,7 +174,7 @@ export default function DashboardPage({ onNavigate, onOpenVisit }: DashboardPage
 
           <div className="divide-y divide-slate-100">
             <button
-              onClick={() => onNavigate('reports')}
+              onClick={() => (onOpenReports ? onOpenReports('pending') : onNavigate('reports'))}
               className="w-full py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 px-2 rounded-lg transition-colors"
             >
               <span className="flex items-center gap-2.5 text-slate-700">
@@ -201,7 +202,7 @@ export default function DashboardPage({ onNavigate, onOpenVisit }: DashboardPage
             </button>
 
             <button
-              onClick={() => onNavigate('reports')}
+              onClick={() => (onOpenReports ? onOpenReports('sign_pending') : onNavigate('reports'))}
               className="w-full py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 px-2 rounded-lg transition-colors"
             >
               <span className="flex items-center gap-2.5 text-slate-700">

@@ -10,6 +10,7 @@ import {
   buildReceiptPrintHtml,
   buildReportPrintHtml,
   buildSampleStickerHtml,
+  resolvePrintableTests,
 } from '../shared/printTemplates';
 import type { LabSettings, PrintLayoutMode, ReceiptFormat, VisitDetail, VisitTestDetail } from '../shared/types';
 
@@ -42,6 +43,7 @@ export default function PrintPreviewModal({
   const [letterhead, setLetterhead] = useState(settings.letterheadDefault);
   const [showSignature, setShowSignature] = useState(settings.showSignatureDefault);
   const [layout, setLayout] = useState<PrintLayoutMode>(detail.printMode ?? 'separate');
+  const [perVisitLayout, setPerVisitLayout] = useState(kind === 'batch');
   const [includePending, setIncludePending] = useState(false);
   const [receiptFormat, setReceiptFormat] = useState<ReceiptFormat>(settings.receiptFormatDefault);
   const [zoom, setZoom] = useState(100);
@@ -72,6 +74,7 @@ export default function PrintPreviewModal({
         letterhead,
         showSignature,
         layout,
+        perVisitLayout,
         includePending,
       });
     }
@@ -82,7 +85,7 @@ export default function PrintPreviewModal({
       includePending,
       singleTestId,
     });
-  }, [kind, detail, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, showSignature, layout, includePending, singleTestId]);
+  }, [kind, detail, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, showSignature, layout, perVisitLayout, includePending, singleTestId]);
 
   if (!open) return null;
 
@@ -130,11 +133,16 @@ export default function PrintPreviewModal({
     }
   };
 
-  const hasPending = detail.visitTests.some((t) => t.status === 'pending');
-  const visibleTests = singleTestId
-    ? detail.visitTests.filter((t) => t.id === singleTestId)
-    : detail.visitTests;
-  const hasUnapproved = kind === 'report' && visibleTests.some((t) => !t.approved);
+  const relevantVisits =
+    kind === 'batch' && batchDetails && batchDetails.length > 0 ? batchDetails : [detail];
+  const hasPending = relevantVisits.some((v) => v.visitTests.some((t) => t.status === 'pending'));
+  const printedTests = relevantVisits.flatMap((v) =>
+    resolvePrintableTests(v, { singleTestId: kind === 'report' ? singleTestId : undefined, includePending }),
+  );
+  const hasUnapproved =
+    (kind === 'report' || kind === 'batch') &&
+    activeSettings.showDraftWatermark !== false &&
+    printedTests.some((t) => !t.approved);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
@@ -186,15 +194,29 @@ export default function PrintPreviewModal({
 
                 {!singleTestId && (detail.visitTests.length > 1 || kind === 'batch') && (
                   <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
+                    {kind === 'batch' && (
+                      <button
+                        onClick={() => setPerVisitLayout(true)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${perVisitLayout ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                      >
+                        Per Visit
+                      </button>
+                    )}
                     <button
-                      onClick={() => setLayout('back_to_back')}
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${layout === 'back_to_back' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                      onClick={() => {
+                        setPerVisitLayout(false);
+                        setLayout('back_to_back');
+                      }}
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${!perVisitLayout && layout === 'back_to_back' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
                     >
                       Back-to-back
                     </button>
                     <button
-                      onClick={() => setLayout('separate')}
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${layout === 'separate' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                      onClick={() => {
+                        setPerVisitLayout(false);
+                        setLayout('separate');
+                      }}
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${!perVisitLayout && layout === 'separate' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
                     >
                       Separate
                     </button>

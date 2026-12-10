@@ -383,6 +383,7 @@ export class LabRepository {
         invoiceNo: String(v.invoice_no),
         visitDate: String(v.visit_date),
         total,
+        paidAmount: paid,
         balance: Math.max(0, Math.round((total - paid) * 100) / 100),
         status: String(v.status ?? 'pending') as VisitListRow['status'],
         allApproved: mappedTests.length > 0 && mappedTests.every((t) => t.approved),
@@ -584,13 +585,19 @@ export class LabRepository {
 
   updateVisitDiscount(visitId: string, visitDiscount: number): VisitDetail {
     return this.store.transaction(() => {
+      const netRow = this.store.queryOne<{ net_sum: number }>(
+        'SELECT COALESCE(SUM(net_amount), 0) as net_sum FROM visit_billing_items WHERE visit_id = ? AND deleted_at IS NULL',
+        [visitId],
+      );
+      const maxDiscount = Math.max(0, Number(netRow?.net_sum ?? 0));
+      const safeDiscount = Math.min(maxDiscount, Math.max(0, Number(visitDiscount) || 0));
       this.store.run('UPDATE visits SET discount = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?', [
-        Math.max(0, visitDiscount),
+        safeDiscount,
         new Date().toISOString(),
         visitId,
       ]);
       this.recalculateVisit(visitId);
-      this.writeAudit('visit', visitId, 'DISCOUNT_UPDATED', `Updated visit discount to ₹${Math.max(0, visitDiscount)}`);
+      this.writeAudit('visit', visitId, 'DISCOUNT_UPDATED', `Updated visit discount to ₹${safeDiscount}`);
       return this.getPatientDetail(visitId);
     });
   }
@@ -873,6 +880,7 @@ export class LabRepository {
         invoiceNo: String(v.invoice_no),
         visitDate: String(v.visit_date),
         total,
+        paidAmount: paid,
         balance: Math.max(0, Math.round((total - paid) * 100) / 100),
         status: String(v.status ?? 'pending') as VisitListRow['status'],
         allApproved: mappedTests.length > 0 && mappedTests.every((t) => t.approved),
@@ -1090,6 +1098,7 @@ export class LabRepository {
 
       this.store.run(
         `UPDATE visits SET snap_title = ?, snap_full_name = ?, snap_age = ?, snap_age_unit = ?, snap_gender = ?, snap_mobile = ?,
+         snap_email = ?, snap_address = ?, snap_care_of = ?,
          referer_id = ?, referer_name = ?, doctor_name = ?, is_home_collection = ?, collection_slot = ?, collection_address = ?,
          updated_at = ?, sync_dirty = 1 WHERE id = ?`,
         [
@@ -1099,6 +1108,9 @@ export class LabRepository {
           nextAgeUnit,
           nextGender,
           nextMobile,
+          nextEmail,
+          nextAddress,
+          nextCareOf,
           nextRefererId,
           nextRefererName,
           nextDoctorName,
@@ -1230,24 +1242,26 @@ export class LabRepository {
   upsertTestCategory(name: string): { id: string; name: string; sortOrder: number } {
     const clean = name.trim();
     if (!clean) throw new Error('Category name is required');
-    const existing = this.store.queryOne<Record<string, unknown>>(
-      'SELECT * FROM test_categories WHERE LOWER(name) = LOWER(?) AND deleted_at IS NULL',
-      [clean],
-    );
-    if (existing) {
-      return { id: String(existing.id), name: String(existing.name), sortOrder: Number(existing.sort_order ?? 0) };
-    }
-    const countRow = this.store.queryOne<{ cnt: number }>(
-      'SELECT COUNT(*) as cnt FROM test_categories WHERE deleted_at IS NULL',
-    );
-    const id = randomUUID();
-    const sortOrder = Number(countRow?.cnt ?? 0);
-    const now = new Date().toISOString();
-    this.store.run(
-      'INSERT INTO test_categories (id, name, sort_order, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, ?, 1)',
-      [id, clean, sortOrder, now, now],
-    );
-    return { id, name: clean, sortOrder };
+    return this.store.transaction(() => {
+      const existing = this.store.queryOne<Record<string, unknown>>(
+        'SELECT * FROM test_categories WHERE LOWER(name) = LOWER(?) AND deleted_at IS NULL',
+        [clean],
+      );
+      if (existing) {
+        return { id: String(existing.id), name: String(existing.name), sortOrder: Number(existing.sort_order ?? 0) };
+      }
+      const countRow = this.store.queryOne<{ cnt: number }>(
+        'SELECT COUNT(*) as cnt FROM test_categories WHERE deleted_at IS NULL',
+      );
+      const id = randomUUID();
+      const sortOrder = Number(countRow?.cnt ?? 0);
+      const now = new Date().toISOString();
+      this.store.run(
+        'INSERT INTO test_categories (id, name, sort_order, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, ?, 1)',
+        [id, clean, sortOrder, now, now],
+      );
+      return { id, name: clean, sortOrder };
+    });
   }
 
   listQcControls(): QcControl[] {
@@ -1279,45 +1293,47 @@ export class LabRepository {
     targetMean: number;
     sd: number;
   }): QcControl {
-    const id = input.id || randomUUID();
-    const now = new Date().toISOString();
-    const controlLevel = input.controlLevel ?? 'Normal';
-    const testName = input.testName.trim();
-    const parameterName = input.parameterName.trim();
-    const lotNumber = input.lotNumber ?? '';
-    const unit = input.unit ?? '';
-    const targetMean = Number(input.targetMean);
-    const sd = Number(input.sd);
+    return this.store.transaction(() => {
+      const id = input.id || randomUUID();
+      const now = new Date().toISOString();
+      const controlLevel = input.controlLevel ?? 'Normal';
+      const testName = input.testName.trim();
+      const parameterName = input.parameterName.trim();
+      const lotNumber = input.lotNumber ?? '';
+      const unit = input.unit ?? '';
+      const targetMean = Number(input.targetMean);
+      const sd = Number(input.sd);
 
-    const existing = this.store.queryOne<Record<string, unknown>>(
-      'SELECT created_at FROM qc_controls WHERE id = ?',
-      [id],
-    );
-    if (existing) {
-      this.store.run(
-        `UPDATE qc_controls SET test_name = ?, parameter_name = ?, control_level = ?, lot_number = ?, unit = ?, target_mean = ?, sd = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
-        [testName, parameterName, controlLevel, lotNumber, unit, targetMean, sd, now, id],
+      const existing = this.store.queryOne<Record<string, unknown>>(
+        'SELECT created_at FROM qc_controls WHERE id = ?',
+        [id],
       );
-    } else {
-      this.store.run(
-        `INSERT INTO qc_controls (id, test_name, parameter_name, control_level, lot_number, unit, target_mean, sd, created_at, updated_at, sync_dirty)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        [id, testName, parameterName, controlLevel, lotNumber, unit, targetMean, sd, now, now],
-      );
-    }
-    this.writeAudit('qc', id, 'QC_CONTROL_SAVED', `Saved QC control ${testName} / ${parameterName} (${controlLevel})`);
-    return {
-      id,
-      testName,
-      parameterName,
-      controlLevel,
-      lotNumber,
-      unit,
-      targetMean,
-      sd,
-      createdAt: existing ? String(existing.created_at) : now,
-      updatedAt: now,
-    };
+      if (existing) {
+        this.store.run(
+          `UPDATE qc_controls SET test_name = ?, parameter_name = ?, control_level = ?, lot_number = ?, unit = ?, target_mean = ?, sd = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
+          [testName, parameterName, controlLevel, lotNumber, unit, targetMean, sd, now, id],
+        );
+      } else {
+        this.store.run(
+          `INSERT INTO qc_controls (id, test_name, parameter_name, control_level, lot_number, unit, target_mean, sd, created_at, updated_at, sync_dirty)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+          [id, testName, parameterName, controlLevel, lotNumber, unit, targetMean, sd, now, now],
+        );
+      }
+      this.writeAudit('qc', id, 'QC_CONTROL_SAVED', `Saved QC control ${testName} / ${parameterName} (${controlLevel})`);
+      return {
+        id,
+        testName,
+        parameterName,
+        controlLevel,
+        lotNumber,
+        unit,
+        targetMean,
+        sd,
+        createdAt: existing ? String(existing.created_at) : now,
+        updatedAt: now,
+      };
+    });
   }
 
   recordQcEntry(input: {
@@ -1326,45 +1342,47 @@ export class LabRepository {
     runDate?: string;
     note?: string;
   }): QcEntry {
-    const control = this.store.queryOne<Record<string, unknown>>(
-      'SELECT * FROM qc_controls WHERE id = ? AND deleted_at IS NULL',
-      [input.controlId],
-    );
-    if (!control) throw new Error('QC control not found');
+    return this.store.transaction(() => {
+      const control = this.store.queryOne<Record<string, unknown>>(
+        'SELECT * FROM qc_controls WHERE id = ? AND deleted_at IS NULL',
+        [input.controlId],
+      );
+      if (!control) throw new Error('QC control not found');
 
-    const mean = Number(control.target_mean ?? 0);
-    const sd = Number(control.sd ?? 1);
-    const measured = Number(input.measuredValue);
-    const zScore = sd > 0 ? Math.round(((measured - mean) / sd) * 100) / 100 : 0;
-    const status = evaluateWestgardFlag(measured, mean, sd);
+      const mean = Number(control.target_mean ?? 0);
+      const sd = Number(control.sd ?? 1);
+      const measured = Number(input.measuredValue);
+      const zScore = sd > 0 ? Math.round(((measured - mean) / sd) * 100) / 100 : 0;
+      const status = evaluateWestgardFlag(measured, mean, sd);
 
-    const id = randomUUID();
-    const now = new Date().toISOString();
-    const runDate = input.runDate || now;
-    const note = input.note ?? '';
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      const runDate = input.runDate || now;
+      const note = input.note ?? '';
 
-    this.store.run(
-      `INSERT INTO qc_entries (id, control_id, measured_value, z_score, status, run_date, note, created_at, updated_at, sync_dirty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-      [id, input.controlId, measured, zScore, status, runDate, note, now, now],
-    );
-    this.writeAudit(
-      'qc',
-      input.controlId,
-      'QC_ENTRY_RECORDED',
-      `QC ${String(control.test_name)} ${String(control.parameter_name)}: ${measured} (z=${zScore}, ${status})`,
-    );
+      this.store.run(
+        `INSERT INTO qc_entries (id, control_id, measured_value, z_score, status, run_date, note, created_at, updated_at, sync_dirty)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [id, input.controlId, measured, zScore, status, runDate, note, now, now],
+      );
+      this.writeAudit(
+        'qc',
+        input.controlId,
+        'QC_ENTRY_RECORDED',
+        `QC ${String(control.test_name)} ${String(control.parameter_name)}: ${measured} (z=${zScore}, ${status})`,
+      );
 
-    return {
-      id,
-      controlId: input.controlId,
-      measuredValue: measured,
-      zScore,
-      status,
-      runDate,
-      note,
-      createdAt: now,
-    };
+      return {
+        id,
+        controlId: input.controlId,
+        measuredValue: measured,
+        zScore,
+        status,
+        runDate,
+        note,
+        createdAt: now,
+      };
+    });
   }
 
   listQcEntries(controlId?: string): QcEntry[] {

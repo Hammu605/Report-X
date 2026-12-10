@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Download, HardDrive, ImagePlus, Save, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowRight, Download, HardDrive, ImagePlus, Save, ShieldCheck, Sliders, Upload } from 'lucide-react';
 import { labApi } from '../lib/api';
 import type { AuditLogEntry, LabSettings, ReceiptFormat } from '../shared/types';
 
-export default function SettingsPage() {
+interface SettingsPageProps {
+  onOpenPageSetup?: () => void;
+}
+
+export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
   const [settings, setSettings] = useState<LabSettings | null>(null);
   const [runtime, setRuntime] = useState<{ isPortable: boolean; dataDir: string; version: string } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -209,25 +213,7 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Without Letterhead Top (mm)</label>
-            <input
-              type="number"
-              value={settings.letterheadTopMarginMm}
-              onChange={(e) => update('letterheadTopMarginMm', Number(e.target.value) || 0)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Without Letterhead Bottom (mm)</label>
-            <input
-              type="number"
-              value={settings.letterheadBottomMarginMm}
-              onChange={(e) => update('letterheadBottomMarginMm', Number(e.target.value) || 0)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-            />
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Barcode Sticker Width (mm)</label>
             <input
@@ -245,6 +231,21 @@ export default function SettingsPage() {
               onChange={(e) => update('barcodeHeightMm', Number(e.target.value) || 25)}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
             />
+          </div>
+          <div className="flex items-center justify-between gap-2 p-3 border border-blue-100 bg-blue-50/70 rounded-xl">
+            <div className="text-xs text-slate-700 flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>Paper size, 4-side margins, header & dual signature</span>
+            </div>
+            {onOpenPageSetup && (
+              <button
+                type="button"
+                onClick={onOpenPageSetup}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+              >
+                Open Page Setup <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>

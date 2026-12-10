@@ -10,6 +10,7 @@ export default function ReferersPage() {
   const [range, setRange] = useState<'7d' | '30d' | 'all'>('30d');
   const [modalOpen, setModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const [editId, setEditId] = useState<string | undefined>(undefined);
   const [name, setName] = useState('');
@@ -40,15 +41,16 @@ export default function ReferersPage() {
     setClinic(r?.clinic ?? '');
     setCommissionPercent(String(r?.commissionPercent ?? 0));
     setNotes(r?.notes ?? '');
+    setModalError(null);
     setModalOpen(true);
   };
 
   const handleSave = async () => {
     if (!name.trim()) {
-      setError('Referer name is required.');
+      setModalError('Referer name is required.');
       return;
     }
-    setError(null);
+    setModalError(null);
     try {
       await labApi.upsertReferer({
         id: editId,
@@ -61,7 +63,7 @@ export default function ReferersPage() {
       setModalOpen(false);
       load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save referer');
+      setModalError(e instanceof Error ? e.message : 'Failed to save referer');
     }
   };
 
@@ -171,6 +173,9 @@ export default function ReferersPage() {
               <h3 className="font-bold text-slate-900">{editId ? 'Edit Referer' : 'Add Referer'}</h3>
               <button onClick={() => setModalOpen(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
+            {modalError && (
+              <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{modalError}</div>
+            )}
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Doctor / Referer Name *" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
             <input value={clinic} onChange={(e) => setClinic(e.target.value)} placeholder="Clinic / Hospital" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
             <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone Number" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />

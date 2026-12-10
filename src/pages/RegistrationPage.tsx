@@ -136,6 +136,13 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
     return calculateVisitTotals(billingInputs, visitDiscount, payments);
   }, [selectedLines, partnerPrice, visitDiscount, payments]);
 
+  useEffect(() => {
+    const clamped = clampVisitDiscount(visitDiscount, totals.subtotal, totals.itemDiscounts);
+    if (clamped !== visitDiscount) {
+      setVisitDiscount(clamped);
+    }
+  }, [totals.subtotal, totals.itemDiscounts, visitDiscount]);
+
   const filteredGroups = useMemo(() => {
     const q = pickerSearch.trim().toLowerCase();
     if (!q) return groups;

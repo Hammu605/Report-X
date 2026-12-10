@@ -258,7 +258,7 @@ export default function PageSetupPage({ embedded = false, initialSettings, onSav
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">Font Family</label>
                 <select
-                  value={settings.fontFamily}
+                  value={(settings.fontFamily || 'Arial').split(',')[0].replace(/['"]/g, '').trim()}
                   onChange={(e) => update('fontFamily', e.target.value)}
                   className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                 >
