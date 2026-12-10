@@ -7,7 +7,27 @@ import type {
   ResultFlag,
   TestParameter,
   VisitTotals,
+  WestgardStatus,
 } from './types';
+
+export function sanitizeFilename(raw: string): string {
+  const cleaned = (raw ?? '')
+    .replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^[_\s.]+|[_\s.]+$/g, '');
+  return cleaned || 'report';
+}
+
+export function evaluateWestgardFlag(value: number, mean: number, sd: number): WestgardStatus {
+  if (!Number.isFinite(value) || !Number.isFinite(mean) || !Number.isFinite(sd) || sd <= 0) {
+    return 'in_control';
+  }
+  const z = Math.abs((value - mean) / sd);
+  if (z >= 3) return 'reject_3s';
+  if (z >= 2) return 'warning_2s';
+  return 'in_control';
+}
 
 export function ageToDays(age: number, unit: AgeUnit): number {
   const safe = Number.isFinite(age) && age > 0 ? age : 0;
@@ -28,9 +48,15 @@ export function resolveReferenceRange(
   const matchesAge = ranges.filter((r) => ageDays >= r.ageMinDays && ageDays <= r.ageMaxDays);
   const pool = matchesAge.length > 0 ? matchesAge : ranges;
 
-  const exactGender = pool.find((r) => r.gender === gender);
-  const anyGender = pool.find((r) => r.gender === 'Any');
-  const chosen = exactGender ?? anyGender ?? pool[0];
+  const sortedPool = [...pool].sort(
+    (a, b) => (a.ageMaxDays - a.ageMinDays) - (b.ageMaxDays - b.ageMinDays),
+  );
+  const minSpan = sortedPool[0].ageMaxDays - sortedPool[0].ageMinDays;
+  const narrowestPool = sortedPool.filter((r) => (r.ageMaxDays - r.ageMinDays) === minSpan);
+
+  const exactGender = narrowestPool.find((r) => r.gender === gender);
+  const anyGender = narrowestPool.find((r) => r.gender === 'Any');
+  const chosen = exactGender ?? anyGender ?? narrowestPool[0];
 
   const low = chosen.low ?? undefined;
   const high = chosen.high ?? undefined;

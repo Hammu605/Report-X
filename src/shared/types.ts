@@ -7,6 +7,12 @@ export type PrintLayoutMode = 'separate' | 'back_to_back';
 export type ResultFlag = 'normal' | 'low' | 'high';
 export type ParameterInputType = 'numeric' | 'text' | 'select';
 
+export type PaperSize = 'A4' | 'A5' | 'Letter';
+export type PageOrientation = 'portrait' | 'landscape';
+export type RowDensity = 'compact' | 'normal' | 'spacious';
+export type HeaderStyle = 'classic_split' | 'centered' | 'minimal' | 'custom_banner';
+export type WestgardStatus = 'in_control' | 'warning_2s' | 'reject_3s';
+
 export interface LabSettings {
   id: string;
   labName: string;
@@ -15,16 +21,43 @@ export interface LabSettings {
   phones: string;
   email: string;
   website: string;
+  nablNumber: string;
+  footerText: string;
   logoDataUrl: string;
+  bannerDataUrl: string;
   watermarkDataUrl: string;
   watermarkEnabled: boolean;
+  watermarkOpacity: number;
   doctorName: string;
   doctorQualification: string;
   signatureDataUrl: string;
+  dualSignatureEnabled: boolean;
+  techName: string;
+  techQualification: string;
+  techSignatureDataUrl: string;
   showSignatureDefault: boolean;
   letterheadDefault: boolean;
+  paperSize: PaperSize;
+  orientation: PageOrientation;
+  marginTopMm: number;
+  marginBottomMm: number;
+  marginLeftMm: number;
+  marginRightMm: number;
   letterheadTopMarginMm: number;
   letterheadBottomMarginMm: number;
+  letterheadLeftMarginMm: number;
+  letterheadRightMarginMm: number;
+  fontFamily: string;
+  fontSizePt: number;
+  rowDensity: RowDensity;
+  headerStyle: HeaderStyle;
+  accentColor: string;
+  showQrCode: boolean;
+  showBarcode: boolean;
+  showTestMethod: boolean;
+  showPageNumbers: boolean;
+  showCollectedReportedTimes: boolean;
+  showDraftWatermark: boolean;
   receiptFormatDefault: ReceiptFormat;
   barcodeWidthMm: number;
   barcodeHeightMm: number;
@@ -82,6 +115,7 @@ export interface TestGroup {
   partnerPrice: number;
   sampleType: string;
   defaultMethod: string;
+  defaultRemarks?: string;
   active: boolean;
   parameters: TestParameter[];
   createdAt: string;
@@ -184,10 +218,15 @@ export interface VisitTestDetail {
   groupName: string;
   category: string;
   sampleType: string;
+  defaultMethod?: string;
   mrp: number;
   status: 'pending' | 'completed';
+  approved: boolean;
+  approvedAt?: string | null;
+  approvedBy?: string;
   sampleCollected: boolean;
   sampleCollectedAt?: string | null;
+  collectedBy?: string;
   completedAt?: string | null;
   remarks: string;
   results: TestResultEntry[];
@@ -202,6 +241,9 @@ export interface VisitDetail {
   refererName: string;
   doctorName: string;
   partnerPriceApplied: boolean;
+  isHomeCollection: boolean;
+  collectionSlot: string;
+  collectionAddress: string;
   subtotal: number;
   discount: number;
   total: number;
@@ -241,7 +283,16 @@ export interface VisitListRow {
   total: number;
   balance: number;
   status: 'pending' | 'partial' | 'completed';
-  tests: Array<{ id: string; code: string; name: string; status: 'pending' | 'completed'; sampleCollected: boolean }>;
+  allApproved: boolean;
+  isHomeCollection: boolean;
+  tests: Array<{
+    id: string;
+    code: string;
+    name: string;
+    status: 'pending' | 'completed';
+    approved: boolean;
+    sampleCollected: boolean;
+  }>;
 }
 
 export interface RegisterVisitInput {
@@ -260,6 +311,9 @@ export interface RegisterVisitInput {
   refererId?: string | null;
   doctorName?: string;
   partnerPriceApplied: boolean;
+  isHomeCollection?: boolean;
+  collectionSlot?: string;
+  collectionAddress?: string;
   visitDate?: string;
   items: Array<{ kind: 'group' | 'package'; id: string; itemDiscount: number }>;
   visitDiscount: number;
@@ -309,11 +363,46 @@ export interface DashboardStats {
   workQueue: {
     pendingReports: number;
     samplesNotCollected: number;
+    signaturePending: number;
     invoicesUnpaid: number;
   };
   popularTestGroups: Array<{ code: string; name: string; count: number }>;
   referralSources: Array<{ name: string; count: number }>;
   recentActivity: Array<{ id: string; text: string; at: string; visitId: string }>;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  entityType: string;
+  entityId: string;
+  action: string;
+  summary: string;
+  actor: string;
+  createdAt: string;
+}
+
+export interface QcControl {
+  id: string;
+  testName: string;
+  parameterName: string;
+  controlLevel: string;
+  lotNumber: string;
+  unit: string;
+  targetMean: number;
+  sd: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QcEntry {
+  id: string;
+  controlId: string;
+  measuredValue: number;
+  zScore: number;
+  status: WestgardStatus;
+  runDate: string;
+  note: string;
+  createdAt: string;
 }
 
 export interface AnalyticsSummary {
