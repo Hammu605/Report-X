@@ -44,18 +44,35 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Archive Previous v1.2.0 Assets Safely
+      - name: Download Previous v1.2.0 Installers for Archiving
+        id: arch
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if ! gh release view v1.2.0 >/dev/null 2>&1; then
-            ARCHIVE_DIR="$RUNNER_TEMP/archive-120"
-            mkdir -p "$ARCHIVE_DIR"
-            if gh release download latest -p "Report-X-*-1.2.0.exe" -D "$ARCHIVE_DIR" >/dev/null 2>&1; then
-              gh release create v1.2.0 "$ARCHIVE_DIR"/*.exe --target c281c1f8eba93961f24ab7fc9c684f9b71fc9090 --title "Report-X v1.2.0" --notes "Archived Windows Setup and Portable executables for Report-X v1.2.0."
+            mkdir -p archive-120
+            if gh release download latest -p "Report-X-*-1.2.0.exe" -D archive-120 >/dev/null 2>&1; then
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
           fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+
+      - name: Archive v1.2.0 Release
+        if: steps.arch.outputs.ready == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.2.0
+          name: "Report-X v1.2.0"
+          body: |
+            ## Report-X v1.2.0 — Windows Release
+
+            Archived permanent release for Report-X v1.2.0.
+          files: archive-120/*.exe
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check If Versioned Tag Release Already Exists
         id: check_rel
