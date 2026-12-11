@@ -40,8 +40,15 @@ CREATE TABLE IF NOT EXISTS settings (
   logo_data_url TEXT NOT NULL DEFAULT '',
   banner_data_url TEXT NOT NULL DEFAULT '',
   watermark_data_url TEXT NOT NULL DEFAULT '',
-  watermark_enabled INTEGER NOT NULL DEFAULT 1,
-  watermark_opacity REAL NOT NULL DEFAULT 0.07,
+  watermark_enabled INTEGER NOT NULL DEFAULT 0,
+  watermark_opacity REAL NOT NULL DEFAULT 0.08,
+  watermark_mode TEXT NOT NULL DEFAULT 'off',
+  watermark_text TEXT NOT NULL DEFAULT '',
+  watermark_font_family TEXT NOT NULL DEFAULT 'Arial, Helvetica, sans-serif',
+  watermark_font_size_px INTEGER NOT NULL DEFAULT 48,
+  watermark_font_weight TEXT NOT NULL DEFAULT 'bold',
+  watermark_color TEXT NOT NULL DEFAULT '#64748b',
+  watermark_angle_deg INTEGER NOT NULL DEFAULT -32,
   doctor_name TEXT NOT NULL DEFAULT '',
   doctor_qualification TEXT NOT NULL DEFAULT '',
   signature_data_url TEXT NOT NULL DEFAULT '',
@@ -543,6 +550,23 @@ export class SqliteStore {
     if (addedFontPx) {
       this.db.run(
         `UPDATE settings SET font_size_px = MAX(8, MIN(13, CAST(ROUND(font_size_pt) AS INTEGER))) WHERE font_size_pt != 10.5`,
+      );
+    }
+
+    // v1.3.0 Custom Watermark Studio columns
+    const addedWmMode = this.ensureColumn('settings', 'watermark_mode', "TEXT NOT NULL DEFAULT 'off'");
+    this.ensureColumn('settings', 'watermark_text', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'watermark_font_family', "TEXT NOT NULL DEFAULT 'Arial, Helvetica, sans-serif'");
+    this.ensureColumn('settings', 'watermark_font_size_px', 'INTEGER NOT NULL DEFAULT 48');
+    this.ensureColumn('settings', 'watermark_font_weight', "TEXT NOT NULL DEFAULT 'bold'");
+    this.ensureColumn('settings', 'watermark_color', "TEXT NOT NULL DEFAULT '#64748b'");
+    this.ensureColumn('settings', 'watermark_angle_deg', 'INTEGER NOT NULL DEFAULT -32');
+
+    if (addedWmMode) {
+      this.db.run(
+        `UPDATE settings SET
+          watermark_mode = CASE WHEN watermark_enabled = 1 AND watermark_data_url != '' THEN 'image' ELSE 'off' END,
+          watermark_enabled = CASE WHEN watermark_enabled = 1 AND watermark_data_url != '' THEN 1 ELSE 0 END`,
       );
     }
 

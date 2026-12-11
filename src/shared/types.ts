@@ -15,6 +15,7 @@ export type WestgardStatus = 'in_control' | 'warning_2s' | 'reject_3s';
 export type AbnormalValueStyle = 'none' | 'bold' | 'underline' | 'bold-underline';
 export type AbnormalSymbolStyle = 'off' | 'arrows' | 'letters' | 'triangles';
 export type AbnormalColorScheme = 'off' | 'red-blue' | 'red' | 'red-green';
+export type WatermarkMode = 'off' | 'text' | 'image';
 
 export interface PageSetupSignatory {
   signatureImageDataUrl: string;
@@ -55,6 +56,13 @@ export interface LabSettings {
   watermarkDataUrl: string;
   watermarkEnabled: boolean;
   watermarkOpacity: number;
+  watermarkMode?: WatermarkMode;
+  watermarkText?: string;
+  watermarkFontFamily?: string;
+  watermarkFontSizePx?: number;
+  watermarkFontWeight?: 'normal' | 'bold';
+  watermarkColor?: string;
+  watermarkAngleDeg?: number;
   doctorName: string;
   doctorQualification: string;
   signatureDataUrl: string;
@@ -387,6 +395,7 @@ export interface VisitTotals {
 export interface ReportPrintOptions {
   letterhead: boolean;
   showSignature: boolean;
+  showWatermark?: boolean;
   layout: PrintLayoutMode;
   includePending?: boolean;
   singleTestId?: string;

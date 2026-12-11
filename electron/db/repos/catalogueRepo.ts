@@ -1,0 +1,360 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  ParameterReferenceRange,
+  Referer,
+  TestGroup,
+  TestPackage,
+  TestParameter,
+} from '../../../src/shared/types';
+import type { SqliteStore } from '../sqliteStore';
+import {
+  mapRangeRows,
+  type UpsertPackageInput,
+  type UpsertRefererInput,
+  type UpsertTestGroupInput,
+} from './shared';
+
+/** Manages test categories, test groups/parameters/ranges, health packages, and referers. */
+export class CatalogueRepo {
+  constructor(private readonly store: SqliteStore) {}
+
+  listTestCategories(): Array<{ id: string; name: string; sortOrder: number }> {
+    return this.store
+      .queryAll<Record<string, unknown>>(
+        'SELECT * FROM test_categories WHERE deleted_at IS NULL ORDER BY sort_order ASC, name ASC',
+      )
+      .map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        sortOrder: Number(r.sort_order ?? 0),
+      }));
+  }
+
+  upsertTestCategory(name: string): { id: string; name: string; sortOrder: number } {
+    const clean = name.trim();
+    if (!clean) throw new Error('Category name is required');
+    return this.store.transaction(() => {
+      const existing = this.store.queryOne<Record<string, unknown>>(
+        'SELECT * FROM test_categories WHERE LOWER(name) = LOWER(?) AND deleted_at IS NULL',
+        [clean],
+      );
+      if (existing) {
+        return { id: String(existing.id), name: String(existing.name), sortOrder: Number(existing.sort_order ?? 0) };
+      }
+      const countRow = this.store.queryOne<{ cnt: number }>(
+        'SELECT COUNT(*) as cnt FROM test_categories WHERE deleted_at IS NULL',
+      );
+      const id = randomUUID();
+      const sortOrder = Number(countRow?.cnt ?? 0);
+      const now = new Date().toISOString();
+      this.store.run(
+        'INSERT INTO test_categories (id, name, sort_order, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, ?, 1)',
+        [id, clean, sortOrder, now, now],
+      );
+      return { id, name: clean, sortOrder };
+    });
+  }
+
+  listTestGroups(): TestGroup[] {
+    const groups = this.store.queryAll<Record<string, unknown>>(
+      'SELECT * FROM test_groups WHERE deleted_at IS NULL ORDER BY name ASC',
+    );
+    return groups.map((g) => {
+      const paramRows = this.store.queryAll<Record<string, unknown>>(
+        'SELECT * FROM test_parameters WHERE group_id = ? AND deleted_at IS NULL ORDER BY sort_order ASC',
+        [String(g.id)],
+      );
+      const parameters: TestParameter[] = paramRows.map((p) => {
+        const rangeRows = this.store.queryAll<Record<string, unknown>>(
+          'SELECT * FROM parameter_reference_ranges WHERE parameter_id = ? AND deleted_at IS NULL ORDER BY age_min_days ASC',
+          [String(p.id)],
+        );
+        const ranges: ParameterReferenceRange[] = mapRangeRows(rangeRows);
+        return {
+          id: String(p.id),
+          groupId: String(p.group_id),
+          code: String(p.code),
+          sectionHeading: String(p.section_heading ?? ''),
+          name: String(p.name),
+          unit: String(p.unit ?? ''),
+          inputType: String(p.input_type ?? 'numeric') as TestParameter['inputType'],
+          options: JSON.parse(String(p.options_json ?? '[]')),
+          formula: String(p.formula ?? ''),
+          method: String(p.method ?? ''),
+          sortOrder: Number(p.sort_order ?? 0),
+          ranges,
+        };
+      });
+      return {
+        id: String(g.id),
+        code: String(g.code),
+        name: String(g.name),
+        category: String(g.category ?? ''),
+        mrp: Number(g.mrp ?? 0),
+        partnerPrice: Number(g.partner_price ?? 0),
+        sampleType: String(g.sample_type ?? ''),
+        defaultMethod: String(g.default_method ?? ''),
+        defaultRemarks: String(g.default_remarks ?? ''),
+        active: Number(g.active ?? 1) === 1,
+        parameters,
+        createdAt: String(g.created_at),
+        updatedAt: String(g.updated_at),
+      };
+    });
+  }
+
+  upsertTestGroup(input: UpsertTestGroupInput): TestGroup {
+    const groupId = input.id || randomUUID();
+    this.store.transaction(() => {
+      const now = new Date().toISOString();
+      const existing = this.store.queryOne<{ id: string }>('SELECT id FROM test_groups WHERE id = ?', [groupId]);
+      if (existing) {
+        this.store.run(
+          `UPDATE test_groups SET code = ?, name = ?, category = ?, mrp = ?, partner_price = ?,
+           sample_type = ?, default_method = ?, default_remarks = ?, active = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
+          [
+            input.code.trim(),
+            input.name.trim(),
+            input.category.trim(),
+            input.mrp,
+            input.partnerPrice,
+            input.sampleType.trim(),
+            input.defaultMethod.trim(),
+            (input.defaultRemarks ?? '').trim(),
+            input.active === false ? 0 : 1,
+            now,
+            groupId,
+          ],
+        );
+        const oldParams = this.store.queryAll<{ id: string }>('SELECT id FROM test_parameters WHERE group_id = ?', [groupId]);
+        for (const op of oldParams) {
+          this.store.run('UPDATE parameter_reference_ranges SET deleted_at = ?, updated_at = ? WHERE parameter_id = ?', [
+            now,
+            now,
+            op.id,
+          ]);
+        }
+        this.store.run('UPDATE test_parameters SET deleted_at = ?, updated_at = ? WHERE group_id = ?', [now, now, groupId]);
+      } else {
+        this.store.run(
+          `INSERT INTO test_groups (
+            id, code, name, category, mrp, partner_price, sample_type, default_method, default_remarks, active, created_at, updated_at, sync_dirty
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+          [
+            groupId,
+            input.code.trim(),
+            input.name.trim(),
+            input.category.trim(),
+            input.mrp,
+            input.partnerPrice,
+            input.sampleType.trim(),
+            input.defaultMethod.trim(),
+            (input.defaultRemarks ?? '').trim(),
+            input.active === false ? 0 : 1,
+            now,
+            now,
+          ],
+        );
+      }
+      if (input.category.trim()) {
+        const catExists = this.store.queryOne<{ id: string }>(
+          'SELECT id FROM test_categories WHERE lower(name) = lower(?) AND deleted_at IS NULL',
+          [input.category.trim()],
+        );
+        if (!catExists) {
+          this.store.run(
+            'INSERT INTO test_categories (id, name, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, 1)',
+            [randomUUID(), input.category.trim(), now, now],
+          );
+        }
+      }
+
+      input.parameters.forEach((p, idx) => {
+        const paramId = p.id || randomUUID();
+        const existingParam = this.store.queryOne<{ id: string }>('SELECT id FROM test_parameters WHERE id = ?', [paramId]);
+        if (existingParam) {
+          this.store.run(
+            `UPDATE test_parameters SET code = ?, section_heading = ?, name = ?, unit = ?, input_type = ?,
+             options_json = ?, formula = ?, method = ?, sort_order = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
+            [
+              p.code.trim(),
+              p.sectionHeading.trim(),
+              p.name.trim(),
+              p.unit.trim(),
+              p.inputType,
+              JSON.stringify(p.options ?? []),
+              p.formula.trim(),
+              p.method.trim(),
+              p.sortOrder ?? idx + 1,
+              now,
+              paramId,
+            ],
+          );
+        } else {
+          this.store.run(
+            `INSERT INTO test_parameters (
+              id, group_id, code, section_heading, name, unit, input_type, options_json,
+              formula, method, sort_order, created_at, updated_at, sync_dirty
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            [
+              paramId,
+              groupId,
+              p.code.trim(),
+              p.sectionHeading.trim(),
+              p.name.trim(),
+              p.unit.trim(),
+              p.inputType,
+              JSON.stringify(p.options ?? []),
+              p.formula.trim(),
+              p.method.trim(),
+              p.sortOrder ?? idx + 1,
+              now,
+              now,
+            ],
+          );
+        }
+
+        for (const r of p.ranges) {
+          const rid = r.id || randomUUID();
+          const existingRng = this.store.queryOne<{ id: string }>(
+            'SELECT id FROM parameter_reference_ranges WHERE id = ?',
+            [rid],
+          );
+          if (existingRng) {
+            this.store.run(
+              `UPDATE parameter_reference_ranges SET gender = ?, age_min_days = ?, age_max_days = ?,
+               low = ?, high = ?, display_text = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
+              [r.gender, r.ageMinDays, r.ageMaxDays, r.low ?? null, r.high ?? null, r.displayText, now, rid],
+            );
+          } else {
+            this.store.run(
+              `INSERT INTO parameter_reference_ranges (
+                id, parameter_id, gender, age_min_days, age_max_days, low, high, display_text, created_at, updated_at, sync_dirty
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+              [rid, paramId, r.gender, r.ageMinDays, r.ageMaxDays, r.low ?? null, r.high ?? null, r.displayText, now, now],
+            );
+          }
+        }
+      });
+    });
+
+    return this.listTestGroups().find((g) => g.id === groupId)!;
+  }
+
+  deleteTestGroup(id: string): void {
+    const now = new Date().toISOString();
+    this.store.run('UPDATE test_groups SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, now, id]);
+    this.store.persist();
+  }
+
+  listPackages(): TestPackage[] {
+    const pkgs = this.store.queryAll<Record<string, unknown>>(
+      'SELECT * FROM test_packages WHERE deleted_at IS NULL ORDER BY name ASC',
+    );
+    return pkgs.map((p) => {
+      const items = this.store.queryAll<{ group_id: string }>(
+        'SELECT group_id FROM package_items WHERE package_id = ? AND deleted_at IS NULL',
+        [String(p.id)],
+      );
+      return {
+        id: String(p.id),
+        code: String(p.code),
+        name: String(p.name),
+        description: String(p.description ?? ''),
+        mrp: Number(p.mrp ?? 0),
+        partnerPrice: Number(p.partner_price ?? 0),
+        groupIds: items.map((i) => i.group_id),
+        active: Number(p.active ?? 1) === 1,
+        createdAt: String(p.created_at),
+        updatedAt: String(p.updated_at),
+      };
+    });
+  }
+
+  upsertPackage(input: UpsertPackageInput): TestPackage {
+    const pkgId = input.id || randomUUID();
+    this.store.transaction(() => {
+      const now = new Date().toISOString();
+      const existing = this.store.queryOne<{ id: string }>('SELECT id FROM test_packages WHERE id = ?', [pkgId]);
+      if (existing) {
+        this.store.run(
+          `UPDATE test_packages SET code = ?, name = ?, description = ?, mrp = ?, partner_price = ?,
+           active = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
+          [
+            input.code.trim(),
+            input.name.trim(),
+            input.description.trim(),
+            input.mrp,
+            input.partnerPrice,
+            input.active === false ? 0 : 1,
+            now,
+            pkgId,
+          ],
+        );
+        this.store.run('UPDATE package_items SET deleted_at = ?, updated_at = ? WHERE package_id = ?', [now, now, pkgId]);
+      } else {
+        this.store.run(
+          `INSERT INTO test_packages (id, code, name, description, mrp, partner_price, active, created_at, updated_at, sync_dirty)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+          [pkgId, input.code.trim(), input.name.trim(), input.description.trim(), input.mrp, input.partnerPrice, input.active === false ? 0 : 1, now, now],
+        );
+      }
+
+      for (const gid of input.groupIds) {
+        this.store.run(
+          'INSERT INTO package_items (id, package_id, group_id, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, ?, 1)',
+          [randomUUID(), pkgId, gid, now, now],
+        );
+      }
+    });
+    return this.listPackages().find((p) => p.id === pkgId)!;
+  }
+
+  deletePackage(id: string): void {
+    const now = new Date().toISOString();
+    this.store.run('UPDATE test_packages SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, now, id]);
+    this.store.persist();
+  }
+
+  listReferers(): Referer[] {
+    return this.store
+      .queryAll<Record<string, unknown>>('SELECT * FROM referers WHERE deleted_at IS NULL ORDER BY name ASC')
+      .map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        phone: String(r.phone ?? ''),
+        clinic: String(r.clinic ?? ''),
+        commissionPercent: Number(r.commission_percent ?? 0),
+        notes: String(r.notes ?? ''),
+        createdAt: String(r.created_at),
+        updatedAt: String(r.updated_at),
+      }));
+  }
+
+  upsertReferer(input: UpsertRefererInput): Referer {
+    const id = input.id || randomUUID();
+    const now = new Date().toISOString();
+    const existing = this.store.queryOne<{ id: string }>('SELECT id FROM referers WHERE id = ?', [id]);
+    if (existing) {
+      this.store.run(
+        `UPDATE referers SET name = ?, phone = ?, clinic = ?, commission_percent = ?, notes = ?,
+         updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
+        [input.name.trim(), input.phone.trim(), input.clinic.trim(), input.commissionPercent, input.notes.trim(), now, id],
+      );
+    } else {
+      this.store.run(
+        `INSERT INTO referers (id, name, phone, clinic, commission_percent, notes, created_at, updated_at, sync_dirty)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [id, input.name.trim(), input.phone.trim(), input.clinic.trim(), input.commissionPercent, input.notes.trim(), now, now],
+      );
+    }
+    this.store.persist();
+    return this.listReferers().find((r) => r.id === id)!;
+  }
+
+  deleteReferer(id: string): void {
+    const now = new Date().toISOString();
+    this.store.run('UPDATE referers SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, now, id]);
+    this.store.persist();
+  }
+}

@@ -1,0 +1,146 @@
+import { renderCode128Svg } from '../codes';
+import type { LabSettings, ReceiptFormat, VisitDetail } from '../types';
+import { esc, formatDateTime, formatMoney, parseInvoiceHeader } from './helpers';
+
+export function buildReceiptPrintHtml(
+  detail: VisitDetail,
+  settings: LabSettings,
+  format: ReceiptFormat,
+): string {
+  const p = detail.patientSnapshot;
+  const fullName = `${p.title ? `${p.title} ` : ''}${p.fullName}`.trim();
+  const isThermal = format === '80mm' || format === '58mm';
+  const is58mm = format === '58mm';
+  const pageCss =
+    format === '80mm'
+      ? '@page { size: 80mm auto; margin: 3mm; } body { width: 74mm; font-size: 11px; }'
+      : format === '58mm'
+        ? '@page { size: 58mm auto; margin: 2mm; } body { width: 54mm; font-size: 9.5px; }'
+        : format === 'a5'
+          ? '@page { size: A5; margin: 10mm; } body { font-size: 12px; }'
+          : '@page { size: A4; margin: 12mm; } body { font-size: 12.5px; }';
+
+  const itemDiscounts = detail.billingItems.reduce((sum, item) => sum + (Number(item.itemDiscount) || 0), 0);
+
+  const itemsRows = detail.billingItems
+    .map((item, i) =>
+      is58mm
+        ? `
+      <tr>
+        <td style="padding:3px 2px;border-bottom:1px dashed #cbd5e1;">${esc(item.name)}</td>
+        <td style="padding:3px 2px;border-bottom:1px dashed #cbd5e1;text-align:right;font-weight:600;">${formatMoney(item.netAmount)}</td>
+      </tr>`
+        : `
+      <tr>
+        <td style="padding:4px 3px;border-bottom:1px dashed #cbd5e1;">${isThermal ? '' : `${i + 1}. `}${esc(item.name)}</td>
+        <td style="padding:4px 3px;border-bottom:1px dashed #cbd5e1;text-align:right;">${formatMoney(item.unitPrice)}</td>
+        <td style="padding:4px 3px;border-bottom:1px dashed #cbd5e1;text-align:right;">${item.itemDiscount > 0 ? formatMoney(item.itemDiscount) : '-'}</td>
+        <td style="padding:4px 3px;border-bottom:1px dashed #cbd5e1;text-align:right;font-weight:600;">${formatMoney(item.netAmount)}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const paymentsRows = detail.payments
+    .map(
+      (pay) => `
+      <div style="display:flex;justify-content:space-between;font-size:0.9em;color:#475569;">
+        <span>${pay.isRefund ? 'Refund' : 'Paid'} (${esc(pay.mode)})</span>
+        <span>${pay.isRefund ? '-' : ''}${formatMoney(pay.amount)}</span>
+      </div>`,
+    )
+    .join('');
+
+  const overpaid = Math.max(0, Math.round((detail.paidAmount - detail.total) * 100) / 100);
+
+  const invoiceHeaderCfg = !isThermal ? parseInvoiceHeader(settings.invoiceHeaderJson) : null;
+  const headerSectionHtml = invoiceHeaderCfg
+    ? `
+      <div style="border-bottom:1.5px solid #0f172a;padding:${invoiceHeaderCfg.headerPaddingMm}mm;margin-bottom:8px;min-height:${invoiceHeaderCfg.headerHeightCm}cm;display:flex;flex-direction:${invoiceHeaderCfg.logoSide === 'right' ? 'row-reverse' : 'row'};align-items:center;justify-content:space-between;gap:10px;">
+        ${
+          invoiceHeaderCfg.logoImageDataUrl
+            ? `<img src="${esc(invoiceHeaderCfg.logoImageDataUrl)}" alt="Logo" style="max-height:64px;max-width:120px;object-fit:contain;" />`
+            : ''
+        }
+        <div style="flex:1;">
+          ${invoiceHeaderCfg.headerTexts
+            .map(
+              (line) =>
+                `<div style="font-size:${line.fontSizePx}px;font-weight:${line.bold ? 700 : 400};font-style:${line.italic ? 'italic' : 'normal'};text-decoration:${line.underline ? 'underline' : 'none'};text-align:${line.align};color:${esc(line.color)};line-height:1.35;">${esc(line.text)}</div>`,
+            )
+            .join('')}
+          <div style="margin-top:4px;font-weight:700;letter-spacing:0.6px;font-size:0.9em;text-align:center;">CASH RECEIPT / BILL (${format.toUpperCase()})</div>
+        </div>
+      </div>
+    `
+    : `
+      <div style="text-align:center;border-bottom:1.5px solid #0f172a;padding-bottom:6px;margin-bottom:8px;">
+        <div style="font-size:1.25em;font-weight:800;">${esc(settings.labName)}</div>
+        ${settings.address ? `<div style="font-size:0.85em;color:#475569;">${esc(settings.address)}</div>` : ''}
+        ${settings.phones ? `<div style="font-size:0.85em;color:#475569;">Ph: ${esc(settings.phones)}</div>` : ''}
+        <div style="margin-top:4px;font-weight:700;letter-spacing:0.6px;font-size:0.95em;">CASH RECEIPT / BILL (${format.toUpperCase()})</div>
+      </div>
+    `;
+
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Receipt ${esc(detail.invoiceNo)} (${format.toUpperCase()})</title>
+  <style>
+    ${pageCss}
+    * { box-sizing: border-box; }
+    body { margin: 0 auto; font-family: Arial, Helvetica, sans-serif; color: #0f172a; background: #fff; }
+  </style>
+</head>
+<body>
+  ${headerSectionHtml}
+
+  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-bottom:8px;font-size:0.92em;">
+    <div>
+      <div><strong>Bill No:</strong> ${esc(detail.invoiceNo)}</div>
+      <div><strong>UID:</strong> ${esc(p.uid)}</div>
+      <div><strong>Patient:</strong> ${esc(fullName)} (${esc(p.age)}${esc(p.ageUnit[0])}/${esc(p.gender[0])})</div>
+    </div>
+    <div style="text-align:${isThermal ? 'left' : 'right'};">
+      <div><strong>Date:</strong> ${esc(formatDateTime(detail.visitDate))}</div>
+      <div><strong>Ref By:</strong> ${esc(detail.refererName || 'SELF')}</div>
+    </div>
+  </div>
+
+  <table style="width:100%;border-collapse:collapse;margin-bottom:8px;">
+    <thead>
+      ${
+        is58mm
+          ? `<tr style="border-top:1px solid #0f172a;border-bottom:1px solid #0f172a;background:#f8fafc;">
+              <th style="text-align:left;padding:3px 2px;">Test / Package</th>
+              <th style="text-align:right;padding:3px 2px;">Net</th>
+            </tr>`
+          : `<tr style="border-top:1px solid #0f172a;border-bottom:1px solid #0f172a;background:#f8fafc;">
+              <th style="text-align:left;padding:4px 3px;">Test / Package</th>
+              <th style="text-align:right;padding:4px 3px;">MRP</th>
+              <th style="text-align:right;padding:4px 3px;">Disc</th>
+              <th style="text-align:right;padding:4px 3px;">Net</th>
+            </tr>`
+      }
+    </thead>
+    <tbody>${itemsRows}</tbody>
+  </table>
+
+  <div style="border-top:1px solid #0f172a;padding-top:6px;display:flex;flex-direction:column;gap:3px;">
+    <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${formatMoney(detail.subtotal)}</span></div>
+    ${itemDiscounts > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Item Discounts</span><span>-${formatMoney(itemDiscounts)}</span></div>` : ''}
+    ${detail.discount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Extra Discount</span><span>-${formatMoney(detail.discount)}</span></div>` : ''}
+    <div style="display:flex;justify-content:space-between;font-weight:800;font-size:1.1em;"><span>Net Payable</span><span>${formatMoney(detail.total)}</span></div>
+    ${paymentsRows}
+    <div style="display:flex;justify-content:space-between;font-weight:700;color:${overpaid > 0 ? '#d97706' : detail.balance > 0 ? '#dc2626' : '#16a34a'};border-top:1px dashed #cbd5e1;padding-top:4px;">
+      <span>${overpaid > 0 ? 'Refund Due to Patient' : 'Balance Due'}</span><span>${formatMoney(overpaid > 0 ? overpaid : detail.balance)}</span>
+    </div>
+  </div>
+
+  <div style="text-align:center;margin-top:10px;">
+    ${renderCode128Svg(detail.invoiceNo, { height: 24, showText: false, barWidth: 1.0 })}
+    <div style="font-size:0.8em;color:#64748b;margin-top:4px;">Thank you! Wishing you good health.</div>
+  </div>
+</body>
+</html>`;
+}

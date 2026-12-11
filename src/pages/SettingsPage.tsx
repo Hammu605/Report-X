@@ -156,10 +156,31 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
             <label className="flex items-center gap-2 text-xs text-slate-600 pt-1">
               <input
                 type="checkbox"
-                checked={settings.watermarkEnabled}
-                onChange={(e) => update('watermarkEnabled', e.target.checked)}
+                checked={(settings.watermarkMode ?? 'off') !== 'off'}
+                onChange={(e) => {
+                  const enabled = e.target.checked;
+                  setSettings((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          watermarkEnabled: enabled,
+                          watermarkMode: enabled
+                            ? (prev.watermarkText ?? '').trim()
+                              ? 'text'
+                              : prev.watermarkDataUrl
+                                ? 'image'
+                                : 'text'
+                            : 'off',
+                          watermarkText:
+                            enabled && !prev.watermarkDataUrl && !(prev.watermarkText ?? '').trim()
+                              ? prev.labName
+                              : prev.watermarkText,
+                        }
+                      : prev,
+                  );
+                }}
               />
-              Show watermark on reports
+              Show watermark on reports (configure style in Page Setup → Watermark)
             </label>
           </div>
 

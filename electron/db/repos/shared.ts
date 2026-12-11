@@ -1,0 +1,329 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  Gender,
+  ParameterReferenceRange,
+  Patient,
+  RegisterVisitInput,
+  TestGroup,
+  TestResultEntry,
+  VisitListRow,
+} from '../../../src/shared/types';
+import { ageToDays, calculateVisitTotals, resolveReferenceRange } from '../../../src/shared/calculations';
+import type { SqliteStore } from '../sqliteStore';
+
+export interface SaveVisitResultInput {
+  visitTestId: string;
+  remarks?: string;
+  status?: 'pending' | 'completed';
+  results: Array<{
+    resultId: string;
+    value: string;
+    note?: string;
+  }>;
+}
+
+export interface UpsertTestGroupInput {
+  id?: string;
+  code: string;
+  name: string;
+  category: string;
+  mrp: number;
+  partnerPrice: number;
+  sampleType: string;
+  defaultMethod: string;
+  defaultRemarks?: string;
+  active?: boolean;
+  parameters: Array<{
+    id?: string;
+    code: string;
+    sectionHeading: string;
+    name: string;
+    unit: string;
+    inputType: 'numeric' | 'text' | 'select';
+    options: string[];
+    formula: string;
+    method: string;
+    sortOrder: number;
+    ranges: Array<{
+      id?: string;
+      gender: 'Any' | 'Male' | 'Female' | 'Other';
+      ageMinDays: number;
+      ageMaxDays: number;
+      low?: number | null;
+      high?: number | null;
+      displayText: string;
+    }>;
+  }>;
+}
+
+export interface UpsertPackageInput {
+  id?: string;
+  code: string;
+  name: string;
+  description: string;
+  mrp: number;
+  partnerPrice: number;
+  groupIds: string[];
+  active?: boolean;
+}
+
+export interface UpsertRefererInput {
+  id?: string;
+  name: string;
+  phone: string;
+  clinic: string;
+  commissionPercent: number;
+  notes: string;
+}
+
+export interface JsonBackupBundle {
+  version: 1;
+  exportedAt: string;
+  tables: Record<string, Record<string, unknown>[]>;
+}
+
+export const BACKUP_TABLES = [
+  'settings',
+  'referers',
+  'test_categories',
+  'test_groups',
+  'test_parameters',
+  'parameter_reference_ranges',
+  'test_packages',
+  'package_items',
+  'patients',
+  'visits',
+  'visit_billing_items',
+  'visit_tests',
+  'test_results',
+  'payments',
+  'audit_logs',
+  'qc_controls',
+  'qc_entries',
+] as const;
+
+export function toLocalIso(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+export function toLocalDateStr(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function computeRangeCutoff(range: '7d' | '30d' | 'all'): string | null {
+  if (range === 'all') return null;
+  const days = range === '7d' ? 6 : 29;
+  return toLocalDateStr(new Date(Date.now() - days * 86400000));
+}
+
+export function writeAuditLog(
+  store: SqliteStore,
+  entityType: string,
+  entityId: string,
+  action: string,
+  summary: string,
+  actor = 'Admin',
+): void {
+  const now = new Date().toISOString();
+  store.run(
+    'INSERT INTO audit_logs (id, entity_type, entity_id, action, summary, actor, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)',
+    [randomUUID(), entityType, entityId, action, summary, actor, now, now],
+  );
+}
+
+export function mapPatientRow(r: Record<string, unknown>): Patient {
+  return {
+    id: String(r.id),
+    uid: String(r.uid),
+    title: String(r.title ?? ''),
+    fullName: String(r.full_name),
+    age: Number(r.age ?? 0),
+    ageUnit: String(r.age_unit ?? 'Years') as Patient['ageUnit'],
+    gender: String(r.gender ?? 'Male') as Gender,
+    mobile: String(r.mobile ?? ''),
+    email: String(r.email ?? ''),
+    address: String(r.address ?? ''),
+    careOf: String(r.care_of ?? ''),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  };
+}
+
+export function mapResultRow(r: Record<string, unknown>): TestResultEntry {
+  return {
+    id: String(r.id),
+    visitTestId: String(r.visit_test_id),
+    parameterId: String(r.parameter_id),
+    parameterCode: String(r.parameter_code),
+    parameterName: String(r.parameter_name),
+    sectionHeading: String(r.section_heading ?? ''),
+    unit: String(r.unit ?? ''),
+    inputType: String(r.input_type ?? 'numeric') as TestResultEntry['inputType'],
+    options: JSON.parse(String(r.options_json ?? '[]')),
+    formula: String(r.formula ?? ''),
+    value: String(r.value ?? ''),
+    flag: String(r.flag ?? 'normal') as TestResultEntry['flag'],
+    refDisplay: String(r.ref_display ?? ''),
+    refLow: r.ref_low === null || r.ref_low === undefined ? null : Number(r.ref_low),
+    refHigh: r.ref_high === null || r.ref_high === undefined ? null : Number(r.ref_high),
+    note: String(r.note ?? ''),
+    sortOrder: Number(r.sort_order ?? 0),
+  };
+}
+
+export function mapVisitsToListRows(store: SqliteStore, visits: Record<string, unknown>[]): VisitListRow[] {
+  return visits.map((v) => {
+    const tests = store.queryAll<Record<string, unknown>>(
+      'SELECT id, group_code, group_name, status, approved, sample_collected FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY created_at ASC',
+      [String(v.id)],
+    );
+    const total = Number(v.total ?? 0);
+    const paid = Number(v.paid_amount ?? 0);
+    const mappedTests = tests.map((t) => ({
+      id: String(t.id),
+      code: String(t.group_code),
+      name: String(t.group_name),
+      status: String(t.status) as 'pending' | 'completed',
+      approved: Number(t.approved ?? 0) === 1,
+      sampleCollected: Number(t.sample_collected ?? 0) === 1,
+    }));
+    return {
+      visitId: String(v.id),
+      patientId: String(v.patient_id),
+      uid: String(v.snap_uid),
+      fullName: String(v.snap_full_name),
+      title: String(v.snap_title ?? ''),
+      age: Number(v.snap_age ?? 0),
+      ageUnit: String(v.snap_age_unit ?? 'Years') as VisitListRow['ageUnit'],
+      gender: String(v.snap_gender ?? 'Male') as Gender,
+      mobile: String(v.snap_mobile ?? ''),
+      refererName: String(v.referer_name ?? 'SELF'),
+      invoiceNo: String(v.invoice_no),
+      visitDate: String(v.visit_date),
+      total,
+      paidAmount: paid,
+      balance: Math.max(0, Math.round((total - paid) * 100) / 100),
+      status: String(v.status ?? 'pending') as VisitListRow['status'],
+      allApproved: mappedTests.length > 0 && mappedTests.every((t) => t.approved),
+      isHomeCollection: Number(v.is_home_collection ?? 0) === 1,
+      tests: mappedTests,
+    };
+  });
+}
+
+export function recalculateVisitTotals(store: SqliteStore, visitId: string): void {
+  const visit = store.queryOne<Record<string, unknown>>('SELECT * FROM visits WHERE id = ?', [visitId]);
+  if (!visit) return;
+
+  const items = store.queryAll<{ unit_price: number; item_discount: number }>(
+    'SELECT unit_price, item_discount FROM visit_billing_items WHERE visit_id = ? AND deleted_at IS NULL',
+    [visitId],
+  );
+  const payments = store.queryAll<{ amount: number; is_refund: number }>(
+    'SELECT amount, is_refund FROM payments WHERE visit_id = ? AND deleted_at IS NULL',
+    [visitId],
+  );
+  const totals = calculateVisitTotals(
+    items.map((i) => ({ unitPrice: Number(i.unit_price), itemDiscount: Number(i.item_discount) })),
+    Number(visit.discount ?? 0),
+    payments.map((p) => ({ amount: Number(p.amount), isRefund: Number(p.is_refund) === 1 })),
+  );
+
+  const tests = store.queryAll<{ status: string }>(
+    'SELECT status FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL',
+    [visitId],
+  );
+  let status: 'pending' | 'partial' | 'completed' = 'pending';
+  if (tests.length > 0 && tests.every((t) => t.status === 'completed')) {
+    status = 'completed';
+  } else if (tests.some((t) => t.status === 'completed')) {
+    status = 'partial';
+  }
+
+  store.run(
+    'UPDATE visits SET subtotal = ?, total = ?, paid_amount = ?, status = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
+    [totals.subtotal, totals.total, totals.paidAmount, status, new Date().toISOString(), visitId],
+  );
+}
+
+export function createVisitTestFromGroup(
+  store: SqliteStore,
+  visitId: string,
+  billingItemId: string,
+  grp: TestGroup,
+  price: number,
+  ageDays: number,
+  gender: Gender,
+  now: string,
+): void {
+  const visitTestId = randomUUID();
+  store.run(
+    `INSERT INTO visit_tests (
+      id, visit_id, group_id, billing_item_id, group_code, group_name, category, sample_type, default_method, mrp,
+      status, approved, sample_collected, remarks, created_at, updated_at, sync_dirty
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, ?, ?, ?, 1)`,
+    [
+      visitTestId,
+      visitId,
+      grp.id,
+      billingItemId,
+      grp.code,
+      grp.name,
+      grp.category,
+      grp.sampleType,
+      grp.defaultMethod ?? '',
+      price,
+      grp.defaultRemarks ?? '',
+      now,
+      now,
+    ],
+  );
+
+  for (const param of grp.parameters) {
+    const resolved = resolveReferenceRange(param.ranges, ageDays, gender);
+    store.run(
+      `INSERT INTO test_results (
+        id, visit_test_id, parameter_id, parameter_code, parameter_name, section_heading, unit,
+        input_type, options_json, formula, value, flag, ref_display, ref_low, ref_high, note,
+        sort_order, created_at, updated_at, sync_dirty
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'normal', ?, ?, ?, '', ?, ?, ?, 1)`,
+      [
+        randomUUID(),
+        visitTestId,
+        param.id,
+        param.code,
+        param.name,
+        param.sectionHeading,
+        param.unit,
+        param.inputType,
+        JSON.stringify(param.options ?? []),
+        param.formula,
+        resolved.text,
+        resolved.low ?? null,
+        resolved.high ?? null,
+        param.sortOrder,
+        now,
+        now,
+      ],
+    );
+  }
+}
+
+export function mapRangeRows(rows: Record<string, unknown>[]): ParameterReferenceRange[] {
+  return rows.map((rr) => ({
+    id: String(rr.id),
+    parameterId: String(rr.parameter_id),
+    gender: String(rr.gender ?? 'Any') as ParameterReferenceRange['gender'],
+    ageMinDays: Number(rr.age_min_days ?? 0),
+    ageMaxDays: Number(rr.age_max_days ?? 45000),
+    low: rr.low === null || rr.low === undefined ? null : Number(rr.low),
+    high: rr.high === null || rr.high === undefined ? null : Number(rr.high),
+    displayText: String(rr.display_text ?? ''),
+  }));
+}
+
+export function ageDemographicsDays(age: number, ageUnit: RegisterVisitInput['patient']['ageUnit']): number {
+  return ageToDays(age, ageUnit);
+}

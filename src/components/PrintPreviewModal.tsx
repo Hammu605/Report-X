@@ -42,6 +42,10 @@ export default function PrintPreviewModal({
   const [activeSettings, setActiveSettings] = useState<LabSettings>(settings);
   const [letterhead, setLetterhead] = useState(settings.letterheadDefault);
   const [showSignature, setShowSignature] = useState(settings.showSignatureDefault);
+  const [showWatermark, setShowWatermark] = useState(
+    (settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled) ||
+      (detail.visitTests.some((t) => !t.approved) && settings.showDraftWatermark !== false),
+  );
   const [layout, setLayout] = useState<PrintLayoutMode>(detail.printMode ?? 'separate');
   const [perVisitLayout, setPerVisitLayout] = useState(kind === 'batch');
   const [includePending, setIncludePending] = useState(false);
@@ -56,6 +60,10 @@ export default function PrintPreviewModal({
     setActiveSettings(settings);
     setLetterhead(settings.letterheadDefault);
     setShowSignature(settings.showSignatureDefault);
+    setShowWatermark(
+      (settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled) ||
+        (detail.visitTests.some((t) => !t.approved) && settings.showDraftWatermark !== false),
+    );
     setReceiptFormat(settings.receiptFormatDefault);
   }, [settings]);
 
@@ -73,6 +81,7 @@ export default function PrintPreviewModal({
       return buildBatchReportPrintHtml(batchDetails && batchDetails.length > 0 ? batchDetails : [detail], activeSettings, {
         letterhead,
         showSignature,
+        showWatermark,
         layout,
         perVisitLayout,
         includePending,
@@ -81,11 +90,12 @@ export default function PrintPreviewModal({
     return buildReportPrintHtml(detail, activeSettings, {
       letterhead,
       showSignature,
+      showWatermark,
       layout,
       includePending,
       singleTestId,
     });
-  }, [kind, detail, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, showSignature, layout, perVisitLayout, includePending, singleTestId]);
+  }, [kind, detail, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, showSignature, showWatermark, layout, perVisitLayout, includePending, singleTestId]);
 
   if (!open) return null;
 
@@ -190,6 +200,16 @@ export default function PrintPreviewModal({
                   }`}
                 >
                   Signature: {showSignature ? 'ON' : 'OFF'}
+                </button>
+
+                <button
+                  onClick={() => setShowWatermark((w) => !w)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
+                    showWatermark ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-slate-50 border-slate-200 text-slate-600'
+                  }`}
+                  title="Toggle custom & DRAFT watermark on/off for this print"
+                >
+                  Watermark: {showWatermark ? 'ON' : 'OFF'}
                 </button>
 
                 {!singleTestId && (detail.visitTests.length > 1 || kind === 'batch') && (
@@ -308,7 +328,7 @@ export default function PrintPreviewModal({
           </div>
         </div>
 
-        {hasUnapproved && (
+        {hasUnapproved && showWatermark && (
           <div className="px-5 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>Unapproved tests carry the <strong>DRAFT / UNAPPROVED</strong> watermark until signed/approved.</span>
@@ -358,6 +378,10 @@ export default function PrintPreviewModal({
                   initialSettings={activeSettings}
                   onSaved={(saved) => {
                     setActiveSettings(saved);
+                    setShowWatermark(
+                      (saved.watermarkMode !== undefined ? saved.watermarkMode !== 'off' : saved.watermarkEnabled) ||
+                        (detail.visitTests.some((t) => !t.approved) && saved.showDraftWatermark !== false),
+                    );
                     onSettingsChange?.(saved);
                     setPageSetupOpen(false);
                   }}

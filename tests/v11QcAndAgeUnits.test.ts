@@ -35,12 +35,12 @@ describe('v1.1 age-unit conversion, QC Levey-Jennings chart math, and release co
     expect(pts[2].y).toBeGreaterThanOrEqual(0); // +6SD clamped within chart top
   });
 
-  it('sets package.json version to 1.2.0 and pins CI pnpm version to >= 10.28.0', () => {
+  it('sets package.json version to 1.3.0 and pins CI pnpm version to >= 10.28.0', () => {
     const root = path.resolve(__dirname, '..');
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const wf = fs.readFileSync(path.join(root, '.github/workflows/build-windows-exe.yml'), 'utf8');
 
-    expect(pkg.version).toBe('1.2.0');
+    expect(pkg.version).toBe('1.3.0');
     expect(wf).toContain('10.28.0');
   });
 });

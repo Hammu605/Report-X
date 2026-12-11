@@ -301,11 +301,11 @@ describe('v1.2 print templates and Reportify Pro Page Setup parity', () => {
     expect(tamperedReceipt).not.toContain('NaN');
   });
 
-  it('uses Reportify Pro 3-tab Page Setup copy without removed accent color/classic split fields', () => {
-    const pageSetupSource = fs.readFileSync(
-      path.resolve(__dirname, '../src/pages/PageSetupPage.tsx'),
-      'utf8',
-    );
+  it('uses Reportify Pro Page Setup copy without removed accent color/classic split fields', () => {
+    const pageSetupSource = [
+      fs.readFileSync(path.resolve(__dirname, '../src/pages/PageSetupPage.tsx'), 'utf8'),
+      fs.readFileSync(path.resolve(__dirname, '../src/components/pageSetup/PrintPageSetupTab.tsx'), 'utf8'),
+    ].join('\n');
     expect(pageSetupSource).toContain('Print Page Setup');
     expect(pageSetupSource).toContain('Signature');
     expect(pageSetupSource).toContain('Invoice');

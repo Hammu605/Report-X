@@ -1,0 +1,445 @@
+import { formatAbnormalDisplay } from '../calculations';
+import { renderCode128Svg, renderQrSvg } from '../codes';
+import type { LabSettings, ReportPrintOptions, VisitDetail, VisitTestDetail } from '../types';
+import {
+  esc,
+  formatDateTime,
+  parseSignatories,
+  resolvePageConfig,
+  resolvePrintableTests,
+  safeHexColor,
+  safeNum,
+  sanitizeFontFamily,
+  type ResolvedPageConfig,
+} from './helpers';
+
+function renderLetterheadHeader(settings: LabSettings, accentColor: string): string {
+  const style = settings.headerStyle ?? 'classic_split';
+  const nablLine = settings.nablNumber
+    ? `<div style="font-size:10px;font-weight:700;color:${accentColor};margin-top:2px;">NABL / Reg No: ${esc(settings.nablNumber)}</div>`
+    : '';
+  const logoHtml = settings.logoDataUrl
+    ? `<img src="${esc(settings.logoDataUrl)}" alt="Lab Logo" style="height:56px;max-width:120px;object-fit:contain;" />`
+    : `<div style="width:48px;height:48px;border-radius:10px;background:${accentColor};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;">RX</div>`;
+
+  if (style === 'custom_banner' && settings.bannerDataUrl) {
+    return `
+      <div style="margin-bottom:10px;border-bottom:2px solid ${accentColor};padding-bottom:6px;">
+        <img src="${esc(settings.bannerDataUrl)}" alt="${esc(settings.labName)}" style="width:100%;max-height:110px;object-fit:contain;display:block;" />
+        ${settings.nablNumber ? `<div style="text-align:right;font-size:10px;font-weight:700;color:${accentColor};margin-top:3px;">NABL / Reg No: ${esc(settings.nablNumber)}</div>` : ''}
+      </div>
+    `;
+  }
+
+  if (style === 'centered') {
+    const contacts = [settings.address, settings.phones ? `Ph: ${settings.phones}` : '', settings.email]
+      .filter(Boolean)
+      .map((c) => esc(c))
+      .join(' • ');
+    return `
+      <div style="text-align:center;padding-bottom:10px;border-bottom:2.5px solid ${accentColor};margin-bottom:10px;">
+        <div style="display:flex;justify-content:center;align-items:center;gap:12px;">
+          ${settings.logoDataUrl ? logoHtml : ''}
+          <div>
+            <div style="font-size:22px;font-weight:800;color:${accentColor};letter-spacing:-0.3px;line-height:1.1;">${esc(settings.labName)}</div>
+            ${settings.tagline ? `<div style="font-size:10px;font-weight:600;color:#475569;margin-top:3px;letter-spacing:0.6px;text-transform:uppercase;">${esc(settings.tagline)}</div>` : ''}
+          </div>
+        </div>
+        ${contacts ? `<div style="font-size:10.5px;color:#334155;margin-top:5px;">${contacts}</div>` : ''}
+        ${nablLine}
+      </div>
+    `;
+  }
+
+  if (style === 'minimal') {
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:8px;border-bottom:1.5px solid ${accentColor};margin-bottom:10px;">
+        <div>
+          <div style="font-size:18px;font-weight:800;color:${accentColor};line-height:1.1;">${esc(settings.labName)}</div>
+          ${nablLine}
+        </div>
+        <div style="text-align:right;font-size:10px;color:#475569;">
+          ${settings.phones ? `<span>Ph: ${esc(settings.phones)}</span>` : ''}
+          ${settings.email ? `<span style="margin-left:8px;">${esc(settings.email)}</span>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:2.5px solid ${accentColor};margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        ${logoHtml}
+        <div>
+          <div style="font-size:22px;font-weight:800;color:${accentColor};letter-spacing:-0.3px;line-height:1.1;">${esc(settings.labName)}</div>
+          ${settings.tagline ? `<div style="font-size:10px;font-weight:600;color:#475569;margin-top:3px;letter-spacing:0.6px;text-transform:uppercase;">${esc(settings.tagline)}</div>` : ''}
+          ${nablLine}
+        </div>
+      </div>
+      <div style="text-align:right;font-size:11px;color:#334155;line-height:1.45;max-width:250px;">
+        ${settings.address ? `<div><strong>Addr:</strong> ${esc(settings.address)}</div>` : ''}
+        ${settings.phones ? `<div><strong>Ph:</strong> ${esc(settings.phones)}</div>` : ''}
+        ${settings.email ? `<div><strong>Email:</strong> ${esc(settings.email)}</div>` : ''}
+        ${settings.website ? `<div><strong>Web:</strong> ${esc(settings.website)}</div>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderPatientMetaBox(
+  detail: VisitDetail,
+  settings: LabSettings,
+  firstCollectedAt?: string | null,
+  firstReportedAt?: string | null,
+): string {
+  const p = detail.patientSnapshot;
+  const fullName = `${p.title ? `${p.title} ` : ''}${p.fullName}`.trim();
+  const showQr = settings.showQrCode !== false;
+  const showBarcode = settings.showBarcode !== false;
+  const showTimes = settings.showCollectedReportedTimes !== false;
+  const qrSvg = showQr ? renderQrSvg(`REPORT-X|UID:${p.uid}|INV:${detail.invoiceNo}`, 62) : '';
+  const barcodeSvg = showBarcode ? renderCode128Svg(p.uid, { height: 34, showText: false, barWidth: 1.15 }) : '';
+
+  return `
+    <div style="border:1px solid #94a3b8;border-radius:4px;padding:8px 10px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#ffffff;">
+      <table style="font-size:inherit;border-collapse:collapse;width:44%;">
+        <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;width:88px;">Name</td><td>: <strong>${esc(fullName)}</strong></td></tr>
+        <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Age/Gender</td><td>: ${esc(p.age)} ${esc(p.ageUnit)} / ${esc(p.gender)}</td></tr>
+        <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Refer By</td><td>: ${esc(detail.refererName || 'SELF')}</td></tr>
+        <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Mobile</td><td>: ${esc(p.mobile || '-')}</td></tr>
+        <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Doctor Name</td><td>: ${esc(detail.doctorName || '-')}</td></tr>
+      </table>
+      ${showQr ? `<div style="display:flex;align-items:center;gap:6px;"><div>${qrSvg}</div></div>` : ''}
+      <table style="font-size:inherit;border-collapse:collapse;width:36%;">
+        <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;width:86px;">Patient UID</td><td>: <strong>${esc(p.uid)}</strong></td></tr>
+        <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Booked on</td><td>: ${esc(formatDateTime(detail.visitDate))}</td></tr>
+        ${showTimes ? `<tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Collected on</td><td>: ${esc(formatDateTime(firstCollectedAt ?? detail.visitDate))}</td></tr>` : ''}
+        ${showTimes ? `<tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Reported on</td><td>: ${esc(formatDateTime(firstReportedAt ?? new Date().toISOString()))}</td></tr>` : ''}
+      </table>
+      ${
+        showBarcode
+          ? `<div style="min-height:115px;width:42px;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><div style="transform:rotate(-90deg);transform-origin:center;">${barcodeSvg}</div></div>`
+          : ''
+      }
+    </div>
+  `;
+}
+
+function renderTestGroupTable(
+  vt: VisitTestDetail,
+  cfg: ResolvedPageConfig,
+  settings: LabSettings,
+  showTestMethod: boolean,
+): string {
+  let lastHeading = '';
+  const rowsHtml = vt.results
+    .map((r) => {
+      let headingRow = '';
+      if (r.sectionHeading && r.sectionHeading !== lastHeading) {
+        lastHeading = r.sectionHeading;
+        headingRow = `<tr><td colspan="4" style="padding:7px 4px 3px 4px;font-weight:700;font-size:${cfg.fontSizeCss};text-decoration:underline;color:#0f172a;">${esc(r.sectionHeading)}</td></tr>`;
+      }
+      const abn = formatAbnormalDisplay(
+        r.flag,
+        settings.abnormalValueStyle,
+        settings.abnormalSymbolStyle,
+        settings.abnormalColorScheme,
+      );
+      const flagBadge = abn.symbol
+        ? ` <span style="color:${abn.color};font-size:0.88em;font-weight:700;">${esc(abn.symbol)}</span>`
+        : '';
+      const noteHtml = r.note ? `<div style="font-size:0.86em;color:#64748b;margin-top:1px;">Note: ${esc(r.note)}</div>` : '';
+      return `
+        ${headingRow}
+        <tr>
+          <td style="padding:${cfg.rowPadY} 6px;color:#0f172a;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.parameterName)}${noteHtml}</td>
+          <td style="padding:${cfg.rowPadY} 6px;vertical-align:top;line-height:${cfg.lineHeightCss};"><span style="font-weight:${abn.fontWeight};color:${abn.color};text-decoration:${abn.textDecoration};">${esc(r.value || '-')}</span>${flagBadge}</td>
+          <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.unit)}</td>
+          <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.refDisplay)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  const methodHtml =
+    showTestMethod && vt.defaultMethod
+      ? `<div style="font-size:0.85em;font-weight:400;color:#475569;text-align:center;margin-bottom:3px;">Method: ${esc(vt.defaultMethod)}</div>`
+      : '';
+
+  const remarksHtml = vt.remarks
+    ? `<div style="margin-top:8px;padding:6px 8px;background:#f8fafc;border-left:3px solid ${cfg.accentColor};font-size:0.95em;color:#1e293b;"><strong>Remarks / Impression:</strong> ${esc(vt.remarks)}</div>`
+    : '';
+
+  return `
+    <div style="margin-bottom:14px;">
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr style="background:#cbd5e1;color:#0f172a;">
+            <th style="text-align:left;padding:5px 6px;width:40%;">Test Name</th>
+            <th style="text-align:left;padding:5px 6px;width:20%;">Observed Value</th>
+            <th style="text-align:left;padding:5px 6px;width:15%;">Unit</th>
+            <th style="text-align:left;padding:5px 6px;width:25%;">Reference Range</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td colspan="4" style="text-align:center;padding:7px 4px 2px 4px;font-size:calc(${cfg.fontSizeCss} + 2px);font-weight:800;text-decoration:underline;color:#0f172a;">${esc(vt.groupName)}${methodHtml}</td>
+          </tr>
+          ${rowsHtml}
+        </tbody>
+      </table>
+      ${remarksHtml}
+    </div>
+  `;
+}
+
+function renderSingleSignature(
+  name: string,
+  qualification: string,
+  signatureDataUrl: string,
+  showImage: boolean,
+  showNameTitle: boolean,
+): string {
+  const sigImg =
+    showImage && signatureDataUrl
+      ? `<img src="${esc(signatureDataUrl)}" alt="Signature" style="height:44px;max-width:150px;object-fit:contain;margin-bottom:2px;" />`
+      : showNameTitle
+        ? `<div style="height:34px;"></div>`
+        : '';
+
+  const textBlock = showNameTitle
+    ? `<div style="border-top:1px solid #64748b;padding-top:3px;font-size:11px;font-weight:700;color:#0f172a;">${esc(name)}</div>
+       ${qualification ? `<div style="font-size:9.5px;color:#475569;">${esc(qualification)}</div>` : ''}`
+    : '';
+
+  if (!sigImg && !textBlock) return '';
+
+  return `
+    <div style="text-align:center;min-width:150px;">
+      ${sigImg}
+      ${textBlock}
+    </div>
+  `;
+}
+
+function renderSignatureBlock(settings: LabSettings, letterhead: boolean): string {
+  const showImage = letterhead ? settings.signatureOnLetterhead !== false : settings.signatureOnPlain !== false;
+  const showNameTitle = letterhead ? settings.doctorNameOnLetterhead !== false : settings.doctorNameOnPlain !== false;
+  if (!showImage && !showNameTitle) return '';
+
+  const signatories = parseSignatories(settings.signatoriesJson);
+  if (signatories.length > 0) {
+    const cells = signatories
+      .map((sig) =>
+        renderSingleSignature(
+          sig.title || settings.doctorName || 'Authorized Signatory',
+          sig.subTitle,
+          sig.signatureImageDataUrl,
+          showImage,
+          showNameTitle,
+        ),
+      )
+      .filter(Boolean);
+    if (cells.length === 0) return '';
+    return `
+      <div style="display:flex;justify-content:${cells.length === 1 ? 'flex-end' : 'space-between'};align-items:flex-end;gap:16px;margin-top:22px;padding-top:8px;">
+        ${cells.join('')}
+      </div>
+    `;
+  }
+
+  const primary = renderSingleSignature(
+    settings.doctorName || 'Authorized Signatory',
+    settings.doctorQualification || '',
+    settings.signatureDataUrl || '',
+    showImage,
+    showNameTitle,
+  );
+
+  if (settings.dualSignatureEnabled) {
+    const secondary = renderSingleSignature(
+      settings.techName || 'Lab Technician',
+      settings.techQualification || '',
+      settings.techSignatureDataUrl || '',
+      showImage,
+      showNameTitle,
+    );
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:22px;padding-top:8px;">
+        ${secondary}
+        ${primary}
+      </div>
+    `;
+  }
+
+  return `
+    <div style="display:flex;justify-content:flex-end;margin-top:22px;padding-top:8px;">
+      ${primary}
+    </div>
+  `;
+}
+
+function buildDraftOverlayHtml(settings: LabSettings, active: boolean, showWatermark = true): string {
+  if (!showWatermark || !active || settings.showDraftWatermark === false) return '';
+  const opacity = safeNum(settings.watermarkOpacity, 0.08, 0.03, 0.3);
+  return `<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-32deg);font-size:52px;font-weight:900;letter-spacing:4px;color:#dc2626;opacity:${opacity};pointer-events:none;z-index:0;white-space:nowrap;">DRAFT / UNAPPROVED</div>`;
+}
+
+function renderReportSections(
+  detail: VisitDetail,
+  settings: LabSettings,
+  options: ReportPrintOptions,
+  cfg: ResolvedPageConfig,
+  forcePageBreakFirst = false,
+): { html: string; hasUnapproved: boolean } {
+  const tests = resolvePrintableTests(detail, options);
+  const hasUnapproved = tests.some((t) => !t.approved);
+  const showWm = options.showWatermark !== false;
+  const showTestMethod = settings.showTestMethod !== false;
+  const headerHtml =
+    options.letterhead && !cfg.hasFullPageLetterhead ? renderLetterheadHeader(settings, cfg.accentColor) : '';
+  const signatureHtml = options.showSignature ? renderSignatureBlock(settings, options.letterhead) : '';
+
+  const footerText = (settings.footerText ?? '').trim() || `${settings.labName} — End of Report`;
+  const footerHtml =
+    options.letterhead && !cfg.hasFullPageLetterhead
+      ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
+         <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
+         <span>${esc(footerText)}</span>
+         ${settings.showPageNumbers !== false ? `<span>${options.layout === 'separate' ? 'Page 1 of 1' : 'Report'}</span>` : ''}
+       </div>`
+      : '';
+
+  const html =
+    options.layout === 'separate'
+      ? tests
+          .map((vt, idx) => {
+            const pageBreak = forcePageBreakFirst || idx > 0 ? 'page-break-before: always;' : '';
+            const draftHtml = buildDraftOverlayHtml(settings, !vt.approved, showWm);
+            const pageFooter =
+              options.letterhead && !cfg.hasFullPageLetterhead && settings.showPageNumbers !== false
+                ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
+                     <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
+                     <span>${esc(footerText)}</span>
+                     <span>Page ${idx + 1} of ${tests.length}</span>
+                   </div>`
+                : footerHtml;
+            return `
+              <div class="visit-block" style="position:relative;overflow:hidden;${pageBreak}">
+                ${draftHtml}
+                <div style="position:relative;z-index:1;">
+                  ${headerHtml}
+                  ${renderPatientMetaBox(detail, settings, vt.sampleCollectedAt, vt.completedAt)}
+                  ${renderTestGroupTable(vt, cfg, settings, showTestMethod)}
+                  ${signatureHtml}
+                  ${pageFooter}
+                </div>
+              </div>
+            `;
+          })
+          .join('')
+      : `
+        <div class="visit-block" style="position:relative;overflow:hidden;${forcePageBreakFirst ? 'page-break-before: always;' : ''}">
+          ${buildDraftOverlayHtml(settings, hasUnapproved, showWm)}
+          <div style="position:relative;z-index:1;">
+            ${headerHtml}
+            ${renderPatientMetaBox(detail, settings, tests[0]?.sampleCollectedAt, tests[0]?.completedAt)}
+            ${tests.map((vt) => renderTestGroupTable(vt, cfg, settings, showTestMethod)).join('')}
+            ${signatureHtml}
+            ${footerHtml}
+          </div>
+        </div>
+      `;
+
+  return { html, hasUnapproved };
+}
+
+function buildWatermarksHtml(settings: LabSettings, showWatermark = true): string {
+  if (!showWatermark) return '';
+  const effectiveMode =
+    settings.watermarkMode ?? (settings.watermarkEnabled && settings.watermarkDataUrl ? 'image' : 'off');
+  if (effectiveMode === 'off') return '';
+
+  const opacity = safeNum(settings.watermarkOpacity, 0.08, 0.03, 0.3);
+  const angle = safeNum(settings.watermarkAngleDeg, -32, -75, 75);
+
+  if (effectiveMode === 'text') {
+    const text = (settings.watermarkText ?? '').trim();
+    if (!text) return '';
+    const fontFamily = sanitizeFontFamily(settings.watermarkFontFamily, 'Arial, Helvetica, sans-serif');
+    const fontSize = safeNum(settings.watermarkFontSizePx, 48, 18, 110);
+    const fontWeight = settings.watermarkFontWeight === 'normal' ? '400' : '800';
+    const color = safeHexColor(settings.watermarkColor, '#64748b');
+    return `<div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) rotate(${angle}deg);font-family:${fontFamily};font-size:${fontSize}px;font-weight:${fontWeight};color:${color};opacity:${opacity};letter-spacing:2px;pointer-events:none;z-index:0;white-space:nowrap;">${esc(text)}</div>`;
+  }
+
+  const watermarkUrl = settings.watermarkDataUrl || settings.logoDataUrl;
+  return watermarkUrl
+    ? `<img src="${esc(watermarkUrl)}" alt="" style="position:fixed;top:52%;left:50%;transform:translate(-50%,-50%) rotate(${angle}deg);width:280px;opacity:${opacity};pointer-events:none;z-index:0;" />`
+    : '';
+}
+
+function wrapReportDocument(title: string, cfg: ResolvedPageConfig, watermarksHtml: string, bodyHtml: string): string {
+  const pageRule = cfg.hasFullPageLetterhead
+    ? `@page { size: ${cfg.paperSize} ${cfg.orientation}; margin: 0; }`
+    : `@page { size: ${cfg.paperSize} ${cfg.orientation}; margin: ${cfg.marginTopMm}mm ${cfg.marginRightMm}mm ${cfg.marginBottomMm}mm ${cfg.marginLeftMm}mm; }`;
+  const printRules = cfg.hasFullPageLetterhead
+    ? `.lh-print-spacer { display: none; } @media print { .sheet { padding: 0 !important; } .lh-print-spacer { display: table-row !important; } .lh-print-cell { padding: 0 ${cfg.marginRightMm}mm 0 ${cfg.marginLeftMm}mm !important; } }`
+    : '@media print { .sheet { padding: 0 !important; } }';
+  const fullPageBg = cfg.hasFullPageLetterhead
+    ? `<img src="${esc(cfg.fullPageImageDataUrl)}" alt="Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />`
+    : '';
+  const innerSheet = cfg.hasFullPageLetterhead
+    ? `<table style="width:100%;border-collapse:collapse;">
+        <thead><tr class="lh-print-spacer"><td style="height: ${cfg.marginTopMm}mm;padding:0;border:0;"></td></tr></thead>
+        <tfoot><tr class="lh-print-spacer"><td style="height: ${cfg.marginBottomMm}mm;padding:0;border:0;"></td></tr></tfoot>
+        <tbody><tr><td class="lh-print-cell" style="padding:0;border:0;">${bodyHtml}</td></tr></tbody>
+      </table>`
+    : bodyHtml;
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(title)}</title>
+  <style>
+    ${pageRule}
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ${cfg.fontFamily}; font-size: ${cfg.fontSizeCss}; line-height: ${cfg.lineHeightCss}; color: #0f172a; background: #ffffff; }
+    .sheet { position: relative; z-index: 1; padding: ${cfg.marginTopMm}mm ${cfg.marginRightMm}mm ${cfg.marginBottomMm}mm ${cfg.marginLeftMm}mm; }
+    ${printRules}
+  </style>
+</head>
+<body>
+  ${fullPageBg}
+  ${watermarksHtml}
+  <div class="sheet">${innerSheet}</div>
+</body>
+</html>`;
+}
+
+export function buildReportPrintHtml(
+  detail: VisitDetail,
+  settings: LabSettings,
+  options: ReportPrintOptions,
+): string {
+  const cfg = resolvePageConfig(settings, options.letterhead);
+  const { html } = renderReportSections(detail, settings, options, cfg, false);
+  const watermarksHtml = buildWatermarksHtml(settings, options.showWatermark !== false);
+  return wrapReportDocument(`${detail.patientSnapshot.fullName} - Lab Report`, cfg, watermarksHtml, html);
+}
+
+export function buildBatchReportPrintHtml(
+  details: VisitDetail[],
+  settings: LabSettings,
+  options: ReportPrintOptions,
+): string {
+  const cfg = resolvePageConfig(settings, options.letterhead);
+  const combined = details
+    .map((detail, idx) => {
+      const effectiveOptions = options.perVisitLayout ? { ...options, layout: detail.printMode } : options;
+      return renderReportSections(detail, settings, effectiveOptions, cfg, idx > 0).html;
+    })
+    .join('');
+  const watermarksHtml = buildWatermarksHtml(settings, options.showWatermark !== false);
+  return wrapReportDocument(`Batch Reports (${details.length})`, cfg, watermarksHtml, combined);
+}

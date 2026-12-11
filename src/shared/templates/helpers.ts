@@ -1,0 +1,200 @@
+import type {
+  InvoiceHeaderConfig,
+  LabSettings,
+  PageSetupSignatory,
+  ReportPrintOptions,
+  RowDensity,
+  VisitDetail,
+  VisitTestDetail,
+} from '../types';
+
+export interface ResolvedPageConfig {
+  paperSize: 'A4' | 'A5' | 'Letter';
+  orientation: 'portrait' | 'landscape';
+  marginTopMm: number;
+  marginRightMm: number;
+  marginBottomMm: number;
+  marginLeftMm: number;
+  accentColor: string;
+  fontFamily: string;
+  fontSizePt: number;
+  fontSizeCss: string;
+  lineHeightCss: string;
+  rowPadY: string;
+  hasFullPageLetterhead: boolean;
+  fullPageImageDataUrl: string;
+}
+
+export function esc(value: string | number | null | undefined): string {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case '&': return '&amp;';
+      case '<': return '&lt;';
+      case '>': return '&gt;';
+      case '"': return '&quot;';
+      default: return '&#39;';
+    }
+  });
+}
+
+export function safeNum(val: unknown, fallback: number, min: number, max: number): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+export function safeHexColor(val: unknown, fallback = '#0f172a'): string {
+  const s = String(val ?? '').trim();
+  return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : fallback;
+}
+
+export function sanitizeFontFamily(raw: string | undefined, fallback = 'Arial, Helvetica, sans-serif'): string {
+  const chosenFont = String(raw ?? '').trim().replace(/[^a-zA-Z0-9\s,\-]/g, '');
+  if (!chosenFont) return fallback;
+  return chosenFont.includes(',') ? chosenFont : `'${chosenFont}', Arial, Helvetica, sans-serif`;
+}
+
+export function formatDateTime(iso?: string | null): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export function formatMoney(n: number): string {
+  return `₹${(Number(n) || 0).toFixed(2)}`;
+}
+
+export function parseSignatories(raw?: string): PageSetupSignatory[] {
+  if (!raw || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .slice(0, 3)
+      .map((item) => ({
+        signatureImageDataUrl: String(item?.signatureImageDataUrl ?? ''),
+        title: String(item?.title ?? ''),
+        subTitle: String(item?.subTitle ?? ''),
+      }))
+      .filter((s) => Boolean(s.signatureImageDataUrl || s.title.trim() || s.subTitle.trim()));
+  } catch {
+    return [];
+  }
+}
+
+export function parseInvoiceHeader(raw?: string): InvoiceHeaderConfig | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const logoImageDataUrl = String(parsed.logoImageDataUrl ?? parsed.logoDataUrl ?? '');
+    const logoSide = parsed.logoSide === 'right' ? 'right' : 'left';
+    const rawHeightCm =
+      parsed.headerHeightCm ?? (Number.isFinite(Number(parsed.headerHeightPx)) ? Number(parsed.headerHeightPx) / 37.8 : 2.5);
+    const rawPadMm =
+      parsed.headerPaddingMm ?? (Number.isFinite(Number(parsed.innerMarginPx)) ? Number(parsed.innerMarginPx) / 3.78 : 3);
+    const headerHeightCm = safeNum(rawHeightCm, 2.5, 0.5, 10);
+    const headerPaddingMm = safeNum(rawPadMm, 3, 0, 30);
+    const headerTexts = Array.isArray(parsed.headerTexts)
+      ? parsed.headerTexts.map((line: Record<string, unknown>) => ({
+          text: String(line?.text ?? ''),
+          fontSizePx: safeNum(line?.fontSizePx, 12, 8, 36),
+          bold: Boolean(line?.bold),
+          italic: Boolean(line?.italic),
+          underline: Boolean(line?.underline),
+          align: (line?.align === 'center' || line?.align === 'right' ? line.align : 'left') as 'left' | 'center' | 'right',
+          color: safeHexColor(line?.color, '#0f172a'),
+        }))
+      : [];
+    if (!logoImageDataUrl && !headerTexts.some((l: { text: string }) => l.text.trim())) {
+      return null;
+    }
+    return {
+      logoImageDataUrl,
+      logoSide,
+      headerHeightCm,
+      headerPaddingMm,
+      headerTexts,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function resolvePageConfig(settings: LabSettings, letterhead: boolean): ResolvedPageConfig {
+  const density: RowDensity = settings.rowDensity ?? 'normal';
+  const rowPadY = density === 'compact' ? '2px' : density === 'spacious' ? '6px' : '3.5px';
+  const accentColor = safeHexColor(settings.accentColor, '#1e4fc2');
+  const fontSizePt = Math.min(14, Math.max(8, Number(settings.fontSizePt) || 11));
+  const usePx = settings.fontSizePx !== undefined && Number(settings.fontSizePx) > 0;
+  const clampedPx = usePx ? Math.min(14, Math.max(8, Number(settings.fontSizePx))) : 0;
+  const fontSizeCss = usePx ? `${clampedPx}px` : `${fontSizePt}pt`;
+  const lineHeightCss =
+    settings.lineSpacing !== undefined && Number(settings.lineSpacing) > 0
+      ? String(Math.min(2, Math.max(0.8, Number(settings.lineSpacing))))
+      : '1.35';
+  const resolvedFont = sanitizeFontFamily(settings.fontFamily || 'Arial', 'Arial, Helvetica, sans-serif');
+
+  const useUnifiedMargins = settings.headerHeightMm !== undefined;
+  const marginTopMm = useUnifiedMargins
+    ? Math.max(0, Number(settings.headerHeightMm) || 0)
+    : letterhead
+      ? (settings.marginTopMm ?? 10)
+      : (settings.letterheadTopMarginMm ?? 36);
+  const marginBottomMm = useUnifiedMargins
+    ? Math.max(0, Number(settings.footerHeightMm) || 0)
+    : letterhead
+      ? (settings.marginBottomMm ?? 12)
+      : (settings.letterheadBottomMarginMm ?? 22);
+  const sidePad = Math.max(0, Number(settings.sidePaddingMm) || 0);
+  const marginLeftMm = useUnifiedMargins
+    ? sidePad
+    : letterhead
+      ? (settings.marginLeftMm ?? 12)
+      : (settings.letterheadLeftMarginMm ?? 12);
+  const marginRightMm = useUnifiedMargins
+    ? sidePad
+    : letterhead
+      ? (settings.marginRightMm ?? 12)
+      : (settings.letterheadRightMarginMm ?? 12);
+  const fullPageImageDataUrl = (settings.fullPageImageDataUrl ?? '').trim();
+
+  return {
+    paperSize: settings.paperSize ?? 'A4',
+    orientation: settings.orientation ?? 'portrait',
+    marginTopMm,
+    marginRightMm,
+    marginBottomMm,
+    marginLeftMm,
+    accentColor,
+    fontFamily: resolvedFont,
+    fontSizePt,
+    fontSizeCss,
+    lineHeightCss,
+    rowPadY,
+    hasFullPageLetterhead: Boolean(letterhead && fullPageImageDataUrl),
+    fullPageImageDataUrl,
+  };
+}
+
+export function resolvePrintableTests(
+  detail: VisitDetail,
+  options: Pick<ReportPrintOptions, 'singleTestId' | 'includePending'>,
+): VisitTestDetail[] {
+  let tests = detail.visitTests;
+  if (options.singleTestId) {
+    return tests.filter((t) => t.id === options.singleTestId);
+  }
+  if (!options.includePending) {
+    const completed = tests.filter((t) => t.status === 'completed');
+    tests = completed.length > 0 ? completed : tests;
+  }
+  return tests;
+}

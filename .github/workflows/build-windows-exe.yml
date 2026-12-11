@@ -15,6 +15,11 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Read Version from package.json
+        id: pkg
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -39,13 +44,53 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish Windows Executables to GitHub Release
+      - name: Archive Previous v1.2.0 Assets Safely
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view v1.2.0 >/dev/null 2>&1; then
+            ARCHIVE_DIR="$RUNNER_TEMP/archive-120"
+            mkdir -p "$ARCHIVE_DIR"
+            if gh release download latest -p "Report-X-*-1.2.0.exe" -D "$ARCHIVE_DIR" >/dev/null 2>&1; then
+              gh release create v1.2.0 "$ARCHIVE_DIR"/*.exe --target c281c1f8eba93961f24ab7fc9c684f9b71fc9090 --title "Report-X v1.2.0" --notes "Archived Windows Setup and Portable executables for Report-X v1.2.0."
+            fi
+          fi
+
+      - name: Check If Versioned Tag Release Already Exists
+        id: check_rel
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "v${{ steps.pkg.outputs.version }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish Versioned Release Tag (v${{ steps.pkg.outputs.version }})
+        if: steps.check_rel.outputs.exists != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.pkg.outputs.version }}
+          name: "Report-X v${{ steps.pkg.outputs.version }}"
+          body: |
+            ## Report-X v${{ steps.pkg.outputs.version }} — Windows Release
+
+            Archived permanent versioned release so you can downgrade or reinstall at any time.
+          files: dist-electron/*.exe
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish Latest Windows Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: "Report-X Latest Windows Release"
           body: |
-            ## Report-X — Pathology Lab Management & Reporting Studio
+            ## Report-X v${{ steps.pkg.outputs.version }} — Pathology Lab Management & Reporting Studio
 
             ### Windows Downloads:
             - **Installer (`Setup.exe`)**: Standard Windows installer with Desktop & Start Menu shortcuts.
