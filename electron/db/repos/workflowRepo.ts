@@ -1,6 +1,6 @@
 import type { SqlValue } from 'sql.js';
 import { evaluateDerivedParameters, evaluateResultFlag } from '../../../src/shared/calculations';
-import type { AuditLogEntry, VisitDetail } from '../../../src/shared/types';
+import type { AuditLogEntry, BookingRow, SignRequestRow, VisitDetail } from '../../../src/shared/types';
 import type { SqliteStore } from '../sqliteStore';
 import type { PatientsVisitsRepo } from './patientsVisitsRepo';
 import type { SettingsRepo } from './settingsRepo';
@@ -146,12 +146,26 @@ export class WorkflowRepo {
           );
         }
 
-        const nextStatus = markAllComplete || upd.status === 'completed' || allFilled ? 'completed' : 'pending';
+        const isPlainText = String(vt.report_type ?? 'PARAMETERS') === 'PLAIN_TEXT';
+        const existingPlainText = String(vt.plain_text_content ?? '');
+        const nextPlainText = upd.plainTextContent !== undefined ? upd.plainTextContent : existingPlainText;
+        const plainTextEdited =
+          upd.plainTextContent !== undefined &&
+          upd.plainTextContent !== existingPlainText &&
+          nextPlainText.trim().length > 0;
+        const wasCompleted = String(vt.status ?? 'pending') === 'completed';
+        const nextStatus =
+          markAllComplete ||
+          upd.status === 'completed' ||
+          (isPlainText ? (wasCompleted && nextPlainText.trim().length > 0) || plainTextEdited : allFilled)
+            ? 'completed'
+            : 'pending';
         this.store.run(
-          'UPDATE visit_tests SET status = ?, remarks = ?, completed_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
+          'UPDATE visit_tests SET status = ?, remarks = ?, plain_text_content = ?, completed_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
           [
             nextStatus,
             upd.remarks ?? String(vt.remarks ?? ''),
+            nextPlainText,
             nextStatus === 'completed' ? now : null,
             now,
             upd.visitTestId,
@@ -178,13 +192,16 @@ export class WorkflowRepo {
     });
   }
 
-  approveVisitTests(visitId: string, visitTestIds?: string[]): VisitDetail {
+  approveVisitTests(visitId: string, visitTestIds?: string[], approverName?: string): VisitDetail {
     return this.store.transaction(() => {
       const settings = this.settingsRepo.getSettings();
-      const approver = settings.doctorName.trim() || 'Admin';
+      const approver = approverName?.trim() || settings.doctorName.trim() || 'Admin';
       const now = new Date().toISOString();
 
-      if (visitTestIds && visitTestIds.length > 0) {
+      if (visitTestIds !== undefined) {
+        if (visitTestIds.length === 0) {
+          return this.patientsVisitsRepo.getPatientDetail(visitId);
+        }
         for (const id of visitTestIds) {
           this.store.run(
             "UPDATE visit_tests SET approved = 1, approved_at = ?, approved_by = ?, updated_at = ?, sync_dirty = 1 WHERE id = ? AND visit_id = ? AND status = 'completed' AND deleted_at IS NULL",
@@ -213,6 +230,89 @@ export class WorkflowRepo {
       writeAuditLog(this.store, 'visit', visitId, 'REPORT_UNAPPROVED', `Unlocked test ${visitTestId} for editing`);
       return this.patientsVisitsRepo.getPatientDetail(visitId);
     });
+  }
+
+  updateVisitTestPageBreak(visitId: string, visitTestId: string, startOnNewPage: boolean): VisitDetail {
+    const now = new Date().toISOString();
+    this.store.run(
+      'UPDATE visit_tests SET start_on_new_page = ?, updated_at = ?, sync_dirty = 1 WHERE id = ? AND visit_id = ? AND deleted_at IS NULL',
+      [startOnNewPage ? 1 : 0, now, visitTestId, visitId],
+    );
+    this.store.persist();
+    return this.patientsVisitsRepo.getPatientDetail(visitId);
+  }
+
+  listSignRequests(filter: 'pending' | 'signed' | 'all' = 'pending'): SignRequestRow[] {
+    const clauses = ["vt.deleted_at IS NULL", "v.deleted_at IS NULL", "vt.status = 'completed'"];
+    if (filter === 'pending') clauses.push('vt.approved = 0');
+    if (filter === 'signed') clauses.push('vt.approved = 1');
+
+    return this.store
+      .queryAll<Record<string, unknown>>(
+        `SELECT vt.id as visitTestId, vt.visit_id as visitId, vt.group_code as groupCode, vt.group_name as groupName,
+                vt.completed_at as completedAt, vt.approved, vt.approved_at as approvedAt, vt.approved_by as approvedBy,
+                v.snap_uid as uid, v.invoice_no as invoiceNo, v.snap_title as title, v.snap_full_name as fullName,
+                v.snap_age as age, v.snap_age_unit as ageUnit, v.snap_gender as gender, v.doctor_name as doctorName
+         FROM visit_tests vt
+         JOIN visits v ON v.id = vt.visit_id
+         WHERE ${clauses.join(' AND ')}
+         ORDER BY vt.approved ASC, COALESCE(vt.completed_at, v.visit_date) DESC LIMIT 300`,
+      )
+      .map((r) => ({
+        visitTestId: String(r.visitTestId),
+        visitId: String(r.visitId),
+        uid: String(r.uid),
+        invoiceNo: String(r.invoiceNo),
+        patientName: `${r.title ? `${r.title} ` : ''}${r.fullName}`.trim(),
+        ageGender: `${r.age} ${r.ageUnit} / ${r.gender}`,
+        groupCode: String(r.groupCode),
+        groupName: String(r.groupName),
+        doctorName: String(r.doctorName ?? ''),
+        completedAt: r.completedAt ? String(r.completedAt) : null,
+        approved: Number(r.approved ?? 0) === 1,
+        approvedAt: r.approvedAt ? String(r.approvedAt) : null,
+        approvedBy: String(r.approvedBy ?? ''),
+      }));
+  }
+
+  listBookings(filter: 'scheduled' | 'collected' | 'completed' | 'all' = 'scheduled'): BookingRow[] {
+    const clauses = ['v.deleted_at IS NULL', 'v.is_home_collection = 1'];
+    const visits = this.store.queryAll<Record<string, unknown>>(
+      `SELECT * FROM visits v WHERE ${clauses.join(' AND ')} ORDER BY v.visit_date DESC LIMIT 300`,
+    );
+    const mapped: BookingRow[] = visits.map((v) => {
+      const tests = this.store.queryAll<{ group_name: string; sample_collected: number; status: string }>(
+        'SELECT group_name, sample_collected, status FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL',
+        [String(v.id)],
+      );
+      const pendingSamples = tests.filter((t) => Number(t.sample_collected ?? 0) === 0).length;
+      const allCompleted = tests.length > 0 && tests.every((t) => t.status === 'completed');
+      const status: BookingRow['status'] =
+        tests.length === 0
+          ? 'scheduled'
+          : allCompleted
+            ? 'completed'
+            : pendingSamples === 0
+              ? 'collected'
+              : 'scheduled';
+      return {
+        visitId: String(v.id),
+        uid: String(v.snap_uid),
+        invoiceNo: String(v.invoice_no),
+        patientName: `${v.snap_title ? `${v.snap_title} ` : ''}${v.snap_full_name}`.trim(),
+        ageGender: `${v.snap_age} ${v.snap_age_unit} / ${v.snap_gender}`,
+        mobile: String(v.snap_mobile ?? ''),
+        visitDate: String(v.visit_date),
+        collectionSlot: String(v.collection_slot ?? ''),
+        collectionAddress: String(v.collection_address ?? ''),
+        testSummary: tests.map((t) => t.group_name).join(', '),
+        pendingSamples,
+        totalTests: tests.length,
+        status,
+      };
+    });
+    if (filter === 'all') return mapped;
+    return mapped.filter((b) => b.status === filter);
   }
 
   listAuditLogs(filters?: { entityId?: string; limit?: number }): AuditLogEntry[] {

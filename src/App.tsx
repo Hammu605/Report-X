@@ -4,6 +4,7 @@ import Layout from './components/Layout';
 import { labApi } from './lib/api';
 import type { AppRoute } from './lib/format';
 import AnalyticsPage from './pages/AnalyticsPage';
+import BookingsPage from './pages/BookingsPage';
 import DashboardPage from './pages/DashboardPage';
 import FillReportPage from './pages/FillReportPage';
 import PageSetupPage from './pages/PageSetupPage';
@@ -15,6 +16,7 @@ import RegistrationPage from './pages/RegistrationPage';
 import ReportsQueuePage from './pages/ReportsQueuePage';
 import SampleCollectionPage from './pages/SampleCollectionPage';
 import SettingsPage from './pages/SettingsPage';
+import SignRequestsPage from './pages/SignRequestsPage';
 import TestGroupsPage from './pages/TestGroupsPage';
 import TestPackagesPage from './pages/TestPackagesPage';
 
@@ -22,6 +24,7 @@ export default function App() {
   const [route, setRoute] = useState<AppRoute>('dashboard');
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
   const [reportsFilter, setReportsFilter] = useState<'pending' | 'completed' | 'sign_pending' | 'all'>('pending');
+  const [startWithHomeBooking, setStartWithHomeBooking] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [isPortable, setIsPortable] = useState(false);
 
@@ -43,12 +46,21 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const navigateTo = (next: AppRoute) => {
+    if (next !== 'registration') {
+      setStartWithHomeBooking(false);
+    }
+    setRoute(next);
+  };
+
   const openVisitDetail = (visitId: string) => {
+    setStartWithHomeBooking(false);
     setSelectedVisitId(visitId);
     setRoute('patient-detail');
   };
 
   const openFillReport = (visitId: string) => {
+    setStartWithHomeBooking(false);
     setSelectedVisitId(visitId);
     setRoute('fill-report');
   };
@@ -58,7 +70,7 @@ export default function App() {
       case 'dashboard':
         return (
           <DashboardPage
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
             onOpenVisit={openVisitDetail}
             onOpenReports={(f) => {
               setReportsFilter(f);
@@ -67,7 +79,28 @@ export default function App() {
           />
         );
       case 'registration':
-        return <RegistrationPage onBack={() => setRoute('dashboard')} onRegistered={openVisitDetail} />;
+        return (
+          <RegistrationPage
+            initialHomeCollection={startWithHomeBooking}
+            onBack={() => {
+              setStartWithHomeBooking(false);
+              setRoute('dashboard');
+            }}
+            onRegistered={openVisitDetail}
+          />
+        );
+      case 'bookings':
+        return (
+          <BookingsPage
+            onOpenPatient={openVisitDetail}
+            onNewHomeBooking={() => {
+              setStartWithHomeBooking(true);
+              setRoute('registration');
+            }}
+          />
+        );
+      case 'sign-requests':
+        return <SignRequestsPage onOpenPatient={openVisitDetail} onOpenFillReport={openFillReport} />;
       case 'patients':
         return <PatientsPage onOpenVisit={openVisitDetail} onFillReport={openFillReport} />;
       case 'patient-detail':
@@ -123,7 +156,7 @@ export default function App() {
   return (
     <Layout
       activeRoute={route}
-      onNavigate={setRoute}
+      onNavigate={navigateTo}
       onOpenSearch={() => setSearchOpen(true)}
       isPortable={isPortable}
     >

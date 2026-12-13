@@ -51,6 +51,15 @@ export function buildReceiptPrintHtml(
     .join('');
 
   const overpaid = Math.max(0, Math.round((detail.paidAmount - detail.total) * 100) / 100);
+  const taxPct = Number(detail.taxPercent ?? settings.gstPercent ?? 0);
+  const taxAmt = Number(detail.taxAmount ?? 0);
+  const taxMode = detail.taxMode ?? settings.taxMode ?? 'exempt';
+  const gstin = (settings.gstin ?? '').trim();
+  const stateName = (settings.stateName ?? '').trim();
+  const taxRowsHtml =
+    taxAmt > 0 && taxPct > 0
+      ? `<div style="display:flex;justify-content:space-between;font-size:0.9em;color:#334155;"><span>GST (${taxPct}%${taxMode === 'inclusive' ? ' Incl.' : ''})</span><span>${taxMode === 'inclusive' ? `(Incl. ${formatMoney(taxAmt)})` : `+${formatMoney(taxAmt)}`}</span></div>`
+      : '';
 
   const invoiceHeaderCfg = !isThermal ? parseInvoiceHeader(settings.invoiceHeaderJson) : null;
   const headerSectionHtml = invoiceHeaderCfg
@@ -104,6 +113,8 @@ export function buildReceiptPrintHtml(
     <div style="text-align:${isThermal ? 'left' : 'right'};">
       <div><strong>Date:</strong> ${esc(formatDateTime(detail.visitDate))}</div>
       <div><strong>Ref By:</strong> ${esc(detail.refererName || 'SELF')}</div>
+      ${gstin ? `<div><strong>GSTIN:</strong> ${esc(gstin)}</div>` : ''}
+      ${stateName ? `<div><strong>Place of Supply:</strong> ${esc(stateName)}</div>` : ''}
     </div>
   </div>
 
@@ -130,6 +141,7 @@ export function buildReceiptPrintHtml(
     <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${formatMoney(detail.subtotal)}</span></div>
     ${itemDiscounts > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Item Discounts</span><span>-${formatMoney(itemDiscounts)}</span></div>` : ''}
     ${detail.discount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Extra Discount</span><span>-${formatMoney(detail.discount)}</span></div>` : ''}
+    ${taxRowsHtml}
     <div style="display:flex;justify-content:space-between;font-weight:800;font-size:1.1em;"><span>Net Payable</span><span>${formatMoney(detail.total)}</span></div>
     ${paymentsRows}
     <div style="display:flex;justify-content:space-between;font-weight:700;color:${overpaid > 0 ? '#d97706' : detail.balance > 0 ? '#dc2626' : '#16a34a'};border-top:1px dashed #cbd5e1;padding-top:4px;">

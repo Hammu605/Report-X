@@ -190,14 +190,16 @@ export class PatientsVisitsRepo {
       }
 
       const visitId = randomUUID();
+      const effectiveTaxMode = settings.taxEnabled && settings.taxMode ? settings.taxMode : 'exempt';
+      const effectiveTaxPct = settings.taxEnabled ? Math.max(0, Number(settings.gstPercent) || 0) : 0;
       this.store.run(
         `INSERT INTO visits (
           id, patient_id, invoice_no, snap_uid, snap_title, snap_full_name, snap_age, snap_age_unit,
           snap_gender, snap_mobile, snap_email, snap_address, snap_care_of, referer_id, referer_name,
           doctor_name, partner_price_applied, is_home_collection, collection_slot, collection_address,
-          subtotal, discount, total, paid_amount, visit_date,
+          subtotal, discount, tax_mode, tax_percent, tax_amount, total, paid_amount, visit_date,
           print_mode, status, created_at, updated_at, sync_dirty
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, ?, 'separate', 'pending', ?, ?, 1)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, 0, 0, ?, 'separate', 'pending', ?, ?, 1)`,
         [
           visitId,
           patientId,
@@ -220,6 +222,8 @@ export class PatientsVisitsRepo {
           input.collectionSlot ?? '',
           input.collectionAddress ?? input.patient.address ?? '',
           Math.max(0, input.visitDiscount || 0),
+          effectiveTaxMode,
+          effectiveTaxPct,
           visitDate,
           now,
           now,
@@ -407,6 +411,10 @@ export class PatientsVisitsRepo {
         billingItemId: String(vt.billing_item_id),
         groupCode: String(vt.group_code),
         groupName: String(vt.group_name),
+        nameOnReport: String(vt.name_on_report ?? ''),
+        reportType: (String(vt.report_type ?? 'PARAMETERS') as VisitTestDetail['reportType']),
+        plainTextContent: String(vt.plain_text_content ?? ''),
+        startOnNewPage: Number(vt.start_on_new_page ?? 0) === 1,
         category: String(vt.category ?? ''),
         sampleType: String(vt.sample_type ?? ''),
         defaultMethod: String(vt.default_method ?? ''),
@@ -487,6 +495,9 @@ export class PatientsVisitsRepo {
       collectionAddress: String(v.collection_address ?? ''),
       subtotal: Number(v.subtotal ?? 0),
       discount: Number(v.discount ?? 0),
+      taxMode: (String(v.tax_mode ?? 'exempt') as VisitDetail['taxMode']),
+      taxPercent: Number(v.tax_percent ?? 0),
+      taxAmount: Number(v.tax_amount ?? 0),
       total,
       paidAmount,
       balance: Math.max(0, Math.round((total - paidAmount) * 100) / 100),

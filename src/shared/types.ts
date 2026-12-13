@@ -16,6 +16,8 @@ export type AbnormalValueStyle = 'none' | 'bold' | 'underline' | 'bold-underline
 export type AbnormalSymbolStyle = 'off' | 'arrows' | 'letters' | 'triangles';
 export type AbnormalColorScheme = 'off' | 'red-blue' | 'red' | 'red-green';
 export type WatermarkMode = 'off' | 'text' | 'image';
+export type ReportType = 'PARAMETERS' | 'PLAIN_TEXT';
+export type TaxMode = 'exempt' | 'exclusive' | 'inclusive';
 
 export interface PageSetupSignatory {
   signatureImageDataUrl: string;
@@ -108,6 +110,11 @@ export interface LabSettings {
   abnormalColorScheme?: AbnormalColorScheme;
   signatoriesJson?: string;
   invoiceHeaderJson?: string;
+  taxEnabled?: boolean;
+  taxMode?: TaxMode;
+  gstPercent?: number;
+  gstin?: string;
+  stateName?: string;
   receiptFormatDefault: ReceiptFormat;
   barcodeWidthMm: number;
   barcodeHeightMm: number;
@@ -160,6 +167,9 @@ export interface TestGroup {
   id: string;
   code: string;
   name: string;
+  nameOnReport?: string;
+  reportType?: ReportType;
+  defaultPlainText?: string;
   category: string;
   mrp: number;
   partnerPrice: number;
@@ -266,6 +276,10 @@ export interface VisitTestDetail {
   billingItemId: string;
   groupCode: string;
   groupName: string;
+  nameOnReport?: string;
+  reportType?: ReportType;
+  plainTextContent?: string;
+  startOnNewPage?: boolean;
   category: string;
   sampleType: string;
   defaultMethod?: string;
@@ -296,6 +310,9 @@ export interface VisitDetail {
   collectionAddress: string;
   subtotal: number;
   discount: number;
+  taxMode?: TaxMode;
+  taxPercent?: number;
+  taxAmount?: number;
   total: number;
   paidAmount: number;
   balance: number;
@@ -387,9 +404,42 @@ export interface VisitTotals {
   subtotal: number;
   itemDiscounts: number;
   visitDiscount: number;
+  taxAmount: number;
   total: number;
   paidAmount: number;
   balance: number;
+}
+
+export interface SignRequestRow {
+  visitTestId: string;
+  visitId: string;
+  uid: string;
+  invoiceNo: string;
+  patientName: string;
+  ageGender: string;
+  groupCode: string;
+  groupName: string;
+  doctorName: string;
+  completedAt: string | null;
+  approved: boolean;
+  approvedAt: string | null;
+  approvedBy: string;
+}
+
+export interface BookingRow {
+  visitId: string;
+  uid: string;
+  invoiceNo: string;
+  patientName: string;
+  ageGender: string;
+  mobile: string;
+  visitDate: string;
+  collectionSlot: string;
+  collectionAddress: string;
+  testSummary: string;
+  pendingSamples: number;
+  totalTests: number;
+  status: 'scheduled' | 'collected' | 'completed';
 }
 
 export interface ReportPrintOptions {

@@ -28,10 +28,14 @@ contextBridge.exposeInMainWorld('labApi', {
   listReportsQueue: (filter?: string) => invoke('lab:listReportsQueue', filter),
   saveVisitResults: (visitId: string, updates: unknown, markAllComplete: boolean) =>
     invoke('lab:saveVisitResults', visitId, updates, markAllComplete),
-  approveVisitTests: (visitId: string, visitTestIds?: string[]) =>
-    invoke('lab:approveVisitTests', visitId, visitTestIds),
+  approveVisitTests: (visitId: string, visitTestIds?: string[], approverName?: string) =>
+    invoke('lab:approveVisitTests', visitId, visitTestIds, approverName),
   unapproveVisitTest: (visitId: string, visitTestId: string) =>
     invoke('lab:unapproveVisitTest', visitId, visitTestId),
+  updateVisitTestPageBreak: (visitId: string, visitTestId: string, startOnNewPage: boolean) =>
+    invoke('lab:updateVisitTestPageBreak', visitId, visitTestId, startOnNewPage),
+  listSignRequests: (filter?: string) => invoke('lab:listSignRequests', filter),
+  listBookings: (filter?: string) => invoke('lab:listBookings', filter),
 
   listAuditLogs: (filters?: unknown) => invoke('lab:listAuditLogs', filters),
 
@@ -39,6 +43,7 @@ contextBridge.exposeInMainWorld('labApi', {
   syncSeedCatalogue: () => invoke('lab:syncSeedCatalogue'),
   upsertTestGroup: (input: unknown) => invoke('lab:upsertTestGroup', input),
   deleteTestGroup: (id: string) => invoke('lab:deleteTestGroup', id),
+  bulkUpdateTestGroups: (updates: unknown) => invoke('lab:bulkUpdateTestGroups', updates),
   listTestCategories: () => invoke('lab:listTestCategories'),
   upsertTestCategory: (name: string) => invoke('lab:upsertTestCategory', name),
 

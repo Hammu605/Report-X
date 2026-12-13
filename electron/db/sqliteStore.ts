@@ -101,6 +101,11 @@ CREATE TABLE IF NOT EXISTS settings (
   abnormal_color_scheme TEXT NOT NULL DEFAULT 'red-blue',
   signatories_json TEXT NOT NULL DEFAULT '[]',
   invoice_header_json TEXT NOT NULL DEFAULT '{}',
+  tax_enabled INTEGER NOT NULL DEFAULT 0,
+  tax_mode TEXT NOT NULL DEFAULT 'exempt',
+  gst_percent REAL NOT NULL DEFAULT 0,
+  gstin TEXT NOT NULL DEFAULT '',
+  state_name TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT,
@@ -134,6 +139,9 @@ CREATE TABLE IF NOT EXISTS test_groups (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL,
   name TEXT NOT NULL,
+  name_on_report TEXT NOT NULL DEFAULT '',
+  report_type TEXT NOT NULL DEFAULT 'PARAMETERS',
+  default_plain_text TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT '',
   mrp REAL NOT NULL DEFAULT 0,
   partner_price REAL NOT NULL DEFAULT 0,
@@ -245,6 +253,9 @@ CREATE TABLE IF NOT EXISTS visits (
   collection_address TEXT NOT NULL DEFAULT '',
   subtotal REAL NOT NULL DEFAULT 0,
   discount REAL NOT NULL DEFAULT 0,
+  tax_mode TEXT NOT NULL DEFAULT 'exempt',
+  tax_percent REAL NOT NULL DEFAULT 0,
+  tax_amount REAL NOT NULL DEFAULT 0,
   total REAL NOT NULL DEFAULT 0,
   paid_amount REAL NOT NULL DEFAULT 0,
   visit_date TEXT NOT NULL,
@@ -279,6 +290,10 @@ CREATE TABLE IF NOT EXISTS visit_tests (
   billing_item_id TEXT NOT NULL,
   group_code TEXT NOT NULL,
   group_name TEXT NOT NULL,
+  name_on_report TEXT NOT NULL DEFAULT '',
+  report_type TEXT NOT NULL DEFAULT 'PARAMETERS',
+  plain_text_content TEXT NOT NULL DEFAULT '',
+  start_on_new_page INTEGER NOT NULL DEFAULT 0,
   category TEXT NOT NULL DEFAULT '',
   sample_type TEXT NOT NULL DEFAULT '',
   default_method TEXT NOT NULL DEFAULT '',
@@ -570,21 +585,38 @@ export class SqliteStore {
       );
     }
 
+    // v1.4.0 Tax/GST, Plain Text Reports, Name on Report, and Per-test Page Break columns
+    this.ensureColumn('settings', 'tax_enabled', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('settings', 'tax_mode', "TEXT NOT NULL DEFAULT 'exempt'");
+    this.ensureColumn('settings', 'gst_percent', 'REAL NOT NULL DEFAULT 0');
+    this.ensureColumn('settings', 'gstin', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'state_name', "TEXT NOT NULL DEFAULT ''");
+
     // test_categories & test_groups
     this.ensureColumn('test_categories', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('test_groups', 'default_remarks', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('test_groups', 'name_on_report', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('test_groups', 'report_type', "TEXT NOT NULL DEFAULT 'PARAMETERS'");
+    this.ensureColumn('test_groups', 'default_plain_text', "TEXT NOT NULL DEFAULT ''");
 
-    // visits home collection
+    // visits home collection & tax
     this.ensureColumn('visits', 'is_home_collection', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('visits', 'collection_slot', "TEXT NOT NULL DEFAULT ''");
     this.ensureColumn('visits', 'collection_address', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('visits', 'tax_mode', "TEXT NOT NULL DEFAULT 'exempt'");
+    this.ensureColumn('visits', 'tax_percent', 'REAL NOT NULL DEFAULT 0');
+    this.ensureColumn('visits', 'tax_amount', 'REAL NOT NULL DEFAULT 0');
 
-    // visit_tests approval & collector tracking (backfill v1.0.0 completed tests to approved=1)
+    // visit_tests approval, collector tracking, Plain Text, and startOnNewPage
     const addedApproved = this.ensureColumn('visit_tests', 'approved', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('visit_tests', 'approved_at', 'TEXT');
     this.ensureColumn('visit_tests', 'approved_by', "TEXT NOT NULL DEFAULT ''");
     this.ensureColumn('visit_tests', 'collected_by', "TEXT NOT NULL DEFAULT ''");
     this.ensureColumn('visit_tests', 'default_method', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('visit_tests', 'name_on_report', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('visit_tests', 'report_type', "TEXT NOT NULL DEFAULT 'PARAMETERS'");
+    this.ensureColumn('visit_tests', 'plain_text_content', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('visit_tests', 'start_on_new_page', 'INTEGER NOT NULL DEFAULT 0');
 
     if (addedApproved) {
       this.db.run(
@@ -614,13 +646,16 @@ export class SqliteStore {
         groupIdByCode.set(grp.code, groupId);
         this.run(
           `INSERT INTO test_groups (
-            id, code, name, category, mrp, partner_price, sample_type, default_method, default_remarks, active,
-            created_at, updated_at, sync_dirty
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0)`,
+            id, code, name, name_on_report, report_type, default_plain_text, category, mrp, partner_price,
+            sample_type, default_method, default_remarks, active, created_at, updated_at, sync_dirty
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0)`,
           [
             groupId,
             grp.code,
             grp.name,
+            grp.nameOnReport ?? '',
+            grp.reportType ?? 'PARAMETERS',
+            grp.defaultPlainText ?? '',
             grp.category,
             grp.mrp,
             grp.partnerPrice,

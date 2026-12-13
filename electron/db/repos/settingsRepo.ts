@@ -84,6 +84,11 @@ export class SettingsRepo {
       abnormalColorScheme: String(row.abnormal_color_scheme ?? 'red-blue') as LabSettings['abnormalColorScheme'],
       signatoriesJson: String(row.signatories_json ?? '[]'),
       invoiceHeaderJson: String(row.invoice_header_json ?? '{}'),
+      taxEnabled: Number(row.tax_enabled ?? 0) === 1,
+      taxMode: (String(row.tax_mode ?? 'exempt') as LabSettings['taxMode']),
+      gstPercent: Number(row.gst_percent ?? 0),
+      gstin: String(row.gstin ?? ''),
+      stateName: String(row.state_name ?? ''),
       updatedAt: String(row.updated_at ?? ''),
     };
   }
@@ -127,6 +132,7 @@ export class SettingsRepo {
         signature_on_letterhead = ?, doctor_name_on_letterhead = ?, signature_on_plain = ?, doctor_name_on_plain = ?,
         font_size_px = ?, line_spacing = ?, abnormal_value_style = ?, abnormal_symbol_style = ?, abnormal_color_scheme = ?,
         signatories_json = ?, invoice_header_json = ?,
+        tax_enabled = ?, tax_mode = ?, gst_percent = ?, gstin = ?, state_name = ?,
         updated_at = ?, sync_dirty = 1
       WHERE id = ?`,
       [
@@ -202,6 +208,11 @@ export class SettingsRepo {
         merged.abnormalColorScheme ?? 'red-blue',
         merged.signatoriesJson ?? '[]',
         merged.invoiceHeaderJson ?? '{}',
+        merged.taxEnabled ? 1 : 0,
+        merged.taxMode ?? 'exempt',
+        merged.gstPercent ?? 0,
+        merged.gstin ?? '',
+        merged.stateName ?? '',
         merged.updatedAt,
         merged.id,
       ],

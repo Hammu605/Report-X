@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Edit3, FolderPlus, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Edit3, FolderPlus, Plus, RefreshCw, Search, Sliders, Trash2 } from 'lucide-react';
+import BulkEditTestGroupsModal from '../components/BulkEditTestGroupsModal';
 import TestGroupEditorModal from '../components/TestGroupEditorModal';
 import { labApi } from '../lib/api';
 import { formatCurrencyINR } from '../lib/format';
 import type { TestGroup } from '../shared/types';
 
+type StatusFilter = 'active' | 'archived' | 'all';
+
 export default function TestGroupsPage() {
   const [groups, setGroups] = useState<TestGroup[]>([]);
   const [categories, setCategories] = useState<Array<{ id: string; name: string; sortOrder: number }>>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
   const [newCategoryName, setNewCategoryName] = useState('');
   const [catManagerOpen, setCatManagerOpen] = useState(false);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<TestGroup | null | 'new'>(null);
   const [syncing, setSyncing] = useState(false);
@@ -62,18 +67,24 @@ export default function TestGroupsPage() {
     return Array.from(names).sort();
   }, [categories, groups]);
 
+  const activeCount = useMemo(() => groups.filter((g) => g.active).length, [groups]);
+  const archivedCount = useMemo(() => groups.filter((g) => !g.active).length, [groups]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return groups.filter((g) => {
+      if (statusFilter === 'active' && !g.active) return false;
+      if (statusFilter === 'archived' && g.active) return false;
       if (selectedCategory !== 'All' && g.category !== selectedCategory) return false;
       if (!q) return true;
       return (
         g.name.toLowerCase().includes(q) ||
+        (g.nameOnReport ?? '').toLowerCase().includes(q) ||
         g.code.toLowerCase().includes(q) ||
         g.category.toLowerCase().includes(q)
       );
     });
-  }, [groups, query, selectedCategory]);
+  }, [groups, query, selectedCategory, statusFilter]);
 
   const handleAddCategory = async () => {
     if (!newCategoryName.trim()) return;
@@ -110,6 +121,12 @@ export default function TestGroupsPage() {
             className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium px-3.5 py-2 rounded-lg shadow-sm"
           >
             <FolderPlus className="w-4 h-4" /> Categories
+          </button>
+          <button
+            onClick={() => setBulkEditOpen(true)}
+            className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium px-3.5 py-2 rounded-lg shadow-sm"
+          >
+            <Sliders className="w-4 h-4" /> Bulk Edit
           </button>
           <button
             onClick={() => setEditing('new')}
@@ -163,20 +180,44 @@ export default function TestGroupsPage() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by code, name, or category..."
+            placeholder="Search by code, name, print title, or category..."
             className="w-full pl-9 pr-3 py-1.5 border border-slate-200 rounded-lg text-sm"
           />
         </div>
-        <select
-          value={selectedCategory}
-          onChange={(e) => setSelectedCategory(e.target.value)}
-          className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium bg-white"
-        >
-          <option value="All">All Categories ({groups.length})</option>
-          {allCategoryNames.map((name) => (
-            <option key={name} value={name}>{name}</option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-xs">
+            {(
+              [
+                { key: 'active', label: `Active (${activeCount})` },
+                { key: 'archived', label: `Archived (${archivedCount})` },
+                { key: 'all', label: `All (${groups.length})` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setStatusFilter(opt.key)}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  statusFilter === opt.key
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <select
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium bg-white"
+          >
+            <option value="All">All Categories ({groups.length})</option>
+            {allCategoryNames.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
@@ -194,39 +235,78 @@ export default function TestGroupsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filtered.map((g) => (
-              <tr key={g.id} className="hover:bg-slate-50">
-                <td className="py-3 px-4 font-mono text-xs font-bold text-blue-600">{g.code}</td>
-                <td className="py-3 px-4 font-medium text-slate-900">{g.name}</td>
-                <td className="py-3 px-4 text-xs text-slate-500">{g.category}</td>
-                <td className="py-3 px-4 text-xs text-slate-600">{g.sampleType}</td>
-                <td className="py-3 px-4 text-right text-xs text-slate-600">{g.parameters.length}</td>
-                <td className="py-3 px-4 text-right font-semibold text-slate-900">{formatCurrencyINR(g.mrp)}</td>
-                <td className="py-3 px-4 text-right text-xs text-slate-600">{formatCurrencyINR(g.partnerPrice)}</td>
-                <td className="py-3 px-4 text-right space-x-2">
-                  <button
-                    onClick={() => setEditing(g)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 border border-slate-200 rounded text-xs hover:bg-slate-50"
-                  >
-                    <Edit3 className="w-3 h-3" /> Edit
-                  </button>
-                  <button
-                    onClick={async () => {
-                      try {
-                        await labApi.deleteTestGroup(g.id);
-                        load();
-                      } catch (e) {
-                        setError(e instanceof Error ? e.message : 'Delete failed');
-                      }
-                    }}
-                    className="p-1 text-slate-400 hover:text-rose-600"
-                    title="Delete"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+            {filtered.map((g) => {
+              const isPlainText = g.reportType === 'PLAIN_TEXT';
+              const customPrintTitle =
+                g.nameOnReport && g.nameOnReport.trim() !== '' && g.nameOnReport.trim() !== g.name.trim()
+                  ? g.nameOnReport.trim()
+                  : null;
+              return (
+                <tr key={g.id} className={g.active ? 'hover:bg-slate-50' : 'bg-slate-50/60 opacity-80 hover:bg-slate-100/60'}>
+                  <td className="py-3 px-4 font-mono text-xs font-bold text-blue-600">{g.code}</td>
+                  <td className="py-3 px-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-slate-900">{g.name}</span>
+                      <span
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                          isPlainText
+                            ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {isPlainText ? 'Plain Text' : 'Params'}
+                      </span>
+                      {!g.active && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                          Archived
+                        </span>
+                      )}
+                    </div>
+                    {customPrintTitle && (
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Print title: {customPrintTitle}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-3 px-4 text-xs text-slate-500">{g.category}</td>
+                  <td className="py-3 px-4 text-xs text-slate-600">{g.sampleType}</td>
+                  <td className="py-3 px-4 text-right text-xs text-slate-600">
+                    {isPlainText ? '—' : g.parameters.length}
+                  </td>
+                  <td className="py-3 px-4 text-right font-semibold text-slate-900">{formatCurrencyINR(g.mrp)}</td>
+                  <td className="py-3 px-4 text-right text-xs text-slate-600">{formatCurrencyINR(g.partnerPrice)}</td>
+                  <td className="py-3 px-4 text-right space-x-2">
+                    <button
+                      onClick={() => setEditing(g)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 border border-slate-200 rounded text-xs hover:bg-slate-50 bg-white"
+                    >
+                      <Edit3 className="w-3 h-3" /> Edit
+                    </button>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await labApi.deleteTestGroup(g.id);
+                          load();
+                        } catch (e) {
+                          setError(e instanceof Error ? e.message : 'Delete failed');
+                        }
+                      }}
+                      className="p-1 text-slate-400 hover:text-rose-600"
+                      title="Delete"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={8} className="py-8 text-center text-xs text-slate-400">
+                  No test groups match the current filter.
                 </td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       </div>
@@ -238,6 +318,17 @@ export default function TestGroupsPage() {
           onClose={() => setEditing(null)}
           onSave={async (payload) => {
             await labApi.upsertTestGroup(payload);
+            load();
+          }}
+        />
+      )}
+
+      {bulkEditOpen && (
+        <BulkEditTestGroupsModal
+          groups={groups}
+          categories={allCategoryNames}
+          onClose={() => setBulkEditOpen(false)}
+          onSaved={() => {
             load();
           }}
         />

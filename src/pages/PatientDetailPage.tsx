@@ -390,7 +390,7 @@ export default function PatientDetailPage({
               const isOpen = Boolean(expandedTests[vt.id]);
               return (
                 <div key={vt.id}>
-                  {idx > 0 && detail.printMode === 'separate' && (
+                  {idx > 0 && (detail.printMode === 'separate' || vt.startOnNewPage) && (
                     <div className="flex items-center justify-center my-2 text-[11px] text-slate-400">
                       <span className="border-t border-dashed border-slate-200 flex-1" />
                       <span className="px-2">New page</span>
@@ -400,9 +400,14 @@ export default function PatientDetailPage({
 
                   <div className="border border-slate-200 rounded-xl p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">{vt.groupCode}</span>
                         <span className="font-semibold text-sm text-slate-900 truncate">{vt.groupName}</span>
+                        {vt.reportType === 'PLAIN_TEXT' && (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                            Plain Text
+                          </span>
+                        )}
                         <span
                           className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${
                             vt.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
@@ -421,7 +426,27 @@ export default function PatientDetailPage({
                         ) : null}
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const updated = await labApi.updateVisitTestPageBreak(
+                                detail.id,
+                                vt.id,
+                                !vt.startOnNewPage,
+                              );
+                              setDetail(updated);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 border rounded-lg text-xs font-medium transition-colors ${
+                              vt.startOnNewPage
+                                ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            Start on new page
+                          </button>
+                        )}
                         {vt.status === 'completed' && !vt.approved && (
                           <button
                             onClick={async () => {
@@ -470,28 +495,41 @@ export default function PatientDetailPage({
 
                     {isOpen && (
                       <div className="mt-3 pt-3 border-t border-slate-100">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="text-left text-slate-400">
-                              <th className="pb-1">Parameter</th>
-                              <th className="pb-1">Value</th>
-                              <th className="pb-1">Unit</th>
-                              <th className="pb-1">Reference</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-50">
-                            {vt.results.map((r) => (
-                              <tr key={r.id}>
-                                <td className="py-1.5 text-slate-700">{r.parameterName}</td>
-                                <td className={`py-1.5 font-semibold ${r.flag !== 'normal' ? 'text-rose-600' : 'text-slate-900'}`}>
-                                  {r.value || '-'} {r.flag !== 'normal' ? `[${r.flag[0].toUpperCase()}]` : ''}
-                                </td>
-                                <td className="py-1.5 text-slate-500">{r.unit}</td>
-                                <td className="py-1.5 text-slate-500">{r.refDisplay}</td>
+                        {vt.reportType === 'PLAIN_TEXT' ? (
+                          <div className="text-xs text-slate-700 space-y-2 bg-slate-50 rounded-lg p-3 border border-slate-100">
+                            <div className="whitespace-pre-wrap leading-relaxed">
+                              {vt.plainTextContent?.trim() || 'No narrative entered yet.'}
+                            </div>
+                            {vt.remarks?.trim() && (
+                              <div className="pt-1.5 border-t border-slate-200 text-slate-600">
+                                <span className="font-semibold">Remarks:</span> {vt.remarks}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr className="text-left text-slate-400">
+                                <th className="pb-1">Parameter</th>
+                                <th className="pb-1">Value</th>
+                                <th className="pb-1">Unit</th>
+                                <th className="pb-1">Reference</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-50">
+                              {vt.results.map((r) => (
+                                <tr key={r.id}>
+                                  <td className="py-1.5 text-slate-700">{r.parameterName}</td>
+                                  <td className={`py-1.5 font-semibold ${r.flag !== 'normal' ? 'text-rose-600' : 'text-slate-900'}`}>
+                                    {r.value || '-'} {r.flag !== 'normal' ? `[${r.flag[0].toUpperCase()}]` : ''}
+                                  </td>
+                                  <td className="py-1.5 text-slate-500">{r.unit}</td>
+                                  <td className="py-1.5 text-slate-500">{r.refDisplay}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
                       </div>
                     )}
                   </div>
@@ -525,14 +563,7 @@ export default function PatientDetailPage({
 
             <div className="space-y-1.5 text-xs">
               <div className="flex justify-between"><span className="text-slate-500">Invoice</span><span className="font-semibold text-blue-600">{detail.invoiceNo}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Total</span><span className="font-semibold text-slate-900">{formatCurrencyINR(detail.total)}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Paid</span><span className="font-semibold text-emerald-600">{formatCurrencyINR(detail.paidAmount)}</span></div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">{overpaid > 0 ? 'Refund Due' : 'Balance'}</span>
-                <span className={`font-semibold ${overpaid > 0 ? 'text-amber-600' : detail.balance > 0 ? 'text-rose-600' : 'text-slate-700'}`}>
-                  {formatCurrencyINR(overpaid > 0 ? overpaid : detail.balance)}
-                </span>
-              </div>
+              <div className="flex justify-between"><span className="text-slate-500">Subtotal</span><span className="text-slate-700">{formatCurrencyINR(detail.subtotal)}</span></div>
               <div className="flex items-center justify-between pt-1">
                 <span className="text-slate-500">Extra Discount</span>
                 <input
@@ -548,6 +579,22 @@ export default function PatientDetailPage({
                   }}
                   className="w-20 px-2 py-0.5 border border-slate-200 rounded text-right text-xs"
                 />
+              </div>
+              {((detail.taxAmount ?? 0) > 0 || (detail.taxMode && detail.taxMode !== 'exempt' && (detail.taxPercent ?? 0) > 0)) && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">
+                    GST ({detail.taxPercent ?? 0}% {detail.taxMode === 'inclusive' ? 'Incl.' : 'Excl.'})
+                  </span>
+                  <span className="text-slate-700">{formatCurrencyINR(detail.taxAmount ?? 0)}</span>
+                </div>
+              )}
+              <div className="flex justify-between pt-1 border-t border-slate-100"><span className="text-slate-700 font-semibold">Grand Total</span><span className="font-semibold text-slate-900">{formatCurrencyINR(detail.total)}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Paid</span><span className="font-semibold text-emerald-600">{formatCurrencyINR(detail.paidAmount)}</span></div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">{overpaid > 0 ? 'Refund Due' : 'Balance'}</span>
+                <span className={`font-semibold ${overpaid > 0 ? 'text-amber-600' : detail.balance > 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                  {formatCurrencyINR(overpaid > 0 ? overpaid : detail.balance)}
+                </span>
               </div>
             </div>
 
@@ -846,6 +893,7 @@ export default function PatientDetailPage({
           detail={detail}
           settings={settings}
           singleTestId={singleTestId}
+          onVisitUpdated={(updated) => setDetail(updated)}
           onSettingsChange={(next) => setSettings(next)}
         />
       )}

@@ -63,6 +63,6 @@ describe('derived formulas, DLC sum & billing math', () => {
       50,
       [{ amount: 400, isRefund: false }, { amount: 200, isRefund: false }, { amount: 100, isRefund: true }],
     );
-    expect(totals).toEqual({ subtotal: 800, itemDiscounts: 50, visitDiscount: 50, total: 700, paidAmount: 500, balance: 200 });
+    expect(totals).toEqual({ subtotal: 800, itemDiscounts: 50, visitDiscount: 50, taxAmount: 0, total: 700, paidAmount: 500, balance: 200 });
   });
 });

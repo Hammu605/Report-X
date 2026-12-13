@@ -1,6 +1,11 @@
+import type { ReportType } from '../shared/types';
+
 export interface TestGroupValidationInput {
   code: string;
   name: string;
+  reportType?: ReportType;
+  mrp?: number;
+  partnerPrice?: number;
   parameters: Array<{
     code: string;
     name: string;
@@ -16,6 +21,15 @@ export interface TestGroupValidationInput {
 export function validateTestGroupInput(input: TestGroupValidationInput): string | null {
   if (!input.code.trim()) return 'Test Group Code is required.';
   if (!input.name.trim()) return 'Test Group Name is required.';
+  if (input.mrp !== undefined && (!Number.isFinite(input.mrp) || input.mrp < 0)) {
+    return 'MRP must be 0 or greater.';
+  }
+  if (input.partnerPrice !== undefined && (!Number.isFinite(input.partnerPrice) || input.partnerPrice < 0)) {
+    return 'Partner Rate must be 0 or greater.';
+  }
+  if (input.reportType !== 'PLAIN_TEXT' && input.parameters.length === 0) {
+    return 'Add at least 1 parameter (or switch Report Type to Plain Text / Narrative).';
+  }
 
   const seenParamCodes = new Set<string>();
   for (const p of input.parameters) {

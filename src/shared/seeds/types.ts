@@ -1,4 +1,4 @@
-import type { ParameterInputType, RangeGender } from "../types";
+import type { ParameterInputType, RangeGender, ReportType } from '../types';
 
 export interface SeedRange {
   gender: RangeGender;
@@ -24,6 +24,9 @@ export interface SeedParameter {
 export interface SeedTestGroup {
   code: string;
   name: string;
+  nameOnReport?: string;
+  reportType?: ReportType;
+  defaultPlainText?: string;
   category: string;
   mrp: number;
   partnerPrice: number;

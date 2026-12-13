@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Download, Printer, Sliders, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, Download, Printer, Scissors, Sliders, X, ZoomIn, ZoomOut } from 'lucide-react';
 import PageSetupPage from '../pages/PageSetupPage';
 import { labApi } from '../lib/api';
 import { ZOOM_LEVELS, clampZoomPercent } from '../lib/pageSetupPreview';
@@ -26,6 +26,7 @@ interface PrintPreviewModalProps {
   stickerTests?: VisitTestDetail[];
   batchDetails?: VisitDetail[];
   onSettingsChange?: (next: LabSettings) => void;
+  onVisitUpdated?: (visit: VisitDetail) => void;
 }
 
 export default function PrintPreviewModal({
@@ -38,7 +39,9 @@ export default function PrintPreviewModal({
   stickerTests,
   batchDetails,
   onSettingsChange,
+  onVisitUpdated,
 }: PrintPreviewModalProps) {
+  const [activeVisit, setActiveVisit] = useState<VisitDetail>(detail);
   const [activeSettings, setActiveSettings] = useState<LabSettings>(settings);
   const [letterhead, setLetterhead] = useState(settings.letterheadDefault);
   const [showSignature, setShowSignature] = useState(settings.showSignatureDefault);
@@ -52,9 +55,18 @@ export default function PrintPreviewModal({
   const [receiptFormat, setReceiptFormat] = useState<ReceiptFormat>(settings.receiptFormatDefault);
   const [zoom, setZoom] = useState(100);
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
+  const [updatingPageBreakId, setUpdatingPageBreakId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveVisit(detail);
+  }, [detail]);
+
+  useEffect(() => {
+    setLayout(detail.printMode ?? 'separate');
+  }, [detail.id]);
 
   useEffect(() => {
     setActiveSettings(settings);
@@ -62,23 +74,23 @@ export default function PrintPreviewModal({
     setShowSignature(settings.showSignatureDefault);
     setShowWatermark(
       (settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled) ||
-        (detail.visitTests.some((t) => !t.approved) && settings.showDraftWatermark !== false),
+        (activeVisit.visitTests.some((t) => !t.approved) && settings.showDraftWatermark !== false),
     );
     setReceiptFormat(settings.receiptFormatDefault);
   }, [settings]);
 
   const html = useMemo(() => {
     if (kind === 'receipt') {
-      return buildReceiptPrintHtml(detail, activeSettings, receiptFormat);
+      return buildReceiptPrintHtml(activeVisit, activeSettings, receiptFormat);
     }
     if (kind === 'sticker') {
-      return buildSampleStickerHtml(detail, stickerTests ?? detail.visitTests, activeSettings);
+      return buildSampleStickerHtml(activeVisit, stickerTests ?? activeVisit.visitTests, activeSettings);
     }
     if (kind === 'collection_slip') {
-      return buildCollectionSlipHtml(detail, activeSettings);
+      return buildCollectionSlipHtml(activeVisit, activeSettings);
     }
     if (kind === 'batch') {
-      return buildBatchReportPrintHtml(batchDetails && batchDetails.length > 0 ? batchDetails : [detail], activeSettings, {
+      return buildBatchReportPrintHtml(batchDetails && batchDetails.length > 0 ? batchDetails : [activeVisit], activeSettings, {
         letterhead,
         showSignature,
         showWatermark,
@@ -87,7 +99,7 @@ export default function PrintPreviewModal({
         includePending,
       });
     }
-    return buildReportPrintHtml(detail, activeSettings, {
+    return buildReportPrintHtml(activeVisit, activeSettings, {
       letterhead,
       showSignature,
       showWatermark,
@@ -95,20 +107,20 @@ export default function PrintPreviewModal({
       includePending,
       singleTestId,
     });
-  }, [kind, detail, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, showSignature, showWatermark, layout, perVisitLayout, includePending, singleTestId]);
+  }, [kind, activeVisit, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, showSignature, showWatermark, layout, perVisitLayout, includePending, singleTestId]);
 
   if (!open) return null;
 
   const baseName =
     kind === 'receipt'
-      ? `${detail.invoiceNo}-${receiptFormat}`
+      ? `${activeVisit.invoiceNo}-${receiptFormat}`
       : kind === 'sticker'
-        ? `${detail.patientSnapshot.uid}-labels`
+        ? `${activeVisit.patientSnapshot.uid}-labels`
         : kind === 'collection_slip'
-          ? `${detail.invoiceNo}-collection-slip`
+          ? `${activeVisit.invoiceNo}-collection-slip`
           : kind === 'batch'
             ? `Batch_Reports_${batchDetails?.length ?? 1}`
-            : `${detail.patientSnapshot.fullName}-${detail.patientSnapshot.uid}`;
+            : `${activeVisit.patientSnapshot.fullName}-${activeVisit.patientSnapshot.uid}`;
   const suggestedName = `${sanitizeFilename(baseName)}.pdf`;
 
   const handlePrint = async () => {
@@ -143,8 +155,27 @@ export default function PrintPreviewModal({
     }
   };
 
+  const handleTogglePageBreak = async (vt: VisitTestDetail) => {
+    if (updatingPageBreakId) return;
+    setUpdatingPageBreakId(vt.id);
+    setError(null);
+    try {
+      const updated = await labApi.updateVisitTestPageBreak(
+        activeVisit.id,
+        vt.id,
+        !vt.startOnNewPage,
+      );
+      setActiveVisit(updated);
+      onVisitUpdated?.(updated);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to update page break');
+    } finally {
+      setUpdatingPageBreakId(null);
+    }
+  };
+
   const relevantVisits =
-    kind === 'batch' && batchDetails && batchDetails.length > 0 ? batchDetails : [detail];
+    kind === 'batch' && batchDetails && batchDetails.length > 0 ? batchDetails : [activeVisit];
   const hasPending = relevantVisits.some((v) => v.visitTests.some((t) => t.status === 'pending'));
   const printedTests = relevantVisits.flatMap((v) =>
     resolvePrintableTests(v, { singleTestId: kind === 'report' ? singleTestId : undefined, includePending }),
@@ -153,6 +184,13 @@ export default function PrintPreviewModal({
     (kind === 'report' || kind === 'batch') &&
     activeSettings.showDraftWatermark !== false &&
     printedTests.some((t) => !t.approved);
+  const printableSingleTests = resolvePrintableTests(activeVisit, { includePending });
+  const showPageBreakStrip =
+    kind === 'report' &&
+    !singleTestId &&
+    !(batchDetails && batchDetails.length > 1) &&
+    layout === 'back_to_back' &&
+    printableSingleTests.length > 1;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
@@ -163,10 +201,10 @@ export default function PrintPreviewModal({
             <div className="font-semibold text-slate-900 text-sm">
               {kind === 'batch'
                 ? `Batch Report Print (${batchDetails?.length ?? 1} visits)`
-                : `${detail.patientSnapshot.title ? `${detail.patientSnapshot.title} ` : ''}${detail.patientSnapshot.fullName}`}
+                : `${activeVisit.patientSnapshot.title ? `${activeVisit.patientSnapshot.title} ` : ''}${activeVisit.patientSnapshot.fullName}`}
             </div>
             <div className="text-xs text-slate-500">
-              #{detail.patientSnapshot.uid} • {detail.invoiceNo} •{' '}
+              #{activeVisit.patientSnapshot.uid} • {activeVisit.invoiceNo} •{' '}
               {kind === 'report' || kind === 'batch'
                 ? letterhead
                   ? 'With Letterhead'
@@ -212,7 +250,7 @@ export default function PrintPreviewModal({
                   Watermark: {showWatermark ? 'ON' : 'OFF'}
                 </button>
 
-                {!singleTestId && (detail.visitTests.length > 1 || kind === 'batch') && (
+                {!singleTestId && (activeVisit.visitTests.length > 1 || kind === 'batch') && (
                   <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
                     {kind === 'batch' && (
                       <button
@@ -328,6 +366,40 @@ export default function PrintPreviewModal({
           </div>
         </div>
 
+        {showPageBreakStrip && (
+          <div className="px-5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+              <Scissors className="w-3.5 h-3.5 text-slate-400" />
+              Page Breaks:
+            </span>
+            {printableSingleTests.slice(1).map((vt) => {
+              const active = Boolean(vt.startOnNewPage);
+              const isUpdating = updatingPageBreakId === vt.id;
+              return (
+                <button
+                  key={vt.id}
+                  type="button"
+                  disabled={isUpdating}
+                  aria-pressed={active}
+                  onClick={() => handleTogglePageBreak(vt)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    active
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                  } ${isUpdating ? 'opacity-60 cursor-wait' : ''}`}
+                  title={
+                    active
+                      ? `Starts on a new page before ${vt.nameOnReport || vt.groupName}`
+                      : `Click to start a new page before ${vt.nameOnReport || vt.groupName}`
+                  }
+                >
+                  <span>New page before {vt.nameOnReport || vt.groupName}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {hasUnapproved && showWatermark && (
           <div className="px-5 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -380,7 +452,7 @@ export default function PrintPreviewModal({
                     setActiveSettings(saved);
                     setShowWatermark(
                       (saved.watermarkMode !== undefined ? saved.watermarkMode !== 'off' : saved.watermarkEnabled) ||
-                        (detail.visitTests.some((t) => !t.approved) && saved.showDraftWatermark !== false),
+                        (activeVisit.visitTests.some((t) => !t.approved) && saved.showDraftWatermark !== false),
                     );
                     onSettingsChange?.(saved);
                     setPageSetupOpen(false);

@@ -1,6 +1,7 @@
 import type {
   AnalyticsSummary,
   AuditLogEntry,
+  BookingRow,
   DashboardStats,
   Gender,
   GlobalSearchResult,
@@ -13,6 +14,7 @@ import type {
   Referer,
   RefererCommissionRow,
   RegisterVisitInput,
+  SignRequestRow,
   TestGroup,
   TestPackage,
   VisitDetail,
@@ -138,11 +140,20 @@ export class LabRepository {
   saveVisitResults(visitId: string, updates: SaveVisitResultInput[], markAllComplete: boolean): VisitDetail {
     return this.workflowRepo.saveVisitResults(visitId, updates, markAllComplete);
   }
-  approveVisitTests(visitId: string, visitTestIds?: string[]): VisitDetail {
-    return this.workflowRepo.approveVisitTests(visitId, visitTestIds);
+  approveVisitTests(visitId: string, visitTestIds?: string[], approverName?: string): VisitDetail {
+    return this.workflowRepo.approveVisitTests(visitId, visitTestIds, approverName);
   }
   unapproveVisitTest(visitId: string, visitTestId: string): VisitDetail {
     return this.workflowRepo.unapproveVisitTest(visitId, visitTestId);
+  }
+  updateVisitTestPageBreak(visitId: string, visitTestId: string, startOnNewPage: boolean): VisitDetail {
+    return this.workflowRepo.updateVisitTestPageBreak(visitId, visitTestId, startOnNewPage);
+  }
+  listSignRequests(filter?: 'pending' | 'signed' | 'all'): SignRequestRow[] {
+    return this.workflowRepo.listSignRequests(filter);
+  }
+  listBookings(filter?: 'scheduled' | 'collected' | 'completed' | 'all'): BookingRow[] {
+    return this.workflowRepo.listBookings(filter);
   }
   listAuditLogs(filters?: { entityId?: string; limit?: number }): AuditLogEntry[] {
     return this.workflowRepo.listAuditLogs(filters);
@@ -189,6 +200,11 @@ export class LabRepository {
   }
   deleteTestGroup(id: string): void {
     this.catalogueRepo.deleteTestGroup(id);
+  }
+  bulkUpdateTestGroups(
+    updates: Array<{ id: string; name: string; nameOnReport?: string; mrp: number; partnerPrice: number; active: boolean }>,
+  ): number {
+    return this.catalogueRepo.bulkUpdateTestGroups(updates);
   }
   listPackages(): TestPackage[] {
     return this.catalogueRepo.listPackages();

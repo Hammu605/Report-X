@@ -92,11 +92,20 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:saveVisitResults', (_e, visitId: string, updates, markAllComplete: boolean) =>
     getRepo().saveVisitResults(visitId, updates, markAllComplete),
   );
-  ipcMain.handle('lab:approveVisitTests', (_e, visitId: string, visitTestIds?: string[]) =>
-    getRepo().approveVisitTests(visitId, visitTestIds),
+  ipcMain.handle('lab:approveVisitTests', (_e, visitId: string, visitTestIds?: string[], approverName?: string) =>
+    getRepo().approveVisitTests(visitId, visitTestIds, approverName),
   );
   ipcMain.handle('lab:unapproveVisitTest', (_e, visitId: string, visitTestId: string) =>
     getRepo().unapproveVisitTest(visitId, visitTestId),
+  );
+  ipcMain.handle('lab:updateVisitTestPageBreak', (_e, visitId: string, visitTestId: string, startOnNewPage: boolean) =>
+    getRepo().updateVisitTestPageBreak(visitId, visitTestId, startOnNewPage),
+  );
+  ipcMain.handle('lab:listSignRequests', (_e, filter?: 'pending' | 'signed' | 'all') =>
+    getRepo().listSignRequests(filter),
+  );
+  ipcMain.handle('lab:listBookings', (_e, filter?: 'scheduled' | 'collected' | 'completed' | 'all') =>
+    getRepo().listBookings(filter),
   );
 
   ipcMain.handle('lab:listAuditLogs', (_e, filters) => getRepo().listAuditLogs(filters));
@@ -105,6 +114,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:syncSeedCatalogue', () => getRepo().syncSeedCatalogue());
   ipcMain.handle('lab:upsertTestGroup', (_e, input) => getRepo().upsertTestGroup(input));
   ipcMain.handle('lab:deleteTestGroup', (_e, id: string) => getRepo().deleteTestGroup(id));
+  ipcMain.handle('lab:bulkUpdateTestGroups', (_e, updates) => getRepo().bulkUpdateTestGroups(updates));
   ipcMain.handle('lab:listTestCategories', () => getRepo().listTestCategories());
   ipcMain.handle('lab:upsertTestCategory', (_e, name: string) => getRepo().upsertTestCategory(name));
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Calendar,
-  Columns,
+  Columns3,
   Edit3,
   Eye,
   FileText,
@@ -12,15 +12,15 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+import CustomizeColumnsModal, {
+  type ColumnOption,
+  loadSavedColumnKeys,
+  saveColumnKeys,
+} from '../components/CustomizeColumnsModal';
 import EditPatientModal from '../components/EditPatientModal';
 import PrintPreviewModal, { type PreviewKind } from '../components/PrintPreviewModal';
 import { labApi } from '../lib/api';
-import {
-  buildWhatsAppReportMessage,
-  DEFAULT_PATIENT_COLUMNS,
-  type PatientColumnKey,
-  toggleColumnVisibility,
-} from '../lib/clinicalHelpers';
+import { buildWhatsAppReportMessage } from '../lib/clinicalHelpers';
 import { formatCurrencyINR, formatDateShort } from '../lib/format';
 import { sanitizeFilename } from '../shared/calculations';
 import { buildReportPrintHtml } from '../shared/printTemplates';
@@ -31,16 +31,22 @@ interface PatientsPageProps {
   onFillReport?: (visitId: string) => void;
 }
 
-const COLUMN_LABELS: Array<{ key: PatientColumnKey; label: string }> = [
-  { key: 'uid', label: 'Patient ID' },
-  { key: 'name', label: 'Name' },
-  { key: 'ageGender', label: 'Age / Gender' },
-  { key: 'refBy', label: 'Ref By' },
+const PATIENTS_COLUMNS_STORAGE_KEY = 'reportx.patients.columns';
+
+const PATIENT_COLUMNS: ColumnOption[] = [
+  { key: 'uid', label: 'Patient ID', required: true },
+  { key: 'patient', label: 'Patient' },
+  { key: 'mobile', label: 'Mobile' },
+  { key: 'invoiceNo', label: 'Invoice' },
+  { key: 'visitDate', label: 'Visit Date' },
   { key: 'tests', label: 'Tests' },
+  { key: 'referer', label: 'Referer' },
+  { key: 'billing', label: 'Billing' },
   { key: 'status', label: 'Status' },
-  { key: 'due', label: 'Due' },
-  { key: 'date', label: 'Date' },
+  { key: 'actions', label: 'Actions', required: true },
 ];
+
+const DEFAULT_PATIENT_COLUMN_KEYS = PATIENT_COLUMNS.map((c) => c.key);
 
 export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPageProps) {
   const [rows, setRows] = useState<VisitListRow[]>([]);
@@ -50,7 +56,9 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
   const [toDate, setToDate] = useState('');
 
   const [columnsOpen, setColumnsOpen] = useState(false);
-  const [visibleCols, setVisibleCols] = useState<Record<PatientColumnKey, boolean>>(DEFAULT_PATIENT_COLUMNS);
+  const [visibleColumns, setVisibleColumns] = useState<string[]>(() =>
+    loadSavedColumnKeys(PATIENTS_COLUMNS_STORAGE_KEY, PATIENT_COLUMNS, DEFAULT_PATIENT_COLUMN_KEYS),
+  );
   const [menuVisitId, setMenuVisitId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<VisitListRow | null>(null);
 
@@ -116,6 +124,15 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
     }
   };
 
+  const visibleSet = new Set(visibleColumns);
+  const isColVisible = (key: string) => visibleSet.has(key);
+  const visibleColumnCount = PATIENT_COLUMNS.filter((c) => isColVisible(c.key)).length;
+
+  const handleColumnsChange = (nextKeys: string[]) => {
+    setVisibleColumns(nextKeys);
+    saveColumnKeys(PATIENTS_COLUMNS_STORAGE_KEY, nextKeys);
+  };
+
   return (
     <div className="max-w-7xl mx-auto space-y-5" onClick={() => { if (menuVisitId) setMenuVisitId(null); }}>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -124,35 +141,13 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
           <p className="text-xs text-slate-500">View and manage all registered patients • {rows.length} shown</p>
         </div>
 
-        <div className="relative">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setColumnsOpen((o) => !o);
-            }}
-            className="inline-flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 px-3.5 py-2 rounded-lg text-xs font-medium text-slate-700 shadow-sm"
-          >
-            <Columns className="w-3.5 h-3.5" /> Columns
-          </button>
-          {columnsOpen && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-lg p-2.5 z-30 space-y-1.5"
-            >
-              {COLUMN_LABELS.map((col) => (
-                <label key={col.key} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer py-0.5">
-                  <input
-                    type="checkbox"
-                    checked={visibleCols[col.key]}
-                    onChange={() => setVisibleCols((prev) => toggleColumnVisibility(prev, col.key))}
-                  />
-                  {col.label}
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => setColumnsOpen(true)}
+          className="inline-flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 px-3.5 py-2 rounded-lg text-xs font-medium text-slate-700 shadow-sm"
+        >
+          <Columns3 className="w-3.5 h-3.5" /> Columns
+        </button>
       </div>
 
       {error && (
@@ -208,49 +203,55 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-b border-slate-200 bg-slate-50/70">
-                {visibleCols.uid && <th className="py-3 px-4">Patient ID</th>}
-                {visibleCols.name && <th className="py-3 px-4">Name</th>}
-                {visibleCols.ageGender && <th className="py-3 px-4">Age / Gender</th>}
-                {visibleCols.refBy && <th className="py-3 px-4">Ref By</th>}
-                {visibleCols.tests && <th className="py-3 px-4">Tests</th>}
-                {visibleCols.status && <th className="py-3 px-4">Status</th>}
-                {visibleCols.due && <th className="py-3 px-4 text-right">Due</th>}
-                {visibleCols.date && <th className="py-3 px-4">Date</th>}
-                <th className="py-3 px-4 text-right">Actions</th>
+                {isColVisible('uid') && <th className="py-3 px-4">Patient ID</th>}
+                {isColVisible('patient') && <th className="py-3 px-4">Patient</th>}
+                {isColVisible('mobile') && <th className="py-3 px-4">Mobile</th>}
+                {isColVisible('invoiceNo') && <th className="py-3 px-4">Invoice</th>}
+                {isColVisible('visitDate') && <th className="py-3 px-4">Visit Date</th>}
+                {isColVisible('tests') && <th className="py-3 px-4">Tests</th>}
+                {isColVisible('referer') && <th className="py-3 px-4">Referer</th>}
+                {isColVisible('billing') && <th className="py-3 px-4 text-right">Billing</th>}
+                {isColVisible('status') && <th className="py-3 px-4">Status</th>}
+                {isColVisible('actions') && <th className="py-3 px-4 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => (
                 <tr key={r.visitId} onClick={() => onOpenVisit(r.visitId)} className="hover:bg-slate-50/80 cursor-pointer">
-                  {visibleCols.uid && <td className="py-3 px-4 font-medium text-blue-600">{r.uid}</td>}
-                  {visibleCols.name && (
-                    <td className="py-3 px-4 font-medium text-slate-900">
-                      {r.title ? `${r.title} ` : ''}
-                      {r.fullName}
-                      {r.isHomeCollection && (
-                        <span className="ml-1.5 px-1.5 py-0.5 text-[10px] rounded bg-amber-50 text-amber-700 font-semibold">HOME</span>
-                      )}
-                    </td>
-                  )}
-                  {visibleCols.ageGender && (
+                  {isColVisible('uid') && <td className="py-3 px-4 font-medium text-blue-600 whitespace-nowrap">{r.uid}</td>}
+                  {isColVisible('patient') && (
                     <td className="py-3 px-4">
-                      <span className="text-slate-700 mr-1.5">
-                        {r.age}
-                        {r.ageUnit[0]}
-                      </span>
-                      <span
-                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold ${
-                          r.gender === 'Female'
-                            ? 'bg-teal-50 text-teal-700'
-                            : 'bg-blue-50 text-blue-700'
-                        }`}
-                      >
-                        {r.gender[0]}
-                      </span>
+                      <div className="font-medium text-slate-900">
+                        {r.title ? `${r.title} ` : ''}
+                        {r.fullName}
+                        {r.isHomeCollection && (
+                          <span className="ml-1.5 px-1.5 py-0.5 text-[10px] rounded bg-amber-50 text-amber-700 font-semibold">HOME</span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
+                        <span>{r.age}{r.ageUnit[0]}</span>
+                        <span
+                          className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold ${
+                            r.gender === 'Female'
+                              ? 'bg-teal-50 text-teal-700'
+                              : 'bg-blue-50 text-blue-700'
+                          }`}
+                        >
+                          {r.gender[0]}
+                        </span>
+                      </div>
                     </td>
                   )}
-                  {visibleCols.refBy && <td className="py-3 px-4 text-slate-600">{r.refererName || '-'}</td>}
-                  {visibleCols.tests && (
+                  {isColVisible('mobile') && (
+                    <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">{r.mobile || '-'}</td>
+                  )}
+                  {isColVisible('invoiceNo') && (
+                    <td className="py-3 px-4 text-xs font-mono text-slate-700 whitespace-nowrap">{r.invoiceNo}</td>
+                  )}
+                  {isColVisible('visitDate') && (
+                    <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">{formatDateShort(r.visitDate)}</td>
+                  )}
+                  {isColVisible('tests') && (
                     <td className="py-3 px-4">
                       <div className="flex flex-wrap gap-1.5">
                         {r.tests.map((t) => (
@@ -268,7 +269,18 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
                       </div>
                     </td>
                   )}
-                  {visibleCols.status && (
+                  {isColVisible('referer') && <td className="py-3 px-4 text-slate-600">{r.refererName || '-'}</td>}
+                  {isColVisible('billing') && (
+                    <td className="py-3 px-4 text-right font-medium text-xs whitespace-nowrap">
+                      <div className="text-slate-800">{formatCurrencyINR(r.total)}</div>
+                      {r.balance > 0 ? (
+                        <div className="text-rose-600">Due {formatCurrencyINR(r.balance)}</div>
+                      ) : (
+                        <div className="text-emerald-600">Paid</div>
+                      )}
+                    </td>
+                  )}
+                  {isColVisible('status') && (
                     <td className="py-3 px-4">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-medium capitalize ${
@@ -285,18 +297,7 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
                       </span>
                     </td>
                   )}
-                  {visibleCols.due && (
-                    <td className="py-3 px-4 text-right font-medium text-xs">
-                      {r.balance > 0 ? (
-                        <span className="text-rose-600">{formatCurrencyINR(r.balance)}</span>
-                      ) : (
-                        <span className="text-emerald-600">Paid</span>
-                      )}
-                    </td>
-                  )}
-                  {visibleCols.date && (
-                    <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">{formatDateShort(r.visitDate)}</td>
-                  )}
+                  {isColVisible('actions') && (
                   <td className="py-3 px-4 text-right relative" onClick={(e) => e.stopPropagation()}>
                     <button
                       onClick={() => setMenuVisitId((cur) => (cur === r.visitId ? null : r.visitId))}
@@ -373,11 +374,12 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
                       </div>
                     )}
                   </td>
+                  )}
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-sm text-slate-400">
+                  <td colSpan={visibleColumnCount} className="py-10 text-center text-sm text-slate-400">
                     No patients registered matching filters.
                   </td>
                 </tr>
@@ -451,6 +453,18 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
           detail={modalDetail.detail}
           settings={modalDetail.settings}
           onSettingsChange={(next) => setModalDetail((prev) => (prev ? { ...prev, settings: next } : prev))}
+          onVisitUpdated={(updated) => setModalDetail((prev) => (prev ? { ...prev, detail: updated } : prev))}
+        />
+      )}
+
+      {columnsOpen && (
+        <CustomizeColumnsModal
+          title="Customize Patients Columns"
+          columns={PATIENT_COLUMNS}
+          visibleKeys={visibleColumns}
+          defaultKeys={DEFAULT_PATIENT_COLUMN_KEYS}
+          onChange={handleColumnsChange}
+          onClose={() => setColumnsOpen(false)}
         />
       )}
     </div>

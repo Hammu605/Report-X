@@ -9,6 +9,7 @@ import type {
 import type { SqliteStore } from '../sqliteStore';
 import {
   mapRangeRows,
+  writeAuditLog,
   type UpsertPackageInput,
   type UpsertRefererInput,
   type UpsertTestGroupInput,
@@ -89,6 +90,9 @@ export class CatalogueRepo {
         id: String(g.id),
         code: String(g.code),
         name: String(g.name),
+        nameOnReport: String(g.name_on_report ?? ''),
+        reportType: (String(g.report_type ?? 'PARAMETERS') as TestGroup['reportType']),
+        defaultPlainText: String(g.default_plain_text ?? ''),
         category: String(g.category ?? ''),
         mrp: Number(g.mrp ?? 0),
         partnerPrice: Number(g.partner_price ?? 0),
@@ -110,11 +114,14 @@ export class CatalogueRepo {
       const existing = this.store.queryOne<{ id: string }>('SELECT id FROM test_groups WHERE id = ?', [groupId]);
       if (existing) {
         this.store.run(
-          `UPDATE test_groups SET code = ?, name = ?, category = ?, mrp = ?, partner_price = ?,
+          `UPDATE test_groups SET code = ?, name = ?, name_on_report = ?, report_type = ?, default_plain_text = ?, category = ?, mrp = ?, partner_price = ?,
            sample_type = ?, default_method = ?, default_remarks = ?, active = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
           [
             input.code.trim(),
             input.name.trim(),
+            (input.nameOnReport ?? '').trim(),
+            input.reportType ?? 'PARAMETERS',
+            input.defaultPlainText ?? '',
             input.category.trim(),
             input.mrp,
             input.partnerPrice,
@@ -138,12 +145,15 @@ export class CatalogueRepo {
       } else {
         this.store.run(
           `INSERT INTO test_groups (
-            id, code, name, category, mrp, partner_price, sample_type, default_method, default_remarks, active, created_at, updated_at, sync_dirty
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            id, code, name, name_on_report, report_type, default_plain_text, category, mrp, partner_price, sample_type, default_method, default_remarks, active, created_at, updated_at, sync_dirty
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
           [
             groupId,
             input.code.trim(),
             input.name.trim(),
+            (input.nameOnReport ?? '').trim(),
+            input.reportType ?? 'PARAMETERS',
+            input.defaultPlainText ?? '',
             input.category.trim(),
             input.mrp,
             input.partnerPrice,
@@ -245,6 +255,56 @@ export class CatalogueRepo {
     const now = new Date().toISOString();
     this.store.run('UPDATE test_groups SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, now, id]);
     this.store.persist();
+  }
+
+  bulkUpdateTestGroups(
+    updates: Array<{ id: string; name: string; nameOnReport?: string; mrp: number; partnerPrice: number; active: boolean }>,
+  ): number {
+    if (!updates || updates.length === 0) return 0;
+    let updatedCount = 0;
+    this.store.transaction(() => {
+      const now = new Date().toISOString();
+      for (const u of updates) {
+        const cleanName = String(u.name ?? '').trim();
+        if (!cleanName) {
+          throw new Error('Test Name cannot be empty in Bulk Edit.');
+        }
+        const mrp = Number(u.mrp);
+        const partnerPrice = Number(u.partnerPrice);
+        if (!Number.isFinite(mrp) || mrp < 0 || !Number.isFinite(partnerPrice) || partnerPrice < 0) {
+          throw new Error(`Invalid negative or non-numeric rate for "${cleanName}".`);
+        }
+        const existing = this.store.queryOne<{ id: string }>(
+          'SELECT id FROM test_groups WHERE id = ? AND deleted_at IS NULL',
+          [u.id],
+        );
+        if (!existing) continue;
+        this.store.run(
+          `UPDATE test_groups SET name = ?, name_on_report = ?, mrp = ?, partner_price = ?, active = ?, updated_at = ?, sync_dirty = 1
+           WHERE id = ? AND deleted_at IS NULL`,
+          [
+            cleanName,
+            String(u.nameOnReport ?? '').trim(),
+            mrp,
+            partnerPrice,
+            u.active ? 1 : 0,
+            now,
+            u.id,
+          ],
+        );
+        updatedCount += 1;
+      }
+      if (updatedCount > 0) {
+        writeAuditLog(
+          this.store,
+          'catalogue',
+          'bulk',
+          'TEST_GROUPS_BULK_UPDATED',
+          `Bulk updated ${updatedCount} test group(s)`,
+        );
+      }
+    });
+    return updatedCount;
   }
 
   listPackages(): TestPackage[] {

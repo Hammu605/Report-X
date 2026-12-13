@@ -7,6 +7,7 @@ import { calculateVisitTotals } from '../shared/calculations';
 import type {
   AgeUnit,
   Gender,
+  LabSettings,
   Patient,
   PaymentMode,
   Referer,
@@ -17,6 +18,7 @@ import type {
 interface RegistrationPageProps {
   onBack: () => void;
   onRegistered: (visitId: string) => void;
+  initialHomeCollection?: boolean;
 }
 
 interface SelectedLine {
@@ -30,7 +32,11 @@ interface SelectedLine {
   itemDiscount: number;
 }
 
-export default function RegistrationPage({ onBack, onRegistered }: RegistrationPageProps) {
+export default function RegistrationPage({
+  onBack,
+  onRegistered,
+  initialHomeCollection = false,
+}: RegistrationPageProps) {
   const [title, setTitle] = useState('Mr.');
   const [fullName, setFullName] = useState('');
   const [age, setAge] = useState('');
@@ -48,13 +54,14 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
   const [careOf, setCareOf] = useState('');
   const [address, setAddress] = useState('');
   const [partnerPrice, setPartnerPrice] = useState(false);
-  const [isHomeCollection, setIsHomeCollection] = useState(false);
+  const [isHomeCollection, setIsHomeCollection] = useState(initialHomeCollection);
   const [collectionSlot, setCollectionSlot] = useState('');
   const [collectionAddress, setCollectionAddress] = useState('');
 
   const [groups, setGroups] = useState<TestGroup[]>([]);
   const [packages, setPackages] = useState<TestPackage[]>([]);
   const [referers, setReferers] = useState<Referer[]>([]);
+  const [settings, setSettings] = useState<LabSettings | null>(null);
 
   const [pickerTab, setPickerTab] = useState<'groups' | 'packages'>('groups');
   const [pickerSearch, setPickerSearch] = useState('');
@@ -71,13 +78,23 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([labApi.listTestGroups(), labApi.listPackages(), labApi.listReferers()]).then(
-      ([g, p, r]) => {
-        setGroups(g.filter((x) => x.active));
-        setPackages(p.filter((x) => x.active));
-        setReferers(r);
-      },
-    );
+    if (initialHomeCollection) {
+      setIsHomeCollection(true);
+    }
+  }, [initialHomeCollection]);
+
+  useEffect(() => {
+    Promise.all([
+      labApi.listTestGroups(),
+      labApi.listPackages(),
+      labApi.listReferers(),
+      labApi.getSettings(),
+    ]).then(([g, p, r, s]) => {
+      setGroups(g.filter((x) => x.active));
+      setPackages(p.filter((x) => x.active));
+      setReferers(r);
+      setSettings(s);
+    });
   }, []);
 
   useEffect(() => {
@@ -133,8 +150,11 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
       unitPrice: partnerPrice && l.partnerPrice > 0 ? l.partnerPrice : l.mrp,
       itemDiscount: l.itemDiscount,
     }));
-    return calculateVisitTotals(billingInputs, visitDiscount, payments);
-  }, [selectedLines, partnerPrice, visitDiscount, payments]);
+    const taxConfig = settings?.taxEnabled
+      ? { taxMode: settings.taxMode, taxPercent: settings.gstPercent }
+      : undefined;
+    return calculateVisitTotals(billingInputs, visitDiscount, payments, taxConfig);
+  }, [selectedLines, partnerPrice, visitDiscount, payments, settings]);
 
   useEffect(() => {
     const clamped = clampVisitDiscount(visitDiscount, totals.subtotal, totals.itemDiscounts);
@@ -630,6 +650,14 @@ export default function RegistrationPage({ onBack, onRegistered }: RegistrationP
                     className="w-24 px-2 py-1 border border-slate-200 rounded bg-white text-right text-xs"
                   />
                 </div>
+                {settings?.taxEnabled && settings.taxMode && settings.taxMode !== 'exempt' && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>
+                      GST ({settings.gstPercent ?? 0}% {settings.taxMode === 'inclusive' ? 'Incl.' : 'Excl.'})
+                    </span>
+                    <span>{formatCurrencyINR(totals.taxAmount)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-bold text-slate-900 border-t border-slate-200 pt-2">
                   <span>Net Payable</span>
                   <span>{formatCurrencyINR(totals.total)}</span>

@@ -27,19 +27,32 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
   const [detail, setDetail] = useState<VisitDetail | null>(null);
   const [settings, setSettings] = useState<LabSettings | null>(null);
   const [tests, setTests] = useState<VisitTestDetail[]>([]);
+  const [plainTextByTest, setPlainTextByTest] = useState<Record<string, string>>({});
+  const [modifiedPlainTextIds, setModifiedPlainTextIds] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [noteOpen, setNoteOpen] = useState<Record<string, boolean>>({});
   const [markAllComplete, setMarkAllComplete] = useState(DEFAULT_MARK_ALL_COMPLETE);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [togglingPageBreakId, setTogglingPageBreakId] = useState<string | null>(null);
   const [singlePreviewId, setSinglePreviewId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const syncFromVisit = (visit: VisitDetail) => {
+    setDetail(visit);
+    setTests(visit.visitTests.map((vt) => applyDerivedAndFlags(vt)));
+    const pt: Record<string, string> = {};
+    visit.visitTests.forEach((vt) => {
+      pt[vt.id] = vt.plainTextContent ?? '';
+    });
+    setPlainTextByTest(pt);
+    setModifiedPlainTextIds({});
+  };
+
   useEffect(() => {
     Promise.all([labApi.getPatientDetail(visitId), labApi.getSettings()]).then(([d, s]) => {
-      setDetail(d);
+      syncFromVisit(d);
       setSettings(s);
-      setTests(d.visitTests.map((vt) => applyDerivedAndFlags(vt)));
       const exp: Record<string, boolean> = {};
       d.visitTests.forEach((vt) => {
         exp[vt.id] = true;
@@ -60,7 +73,24 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
     .map((x) => x[0]?.toUpperCase() ?? '')
     .join('');
 
-  const progress = computeFillProgress(tests);
+  const paramProgress = computeFillProgress(tests.filter((vt) => vt.reportType !== 'PLAIN_TEXT'));
+  const narrativeTests = tests.filter((vt) => vt.reportType === 'PLAIN_TEXT');
+  const narrativeFilled = narrativeTests.filter(
+    (vt) =>
+      (vt.status === 'completed' || Boolean(modifiedPlainTextIds[vt.id])) &&
+      (plainTextByTest[vt.id] ?? vt.plainTextContent ?? '').trim() !== '',
+  ).length;
+  const progressTotal = paramProgress.total + narrativeTests.length;
+  const progressFilled = paramProgress.filled + narrativeFilled;
+  const progress = {
+    filled: progressFilled,
+    total: progressTotal,
+    percent: progressTotal === 0 ? 0 : Math.round((progressFilled / progressTotal) * 100),
+  };
+
+  const isNarrativeFilled = (vt: VisitTestDetail): boolean =>
+    vt.reportType === 'PLAIN_TEXT' &&
+    (plainTextByTest[vt.id] ?? vt.plainTextContent ?? '').trim().length > 0;
 
   const updateValue = (visitTestId: string, resultId: string, value: string) => {
     setDirty(true);
@@ -92,7 +122,44 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
     setTests((prev) => prev.map((vt) => (vt.id === visitTestId ? { ...vt, remarks } : vt)));
   };
 
-  const handleSaveAll = async (forceComplete: boolean = markAllComplete): Promise<VisitDetail> => {
+  const updatePlainText = (visitTestId: string, content: string) => {
+    setDirty(true);
+    setPlainTextByTest((prev) => ({ ...prev, [visitTestId]: content }));
+    setModifiedPlainTextIds((prev) => ({ ...prev, [visitTestId]: true }));
+    setTests((prev) =>
+      prev.map((vt) => (vt.id === visitTestId ? { ...vt, plainTextContent: content } : vt)),
+    );
+  };
+
+  const handleTogglePageBreak = async (vt: VisitTestDetail) => {
+    setTogglingPageBreakId(vt.id);
+    setError(null);
+    try {
+      const updated = await labApi.updateVisitTestPageBreak(detail.id, vt.id, !vt.startOnNewPage);
+      setDetail(updated);
+      setTests((prev) =>
+        updated.visitTests.map((serverVt) => {
+          const localVt = prev.find((x) => x.id === serverVt.id);
+          if (!localVt) return applyDerivedAndFlags(serverVt);
+          return {
+            ...serverVt,
+            remarks: localVt.remarks,
+            plainTextContent: localVt.plainTextContent,
+            results: localVt.results,
+          };
+        }),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to update page break setting');
+    } finally {
+      setTogglingPageBreakId(null);
+    }
+  };
+
+  const handleSaveAll = async (
+    forceComplete: boolean = markAllComplete,
+    explicitCompleteIds: string[] = [],
+  ): Promise<VisitDetail> => {
     setSaving(true);
     setError(null);
     try {
@@ -100,14 +167,25 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
       if (unlocked.length === 0) {
         return detail;
       }
-      const updates = unlocked.map((vt) => ({
-        visitTestId: vt.id,
-        remarks: vt.remarks,
-        results: vt.results.map((r) => ({ resultId: r.id, value: r.value, note: r.note })),
-      }));
+      const updates = unlocked.map((vt) => {
+        const plainTextContent =
+          vt.reportType === 'PLAIN_TEXT'
+            ? (plainTextByTest[vt.id] ?? vt.plainTextContent ?? '')
+            : undefined;
+        const shouldCompleteNarrative =
+          vt.reportType === 'PLAIN_TEXT' &&
+          (plainTextContent ?? '').trim().length > 0 &&
+          (Boolean(modifiedPlainTextIds[vt.id]) || explicitCompleteIds.includes(vt.id));
+        return {
+          visitTestId: vt.id,
+          remarks: vt.remarks,
+          ...(vt.reportType === 'PLAIN_TEXT' ? { plainTextContent } : {}),
+          ...(shouldCompleteNarrative ? { status: 'completed' as const } : {}),
+          results: vt.results.map((r) => ({ resultId: r.id, value: r.value, note: r.note })),
+        };
+      });
       const saved = await labApi.saveVisitResults(detail.id, updates, forceComplete);
-      setDetail(saved);
-      setTests(saved.visitTests);
+      syncFromVisit(saved);
       setDirty(false);
       return saved;
     } catch (e) {
@@ -124,8 +202,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
     try {
       await handleSaveAll(false);
       const approved = await labApi.approveVisitTests(detail.id);
-      setDetail(approved);
-      setTests(approved.visitTests);
+      syncFromVisit(approved);
       setDirty(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Approval failed');
@@ -139,8 +216,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
     setError(null);
     try {
       const updated = await labApi.unapproveVisitTest(detail.id, visitTestId);
-      setDetail(updated);
-      setTests(updated.visitTests);
+      syncFromVisit(updated);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to unapprove test');
     } finally {
@@ -184,7 +260,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
       </div>
 
       {/* Expandable Test Cards */}
-      {tests.map((vt) => {
+      {tests.map((vt, idx) => {
         const isOpen = Boolean(expanded[vt.id]);
         const valuesById: Record<string, string> = {};
         vt.results.forEach((r) => {
@@ -199,9 +275,14 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
         return (
           <div key={vt.id} className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 flex items-center justify-between gap-3 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">{vt.groupCode}</span>
                 <span className="font-semibold text-slate-900">{vt.groupName}</span>
+                {vt.reportType === 'PLAIN_TEXT' && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
+                    Narrative
+                  </span>
+                )}
                 <span
                   className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${
                     vt.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
@@ -216,7 +297,26 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
                 )}
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {idx > 0 && (
+                  <label
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                      vt.startOnNewPage
+                        ? 'border-blue-200 bg-blue-50 text-blue-700'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    } ${saving || togglingPageBreakId === vt.id ? 'opacity-60 pointer-events-none' : ''}`}
+                    title="Start this test on a new page when printing"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(vt.startOnNewPage)}
+                      disabled={saving || togglingPageBreakId === vt.id}
+                      onChange={() => handleTogglePageBreak(vt)}
+                      className="rounded border-slate-300"
+                    />
+                    <span>{togglingPageBreakId === vt.id ? 'Updating...' : 'Start on new page'}</span>
+                  </label>
+                )}
                 {vt.approved ? (
                   <button
                     onClick={() => handleUnapproveTest(vt.id)}
@@ -224,13 +324,16 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
                   >
                     <Unlock className="w-3 h-3" /> Unapprove to Edit
                   </button>
-                ) : vt.status === 'completed' ? (
+                ) : vt.status === 'completed' || isNarrativeFilled(vt) ? (
                   <button
                     onClick={async () => {
-                      await handleSaveAll(false);
-                      const updated = await labApi.approveVisitTests(detail.id, [vt.id]);
-                      setDetail(updated);
-                      setTests(updated.visitTests);
+                      try {
+                        await handleSaveAll(false, [vt.id]);
+                        const updated = await labApi.approveVisitTests(detail.id, [vt.id]);
+                        syncFromVisit(updated);
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : 'Approval failed');
+                      }
                     }}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-medium hover:bg-emerald-100"
                   >
@@ -263,45 +366,68 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
                     <span>This test report is signed & locked. Click <strong>Unapprove to Edit</strong> to modify values.</span>
                   </div>
                 )}
-                {dlcCheck.active && !dlcCheck.valid && (
-                  <div className="px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>Differential Leucocyte Count (DLC) total is <strong>{dlcCheck.sum}%</strong> (expected 100%).</span>
+                {vt.reportType === 'PLAIN_TEXT' ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-medium text-slate-700">
+                        Narrative / Plain Text Report
+                      </label>
+                      <span className="text-[11px] text-slate-500">
+                        Tip: wrap headings or emphasis in <code className="px-1 py-0.5 bg-slate-100 rounded font-mono">**Bold**</code>
+                      </span>
+                    </div>
+                    <textarea
+                      rows={8}
+                      value={plainTextByTest[vt.id] ?? vt.plainTextContent ?? ''}
+                      disabled={vt.approved}
+                      onChange={(e) => updatePlainText(vt.id, e.target.value)}
+                      placeholder="Enter narrative findings, culture & sensitivity report, or descriptive interpretation..."
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono bg-white disabled:bg-slate-50 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    />
                   </div>
+                ) : (
+                  <>
+                    {dlcCheck.active && !dlcCheck.valid && (
+                      <div className="px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>Differential Leucocyte Count (DLC) total is <strong>{dlcCheck.sum}%</strong> (expected 100%).</span>
+                      </div>
+                    )}
+
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-[11px] font-semibold uppercase text-slate-400 border-b border-slate-100">
+                          <th className="pb-2 w-[36%]">Test Name</th>
+                          <th className="pb-2 w-[28%]">Value</th>
+                          <th className="pb-2 w-[12%]">Unit</th>
+                          <th className="pb-2 w-[18%]">Reference</th>
+                          <th className="pb-2 w-[6%]"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {vt.results.map((r) => {
+                          const showHeading = r.sectionHeading && r.sectionHeading !== lastHeading;
+                          if (showHeading) lastHeading = r.sectionHeading;
+                          const isDerived = Boolean(r.formula?.trim());
+
+                          return (
+                            <FragmentRow
+                              key={r.id}
+                              heading={showHeading ? r.sectionHeading : undefined}
+                              result={r}
+                              isDerived={isDerived}
+                              locked={vt.approved}
+                              noteOpen={Boolean(noteOpen[r.id] || r.note)}
+                              onToggleNote={() => setNoteOpen((n) => ({ ...n, [r.id]: !n[r.id] }))}
+                              onChangeValue={(val) => updateValue(vt.id, r.id, val)}
+                              onChangeNote={(note) => updateNote(vt.id, r.id, note)}
+                            />
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </>
                 )}
-
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-[11px] font-semibold uppercase text-slate-400 border-b border-slate-100">
-                      <th className="pb-2 w-[36%]">Test Name</th>
-                      <th className="pb-2 w-[28%]">Value</th>
-                      <th className="pb-2 w-[12%]">Unit</th>
-                      <th className="pb-2 w-[18%]">Reference</th>
-                      <th className="pb-2 w-[6%]"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {vt.results.map((r) => {
-                      const showHeading = r.sectionHeading && r.sectionHeading !== lastHeading;
-                      if (showHeading) lastHeading = r.sectionHeading;
-                      const isDerived = Boolean(r.formula?.trim());
-
-                      return (
-                        <FragmentRow
-                          key={r.id}
-                          heading={showHeading ? r.sectionHeading : undefined}
-                          result={r}
-                          isDerived={isDerived}
-                          locked={vt.approved}
-                          noteOpen={Boolean(noteOpen[r.id] || r.note)}
-                          onToggleNote={() => setNoteOpen((n) => ({ ...n, [r.id]: !n[r.id] }))}
-                          onChangeValue={(val) => updateValue(vt.id, r.id, val)}
-                          onChangeNote={(note) => updateNote(vt.id, r.id, note)}
-                        />
-                      );
-                    })}
-                  </tbody>
-                </table>
 
                 <div className="pt-2">
                   <label className="block text-xs font-medium text-slate-500 mb-1">Remarks / Impression</label>
@@ -335,7 +461,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
         </div>
 
         <div className="flex items-center gap-2.5">
-          {tests.some((t) => !t.approved && t.status === 'completed') && (
+          {tests.some((t) => !t.approved && (t.status === 'completed' || isNarrativeFilled(t))) && (
             <button
               onClick={handleApproveAll}
               disabled={saving}

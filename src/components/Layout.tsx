@@ -3,7 +3,9 @@ import {
   Activity,
   BarChart3,
   Box,
+  CalendarClock,
   ClipboardList,
+  FileSignature,
   FileText,
   FlaskConical,
   HelpCircle,
@@ -38,7 +40,9 @@ const MAIN_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: Home },
   { id: 'registration', label: 'Registration', icon: ClipboardList },
   { id: 'reports', label: 'Reports', icon: FileText },
+  { id: 'sign-requests', label: 'Sign requests', icon: FileSignature },
   { id: 'patients', label: 'Patients', icon: Users },
+  { id: 'bookings', label: 'Bookings', icon: CalendarClock },
 ];
 
 const CATALOGUE_NAV: NavItem[] = [

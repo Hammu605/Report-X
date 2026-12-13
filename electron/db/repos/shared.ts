@@ -4,6 +4,8 @@ import type {
   ParameterReferenceRange,
   Patient,
   RegisterVisitInput,
+  ReportType,
+  TaxMode,
   TestGroup,
   TestResultEntry,
   VisitListRow,
@@ -14,6 +16,7 @@ import type { SqliteStore } from '../sqliteStore';
 export interface SaveVisitResultInput {
   visitTestId: string;
   remarks?: string;
+  plainTextContent?: string;
   status?: 'pending' | 'completed';
   results: Array<{
     resultId: string;
@@ -26,6 +29,9 @@ export interface UpsertTestGroupInput {
   id?: string;
   code: string;
   name: string;
+  nameOnReport?: string;
+  reportType?: ReportType;
+  defaultPlainText?: string;
   category: string;
   mrp: number;
   partnerPrice: number;
@@ -229,6 +235,10 @@ export function recalculateVisitTotals(store: SqliteStore, visitId: string): voi
     items.map((i) => ({ unitPrice: Number(i.unit_price), itemDiscount: Number(i.item_discount) })),
     Number(visit.discount ?? 0),
     payments.map((p) => ({ amount: Number(p.amount), isRefund: Number(p.is_refund) === 1 })),
+    {
+      taxMode: (String(visit.tax_mode ?? 'exempt') as TaxMode),
+      taxPercent: Number(visit.tax_percent ?? 0),
+    },
   );
 
   const tests = store.queryAll<{ status: string }>(
@@ -243,8 +253,8 @@ export function recalculateVisitTotals(store: SqliteStore, visitId: string): voi
   }
 
   store.run(
-    'UPDATE visits SET subtotal = ?, total = ?, paid_amount = ?, status = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
-    [totals.subtotal, totals.total, totals.paidAmount, status, new Date().toISOString(), visitId],
+    'UPDATE visits SET subtotal = ?, tax_amount = ?, total = ?, paid_amount = ?, status = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
+    [totals.subtotal, totals.taxAmount, totals.total, totals.paidAmount, status, new Date().toISOString(), visitId],
   );
 }
 
@@ -261,9 +271,10 @@ export function createVisitTestFromGroup(
   const visitTestId = randomUUID();
   store.run(
     `INSERT INTO visit_tests (
-      id, visit_id, group_id, billing_item_id, group_code, group_name, category, sample_type, default_method, mrp,
+      id, visit_id, group_id, billing_item_id, group_code, group_name, name_on_report, report_type, plain_text_content,
+      start_on_new_page, category, sample_type, default_method, mrp,
       status, approved, sample_collected, remarks, created_at, updated_at, sync_dirty
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, ?, ?, ?, 1)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'pending', 0, 0, ?, ?, ?, 1)`,
     [
       visitTestId,
       visitId,
@@ -271,6 +282,9 @@ export function createVisitTestFromGroup(
       billingItemId,
       grp.code,
       grp.name,
+      grp.nameOnReport ?? '',
+      grp.reportType ?? 'PARAMETERS',
+      grp.defaultPlainText ?? '',
       grp.category,
       grp.sampleType,
       grp.defaultMethod ?? '',

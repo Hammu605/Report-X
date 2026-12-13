@@ -1,7 +1,23 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Download, HardDrive, ImagePlus, Save, ShieldCheck, Sliders, Upload } from 'lucide-react';
+import { ArrowRight, Download, HardDrive, ImagePlus, Receipt, Save, ShieldCheck, Sliders, Upload } from 'lucide-react';
 import { labApi } from '../lib/api';
-import type { AuditLogEntry, LabSettings, ReceiptFormat } from '../shared/types';
+import type { AuditLogEntry, LabSettings, ReceiptFormat, TaxMode } from '../shared/types';
+
+function clampGstPercent(val: number): number {
+  if (!Number.isFinite(val)) return 0;
+  return Math.min(100, Math.max(0, val));
+}
+
+function normalizeTaxSettings(s: LabSettings): LabSettings {
+  return {
+    ...s,
+    taxEnabled: Boolean(s.taxEnabled),
+    taxMode: s.taxMode ?? 'exempt',
+    gstPercent: clampGstPercent(Number(s.gstPercent ?? 0)),
+    gstin: s.gstin ?? '',
+    stateName: s.stateName ?? '',
+  };
+}
 
 interface SettingsPageProps {
   onOpenPageSetup?: () => void;
@@ -18,7 +34,7 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
   useEffect(() => {
     Promise.all([labApi.getSettings(), labApi.getRuntimeInfo(), labApi.listAuditLogs({ limit: 30 })])
       .then(([s, r, logs]) => {
-        setSettings(s);
+        setSettings(normalizeTaxSettings(s));
         setRuntime(r);
         setAuditLogs(logs);
       })
@@ -61,8 +77,16 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
     setMessage(null);
     setError(null);
     try {
-      const saved = await labApi.updateSettings(settings);
-      setSettings(saved);
+      const payload: LabSettings = {
+        ...settings,
+        taxEnabled: Boolean(settings.taxEnabled),
+        taxMode: settings.taxMode ?? 'exempt',
+        gstPercent: clampGstPercent(Number(settings.gstPercent ?? 0)),
+        gstin: (settings.gstin ?? '').trim().toUpperCase(),
+        stateName: (settings.stateName ?? '').trim(),
+      };
+      const saved = await labApi.updateSettings(payload);
+      setSettings(normalizeTaxSettings(saved));
       setMessage('Settings saved cleanly.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save settings');
@@ -290,6 +314,97 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
         </div>
       </div>
 
+      {/* Billing & Tax (GST) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <div className="flex items-center gap-2">
+          <Receipt className="w-4 h-4 text-blue-600" />
+          <h2 className="font-semibold text-slate-900 text-sm">Billing & Tax (GST)</h2>
+        </div>
+
+        <label className="flex items-center gap-2.5 text-xs font-medium text-slate-700 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50/60">
+          <input
+            type="checkbox"
+            checked={Boolean(settings.taxEnabled)}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setSettings((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      taxEnabled: checked,
+                      taxMode:
+                        checked && (!prev.taxMode || prev.taxMode === 'exempt')
+                          ? 'exclusive'
+                          : prev.taxMode,
+                      gstPercent:
+                        checked && (!prev.gstPercent || prev.gstPercent <= 0)
+                          ? 18
+                          : prev.gstPercent,
+                    }
+                  : prev,
+              );
+            }}
+          />
+          Enable Tax / GST on Bills & Receipts
+        </label>
+        {settings.taxEnabled && settings.taxMode === 'exempt' && (
+          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+            Tax Mode is currently set to Exempt — select Exclusive or Inclusive to apply GST to new visits.
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Tax Mode</label>
+            <select
+              value={settings.taxMode ?? 'exempt'}
+              onChange={(e) => update('taxMode', e.target.value as TaxMode)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+            >
+              <option value="exempt">Exempt / No GST</option>
+              <option value="exclusive">Exclusive (added on top of subtotal)</option>
+              <option value="inclusive">Inclusive (included in MRP)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">GST Rate (%)</label>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step="0.5"
+              value={settings.gstPercent ?? 0}
+              onChange={(e) => update('gstPercent', clampGstPercent(Number(e.target.value)))}
+              placeholder="e.g. 5, 12, 18"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">GSTIN</label>
+            <input
+              type="text"
+              value={settings.gstin ?? ''}
+              onChange={(e) => update('gstin', e.target.value.toUpperCase())}
+              placeholder="03AABCU9603R1ZM"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono uppercase"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Place of Supply / State Name</label>
+            <input
+              type="text"
+              value={settings.stateName ?? ''}
+              onChange={(e) => update('stateName', e.target.value)}
+              placeholder="e.g. Punjab"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Numbering & Local Data Backup */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
         <h2 className="font-semibold text-slate-900 text-sm">Numbering & Local Data Backup</h2>
@@ -349,7 +464,7 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
                       labApi.getSettings(),
                       labApi.listAuditLogs({ limit: 30 }),
                     ]);
-                    setSettings(fresh);
+                    setSettings(normalizeTaxSettings(fresh));
                     setAuditLogs(logs);
                   }
                 } catch (e) {

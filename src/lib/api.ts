@@ -1,6 +1,7 @@
 import type {
   AnalyticsSummary,
   AuditLogEntry,
+  BookingRow,
   DashboardStats,
   Gender,
   GlobalSearchResult,
@@ -13,6 +14,7 @@ import type {
   Referer,
   RefererCommissionRow,
   RegisterVisitInput,
+  SignRequestRow,
   TestGroup,
   TestPackage,
   VisitDetail,
@@ -83,13 +85,17 @@ export interface LabApiBridge {
     updates: Array<{
       visitTestId: string;
       remarks?: string;
+      plainTextContent?: string;
       status?: 'pending' | 'completed';
       results: Array<{ resultId: string; value: string; note?: string }>;
     }>,
     markAllComplete: boolean,
   ): Promise<VisitDetail>;
-  approveVisitTests(visitId: string, visitTestIds?: string[]): Promise<VisitDetail>;
+  approveVisitTests(visitId: string, visitTestIds?: string[], approverName?: string): Promise<VisitDetail>;
   unapproveVisitTest(visitId: string, visitTestId: string): Promise<VisitDetail>;
+  updateVisitTestPageBreak(visitId: string, visitTestId: string, startOnNewPage: boolean): Promise<VisitDetail>;
+  listSignRequests(filter?: 'pending' | 'signed' | 'all'): Promise<SignRequestRow[]>;
+  listBookings(filter?: 'scheduled' | 'collected' | 'completed' | 'all'): Promise<BookingRow[]>;
 
   listAuditLogs(filters?: { entityId?: string; limit?: number }): Promise<AuditLogEntry[]>;
 
@@ -97,6 +103,9 @@ export interface LabApiBridge {
   syncSeedCatalogue(): Promise<{ addedGroups: number; addedPackages: number; totalGroups: number }>;
   upsertTestGroup(input: unknown): Promise<TestGroup>;
   deleteTestGroup(id: string): Promise<void>;
+  bulkUpdateTestGroups(
+    updates: Array<{ id: string; name: string; nameOnReport?: string; mrp: number; partnerPrice: number; active: boolean }>,
+  ): Promise<number>;
   listTestCategories(): Promise<Array<{ id: string; name: string; sortOrder: number }>>;
   upsertTestCategory(name: string): Promise<{ id: string; name: string; sortOrder: number }>;
 

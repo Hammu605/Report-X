@@ -2,7 +2,9 @@ export type AppRoute =
   | 'dashboard'
   | 'registration'
   | 'reports'
+  | 'sign-requests'
   | 'patients'
+  | 'bookings'
   | 'patient-detail'
   | 'fill-report'
   | 'sample-collection'
@@ -55,7 +57,9 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   dashboard: 'Dashboard',
   registration: 'New Registration',
   reports: 'Reports',
+  'sign-requests': 'Sign Requests',
   patients: 'Patients',
+  bookings: 'Bookings',
   'patient-detail': 'Patient Detail',
   'fill-report': 'Fill Report',
   'sample-collection': 'Sample Collection',

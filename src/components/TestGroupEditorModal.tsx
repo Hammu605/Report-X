@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import { daysToDisplayAgeUnit, displayAgeUnitToDays } from '../lib/ageRangeUnits';
 import { validateTestGroupInput } from '../lib/catalogueValidation';
-import type { AgeUnit, ParameterInputType, RangeGender, TestGroup } from '../shared/types';
+import type { AgeUnit, ParameterInputType, RangeGender, ReportType, TestGroup } from '../shared/types';
 
 interface EditableRange {
   id?: string;
@@ -57,6 +57,10 @@ export default function TestGroupEditorModal({
 }: TestGroupEditorModalProps) {
   const [code, setCode] = useState(initial?.code ?? '');
   const [name, setName] = useState(initial?.name ?? '');
+  const [nameOnReport, setNameOnReport] = useState(initial?.nameOnReport ?? '');
+  const [reportType, setReportType] = useState<ReportType>(initial?.reportType ?? 'PARAMETERS');
+  const [defaultPlainText, setDefaultPlainText] = useState(initial?.defaultPlainText ?? '');
+  const [active, setActive] = useState(initial?.active ?? true);
   const [category, setCategory] = useState(initial?.category ?? 'Biochemistry Report');
   const [mrp, setMrp] = useState(String(initial?.mrp ?? 0));
   const [partnerPrice, setPartnerPrice] = useState(String(initial?.partnerPrice ?? 0));
@@ -169,10 +173,14 @@ export default function TestGroupEditorModal({
       }),
     }));
 
+    const effectiveParams = reportType === 'PLAIN_TEXT' ? [] : normalizedParams;
     const validationErr = validateTestGroupInput({
       code,
       name,
-      parameters: normalizedParams,
+      reportType,
+      mrp: Number(mrp),
+      partnerPrice: Number(partnerPrice),
+      parameters: effectiveParams,
     });
     if (validationErr) {
       setError(validationErr);
@@ -186,14 +194,17 @@ export default function TestGroupEditorModal({
         id: initial?.id,
         code: code.trim(),
         name: name.trim(),
+        nameOnReport: nameOnReport.trim(),
+        reportType,
+        defaultPlainText: reportType === 'PLAIN_TEXT' ? defaultPlainText.trim() : '',
         category: category.trim(),
         mrp: Number(mrp) || 0,
         partnerPrice: Number(partnerPrice) || 0,
         sampleType: sampleType.trim(),
         defaultMethod: defaultMethod.trim(),
         defaultRemarks: defaultRemarks.trim(),
-        active: true,
-        parameters: normalizedParams,
+        active,
+        parameters: effectiveParams,
       });
       onClose();
     } catch (e) {
@@ -245,6 +256,42 @@ export default function TestGroupEditorModal({
                 ))}
               </datalist>
             </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-600 mb-1">Name on Report (Print Title)</label>
+              <input
+                value={nameOnReport}
+                onChange={(e) => setNameOnReport(e.target.value)}
+                placeholder="(defaults to Test Name)"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-600 mb-1">Report Format</label>
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setReportType('PARAMETERS')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    reportType === 'PARAMETERS'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Parameter Table
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportType('PLAIN_TEXT')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    reportType === 'PLAIN_TEXT'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Plain Text / Narrative
+                </button>
+              </div>
+            </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">MRP (₹)</label>
               <input type="number" value={mrp} onChange={(e) => setMrp(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
@@ -270,9 +317,41 @@ export default function TestGroupEditorModal({
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
               />
             </div>
+            {initial && (
+              <div className="sm:col-span-4">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={(e) => setActive(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  Active in catalogue (uncheck to archive)
+                </label>
+              </div>
+            )}
           </div>
 
-          <div className="space-y-3">
+          {reportType === 'PLAIN_TEXT' ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block font-semibold text-slate-900 text-sm">
+                  Default Narrative Template
+                </label>
+                <span className="text-[11px] text-slate-500">
+                  Use <code className="px-1 py-0.5 bg-slate-100 rounded font-mono">**bold**</code> for headings/labels
+                </span>
+              </div>
+              <textarea
+                rows={8}
+                value={defaultPlainText}
+                onChange={(e) => setDefaultPlainText(e.target.value)}
+                placeholder={'Default Narrative Template — use **bold** for headings/labels, e.g. **Organism Isolated:**'}
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              />
+            </div>
+          ) : (
+            <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-slate-900 text-sm">Parameters & Age/Gender Reference Ranges</h3>
               <button
@@ -606,7 +685,8 @@ export default function TestGroupEditorModal({
                 </div>
               </div>
             ))}
-          </div>
+            </div>
+          )}
         </div>
 
         <div className="px-5 py-3.5 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">

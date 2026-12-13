@@ -8,6 +8,7 @@ import type {
   ParameterReferenceRange,
   PaymentInput,
   ResultFlag,
+  TaxMode,
   TestParameter,
   VisitTotals,
   WestgardStatus,
@@ -245,6 +246,7 @@ export function calculateVisitTotals(
   items: BillingLineInput[],
   visitDiscount: number,
   payments: PaymentInput[],
+  taxConfig?: { taxMode?: TaxMode; taxPercent?: number },
 ): VisitTotals {
   let subtotal = 0;
   let itemDiscounts = 0;
@@ -256,7 +258,20 @@ export function calculateVisitTotals(
   }
   const afterItemDiscounts = Math.max(0, subtotal - itemDiscounts);
   const safeVisitDiscount = Math.min(afterItemDiscounts, Math.max(0, Number(visitDiscount) || 0));
-  const total = Math.max(0, Math.round((afterItemDiscounts - safeVisitDiscount) * 100) / 100);
+  const netTaxable = Math.max(0, Math.round((afterItemDiscounts - safeVisitDiscount) * 100) / 100);
+
+  const taxMode: TaxMode = taxConfig?.taxMode ?? 'exempt';
+  const gstPct = Math.max(0, Math.min(100, Number(taxConfig?.taxPercent) || 0));
+  let taxAmount = 0;
+  let total = netTaxable;
+  if (taxMode === 'exclusive' && gstPct > 0) {
+    taxAmount = Math.round(((netTaxable * gstPct) / 100) * 100) / 100;
+    total = Math.round((netTaxable + taxAmount) * 100) / 100;
+  } else if (taxMode === 'inclusive' && gstPct > 0) {
+    const base = netTaxable / (1 + gstPct / 100);
+    taxAmount = Math.round((netTaxable - base) * 100) / 100;
+    total = netTaxable;
+  }
 
   let paidAmount = 0;
   for (const p of payments) {
@@ -270,6 +285,7 @@ export function calculateVisitTotals(
     subtotal: Math.round(subtotal * 100) / 100,
     itemDiscounts: Math.round(itemDiscounts * 100) / 100,
     visitDiscount: Math.round(safeVisitDiscount * 100) / 100,
+    taxAmount,
     total,
     paidAmount,
     balance,

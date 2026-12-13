@@ -11,7 +11,11 @@ describe('v1.2 comprehensive test catalogue and abnormal typography formatter', 
     for (const g of SEED_TEST_GROUPS) {
       expect(groupCodes.has(g.code)).toBe(false);
       groupCodes.add(g.code);
-      expect(g.parameters.length).toBeGreaterThanOrEqual(1);
+      if (g.reportType === 'PLAIN_TEXT') {
+        expect((g.defaultPlainText ?? '').trim().length).toBeGreaterThanOrEqual(10);
+      } else {
+        expect(g.parameters.length).toBeGreaterThanOrEqual(1);
+      }
       const paramCodes = new Set<string>();
       for (const p of g.parameters) {
         expect(paramCodes.has(p.code)).toBe(false);
