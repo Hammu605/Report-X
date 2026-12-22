@@ -97,7 +97,7 @@ export class SettingsRepo {
     return this.store.syncSeedCatalogue();
   }
 
-  updateSettings(patch: Partial<LabSettings>): LabSettings {
+  updateSettings(patch: Partial<LabSettings>, opts?: { skipPersist?: boolean }): LabSettings {
     const current = this.getSettings();
     const merged: LabSettings = { ...current, ...patch, updatedAt: new Date().toISOString() };
     if (patch.watermarkMode !== undefined && patch.watermarkEnabled === undefined) {
@@ -217,7 +217,9 @@ export class SettingsRepo {
         merged.id,
       ],
     );
-    this.store.persist();
+    if (!opts?.skipPersist) {
+      this.store.persist();
+    }
     return this.getSettings();
   }
 }

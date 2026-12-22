@@ -6,6 +6,7 @@ import SignatureTab from '../components/pageSetup/SignatureTab';
 import { parseInvoiceState, parseSignatoriesState } from '../components/pageSetup/stateHelpers';
 import WatermarkTab from '../components/pageSetup/WatermarkTab';
 import { labApi } from '../lib/api';
+import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { getSamplePreviewVisit } from '../lib/pageSetupPreview';
 import { buildReportPrintHtml } from '../shared/printTemplates';
 import type { InvoiceHeaderConfig, LabSettings, PageSetupSignatory } from '../shared/types';
@@ -99,6 +100,7 @@ export default function PageSetupPage({ embedded = false, initialSettings, onSav
       setSavedBaseline(saved);
       setDraft(saved);
       setMessage('Page Setup saved.');
+      scheduleBackgroundSync();
       onSaved?.(saved);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save Page Setup');

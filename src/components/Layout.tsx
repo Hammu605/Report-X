@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   BarChart3,
   Box,
   CalendarClock,
   ClipboardList,
+  Cloud,
+  CloudOff,
   FileSignature,
   FileText,
   FlaskConical,
@@ -13,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Sliders,
@@ -20,6 +23,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
+import { getCloudSyncSnapshot, subscribeCloudSync, syncNow, type CloudSyncSnapshot } from '../lib/firebaseSync';
 import type { AppRoute } from '../lib/format';
 
 interface LayoutProps {
@@ -61,6 +65,9 @@ const MANAGEMENT_NAV: NavItem[] = [
 export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortable, children }: LayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [cloud, setCloud] = useState<CloudSyncSnapshot>(() => getCloudSyncSnapshot());
+
+  useEffect(() => subscribeCloudSync(setCloud), []);
 
   const isActive = (id: AppRoute) => {
     if (id === 'patients' && (activeRoute === 'patient-detail' || activeRoute === 'fill-report')) {
@@ -172,6 +179,46 @@ export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortab
           </button>
 
           <div className="flex items-center gap-3 relative">
+            <button
+              type="button"
+              onClick={() => (cloud.user ? syncNow('topbar').catch(() => onNavigate('settings')) : onNavigate('settings'))}
+              title={
+                cloud.lastError
+                  ? `Sync issue: ${cloud.lastError}`
+                  : !cloud.online
+                    ? 'Offline — changes saved locally'
+                    : cloud.user
+                      ? `Synced with ${cloud.user.email} — click to sync now`
+                      : 'Connect Gmail for Multi-PC Cloud Sync'
+              }
+              className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                cloud.lastError
+                  ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                  : !cloud.online
+                    ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                    : cloud.user
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {cloud.syncing ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : cloud.user && cloud.online && !cloud.lastError ? (
+                <Cloud className="w-3.5 h-3.5" />
+              ) : (
+                <CloudOff className="w-3.5 h-3.5" />
+              )}
+              <span className="max-w-[140px] truncate">
+                {cloud.syncing
+                  ? 'Syncing...'
+                  : !cloud.online
+                    ? 'Offline'
+                    : cloud.user
+                      ? cloud.user.email
+                      : 'Connect Gmail'}
+              </span>
+            </button>
+
             <button
               onClick={() => onNavigate('registration')}
               className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg shadow-sm transition-colors"

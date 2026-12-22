@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import GlobalSearchModal from './components/GlobalSearchModal';
 import Layout from './components/Layout';
 import { labApi } from './lib/api';
+import { initCloudSync, subscribeRemotePullApplied } from './lib/firebaseSync';
 import type { AppRoute } from './lib/format';
 import AnalyticsPage from './pages/AnalyticsPage';
 import BookingsPage from './pages/BookingsPage';
@@ -27,6 +28,14 @@ export default function App() {
   const [startWithHomeBooking, setStartWithHomeBooking] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [isPortable, setIsPortable] = useState(false);
+  const [syncRevision, setSyncRevision] = useState(0);
+
+  useEffect(() => {
+    initCloudSync();
+    return subscribeRemotePullApplied(() => {
+      setSyncRevision((n) => n + 1);
+    });
+  }, []);
 
   useEffect(() => {
     labApi
@@ -160,7 +169,23 @@ export default function App() {
       onOpenSearch={() => setSearchOpen(true)}
       isPortable={isPortable}
     >
-      {renderPage()}
+      <div
+        key={
+          route === 'registration' ||
+          route === 'fill-report' ||
+          route === 'page-setup' ||
+          route === 'patient-detail' ||
+          route === 'settings' ||
+          route === 'test-groups' ||
+          route === 'test-packages' ||
+          route === 'referers' ||
+          route === 'qc-logs'
+            ? route
+            : `${route}-${syncRevision}`
+        }
+      >
+        {renderPage()}
+      </div>
       <GlobalSearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}

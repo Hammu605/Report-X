@@ -1,8 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type {
   Gender,
   ParameterReferenceRange,
   Patient,
+  RecentHistoryItem,
+  RecentHistoryMap,
+  RecentHistoryScope,
   RegisterVisitInput,
   ReportType,
   TaxMode,
@@ -10,6 +13,7 @@ import type {
   TestResultEntry,
   VisitListRow,
 } from '../../../src/shared/types';
+import { RECENT_HISTORY_MAX_ITEMS } from '../../../src/shared/firebaseConfig';
 import { ageToDays, calculateVisitTotals, resolveReferenceRange } from '../../../src/shared/calculations';
 import type { SqliteStore } from '../sqliteStore';
 
@@ -106,7 +110,130 @@ export const BACKUP_TABLES = [
   'audit_logs',
   'qc_controls',
   'qc_entries',
+  'recent_history',
 ] as const;
+
+export function generateReportToken(): string {
+  return randomBytes(18).toString('base64url');
+}
+
+export function recordRecentHistory(
+  store: SqliteStore,
+  scope: RecentHistoryScope,
+  rawValue: string | null | undefined,
+  maxItems = RECENT_HISTORY_MAX_ITEMS,
+): void {
+  const clean = String(rawValue ?? '').trim();
+  if (!clean) return;
+  if (scope === 'referred_by' && clean.toUpperCase() === 'SELF') return;
+
+  const usedAt = new Date().toISOString();
+  store.run('DELETE FROM recent_history WHERE scope = ? AND LOWER(value) = LOWER(?)', [scope, clean]);
+  store.run('INSERT INTO recent_history (scope, value, used_at) VALUES (?, ?, ?)', [scope, clean, usedAt]);
+  store.run(
+    `DELETE FROM recent_history
+     WHERE scope = ?
+       AND value NOT IN (
+         SELECT value FROM recent_history
+         WHERE scope = ?
+         ORDER BY used_at DESC, rowid DESC
+         LIMIT ?
+       )`,
+    [scope, scope, maxItems],
+  );
+}
+
+export function listRecentHistory(
+  store: SqliteStore,
+  scope: RecentHistoryScope,
+  maxItems = RECENT_HISTORY_MAX_ITEMS,
+): string[] {
+  return store
+    .queryAll<{ value: string }>(
+      'SELECT value FROM recent_history WHERE scope = ? ORDER BY used_at DESC, rowid DESC LIMIT ?',
+      [scope, maxItems],
+    )
+    .map((r) => String(r.value));
+}
+
+export function getRecentHistoryMap(
+  store: SqliteStore,
+  maxItems = RECENT_HISTORY_MAX_ITEMS,
+): RecentHistoryMap {
+  const scopes: RecentHistoryScope[] = [
+    'referred_by',
+    'doctor_name',
+    'collection_slot',
+    'collection_address',
+    'collected_by',
+    'remarks',
+  ];
+  const out: RecentHistoryMap = {};
+  for (const scope of scopes) {
+    out[scope] = store
+      .queryAll<{ value: string; used_at: string }>(
+        'SELECT value, used_at FROM recent_history WHERE scope = ? ORDER BY used_at DESC, rowid DESC LIMIT ?',
+        [scope, maxItems],
+      )
+      .map((r) => ({ value: String(r.value), usedAt: String(r.used_at) }));
+  }
+  return out;
+}
+
+export function mergeRecentHistoryMap(
+  store: SqliteStore,
+  incoming: RecentHistoryMap,
+  maxItems = RECENT_HISTORY_MAX_ITEMS,
+): number {
+  let changed = 0;
+  const scopes = Object.keys(incoming) as RecentHistoryScope[];
+  for (const scope of scopes) {
+    const remoteItems = incoming[scope];
+    if (!Array.isArray(remoteItems) || remoteItems.length === 0) continue;
+
+    const existing = store.queryAll<{ value: string; used_at: string }>(
+      'SELECT value, used_at FROM recent_history WHERE scope = ? ORDER BY used_at DESC, value ASC LIMIT ?',
+      [scope, maxItems],
+    );
+    const mergedByKey = new Map<string, RecentHistoryItem>();
+    for (const row of existing) {
+      mergedByKey.set(row.value.toLowerCase(), { value: String(row.value), usedAt: String(row.used_at) });
+    }
+    for (const item of remoteItems) {
+      const clean = String(item?.value ?? '').trim();
+      if (!clean) continue;
+      if (scope === 'referred_by' && clean.toUpperCase() === 'SELF') continue;
+      const usedAt = String(item.usedAt || '');
+      const key = clean.toLowerCase();
+      const cur = mergedByKey.get(key);
+      if (!cur || usedAt > cur.usedAt) {
+        mergedByKey.set(key, { value: clean, usedAt });
+      }
+    }
+
+    const sorted = Array.from(mergedByKey.values())
+      .sort((a, b) => b.usedAt.localeCompare(a.usedAt) || a.value.localeCompare(b.value))
+      .slice(0, maxItems);
+
+    const unchanged =
+      sorted.length === existing.length &&
+      sorted.every(
+        (s, idx) => s.value === existing[idx].value && s.usedAt === String(existing[idx].used_at),
+      );
+    if (unchanged) continue;
+
+    changed += 1;
+    store.run('DELETE FROM recent_history WHERE scope = ?', [scope]);
+    for (const item of sorted) {
+      store.run('INSERT INTO recent_history (scope, value, used_at) VALUES (?, ?, ?)', [
+        scope,
+        item.value,
+        item.usedAt,
+      ]);
+    }
+  }
+  return changed;
+}
 
 export function toLocalIso(d: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');

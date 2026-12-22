@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import RecentComboboxInput from './RecentComboboxInput';
 import { labApi } from '../lib/api';
+import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import type { AgeUnit, Gender, Referer, VisitDetail } from '../shared/types';
 
 interface EditPatientModalProps {
@@ -22,7 +24,12 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
   const [address, setAddress] = useState(detail.patientSnapshot.address ?? '');
   const [careOf, setCareOf] = useState(detail.patientSnapshot.careOf ?? '');
   const [refererId, setRefererId] = useState(detail.refererId ?? '');
+  const [refererInput, setRefererInput] = useState(detail.refererName || 'SELF');
   const [doctorName, setDoctorName] = useState(detail.doctorName ?? '');
+  const [recentReferers, setRecentReferers] = useState<string[]>([]);
+  const [recentDoctors, setRecentDoctors] = useState<string[]>([]);
+  const [recentSlots, setRecentSlots] = useState<string[]>([]);
+  const [recentAddresses, setRecentAddresses] = useState<string[]>([]);
   const [isHomeCollection, setIsHomeCollection] = useState(Boolean(detail.isHomeCollection));
   const [collectionSlot, setCollectionSlot] = useState(detail.collectionSlot ?? '');
   const [collectionAddress, setCollectionAddress] = useState(detail.collectionAddress ?? '');
@@ -31,8 +38,39 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
 
   useEffect(() => {
     if (!open) return;
-    labApi.listReferers().then(setReferers).catch(() => {});
-  }, [open]);
+    setTitle(detail.patientSnapshot.title ?? '');
+    setFullName(detail.patientSnapshot.fullName);
+    setAge(String(detail.patientSnapshot.age));
+    setAgeUnit(detail.patientSnapshot.ageUnit);
+    setGender(detail.patientSnapshot.gender);
+    setMobile(detail.patientSnapshot.mobile ?? '');
+    setEmail(detail.patientSnapshot.email ?? '');
+    setAddress(detail.patientSnapshot.address ?? '');
+    setCareOf(detail.patientSnapshot.careOf ?? '');
+    setRefererId(detail.refererId ?? '');
+    setRefererInput(detail.refererName || 'SELF');
+    setDoctorName(detail.doctorName ?? '');
+    setIsHomeCollection(Boolean(detail.isHomeCollection));
+    setCollectionSlot(detail.collectionSlot ?? '');
+    setCollectionAddress(detail.collectionAddress ?? '');
+    setError(null);
+
+    Promise.all([
+      labApi.listReferers(),
+      labApi.listRecentHistory('referred_by'),
+      labApi.listRecentHistory('doctor_name'),
+      labApi.listRecentHistory('collection_slot'),
+      labApi.listRecentHistory('collection_address'),
+    ])
+      .then(([refs, recRef, recDoc, recSlot, recAddr]) => {
+        setReferers(refs);
+        setRecentReferers(recRef);
+        setRecentDoctors(recDoc);
+        setRecentSlots(recSlot);
+        setRecentAddresses(recAddr);
+      })
+      .catch(() => {});
+  }, [open, detail]);
 
   if (!open) return null;
 
@@ -55,11 +93,16 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
         address: address.trim(),
         careOf: careOf.trim(),
         refererId,
+        customRefererName:
+          !refererId && refererInput.trim() && refererInput.trim().toUpperCase() !== 'SELF'
+            ? refererInput.trim()
+            : undefined,
         doctorName: doctorName.trim(),
         isHomeCollection,
         collectionSlot: collectionSlot.trim(),
         collectionAddress: collectionAddress.trim(),
       });
+      scheduleBackgroundSync();
       onSaved(updated);
       onClose();
     } catch (e) {
@@ -157,28 +200,33 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
           </div>
           <div className="col-span-6">
             <label className="block text-xs font-medium text-slate-600 mb-1">Referred By</label>
-            <select
-              value={refererId}
-              onChange={(e) => {
-                const id = e.target.value;
+            <RecentComboboxInput
+              value={refererInput}
+              onChange={(txt) => {
+                const matched = referers.find((r) => r.name.toLowerCase() === txt.trim().toLowerCase());
+                setRefererId(matched ? matched.id : '');
+                setRefererInput(txt);
+                if (matched) setDoctorName(matched.name);
+              }}
+              defaultOption={{ label: 'SELF', value: 'SELF' }}
+              extraOptions={referers.map((r) => ({ label: r.name, value: r.id, subLabel: r.clinic }))}
+              onSelectExtra={(id) => {
                 setRefererId(id);
                 const ref = referers.find((r) => r.id === id);
+                setRefererInput(ref ? ref.name : 'SELF');
                 setDoctorName(ref ? ref.name : '');
               }}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-            >
-              <option value="">SELF</option>
-              {referers.map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </select>
+              recentItems={recentReferers}
+              placeholder="SELF or type Doctor / Lab..."
+            />
           </div>
           <div className="col-span-6">
             <label className="block text-xs font-medium text-slate-600 mb-1">Doctor Name</label>
-            <input
+            <RecentComboboxInput
               value={doctorName}
-              onChange={(e) => setDoctorName(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              onChange={setDoctorName}
+              recentItems={recentDoctors}
+              placeholder="Doctor name"
             />
           </div>
           <div className="col-span-6">
@@ -210,17 +258,21 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
           </label>
           {isHomeCollection && (
             <div className="grid grid-cols-2 gap-3">
-              <input
+              <RecentComboboxInput
                 value={collectionSlot}
-                onChange={(e) => setCollectionSlot(e.target.value)}
+                onChange={setCollectionSlot}
+                recentItems={recentSlots}
+                recentHeading="Recent Slots (Max 10)"
                 placeholder="Collection Slot (e.g. 07:30 AM)"
-                className="px-3 py-2 border border-slate-200 rounded-lg text-xs"
+                size="sm"
               />
-              <input
+              <RecentComboboxInput
                 value={collectionAddress}
-                onChange={(e) => setCollectionAddress(e.target.value)}
+                onChange={setCollectionAddress}
+                recentItems={recentAddresses}
+                recentHeading="Recent Addresses (Max 10)"
                 placeholder="Collection Address"
-                className="px-3 py-2 border border-slate-200 rounded-lg text-xs"
+                size="sm"
               />
             </div>
           )}

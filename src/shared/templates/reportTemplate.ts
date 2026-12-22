@@ -1,5 +1,6 @@
 import { formatAbnormalDisplay } from '../calculations';
 import { renderCode128Svg, renderQrSvg } from '../codes';
+import { QR_PORTAL_BASE_URL } from '../firebaseConfig';
 import type { LabSettings, ReportPrintOptions, VisitDetail, VisitTestDetail } from '../types';
 import {
   esc,
@@ -97,7 +98,10 @@ function renderPatientMetaBox(
   const showQr = settings.showQrCode !== false;
   const showBarcode = settings.showBarcode !== false;
   const showTimes = settings.showCollectedReportedTimes !== false;
-  const qrSvg = showQr ? renderQrSvg(`REPORT-X|UID:${p.uid}|INV:${detail.invoiceNo}`, 62) : '';
+  const qrPayload = detail.reportToken
+    ? `${QR_PORTAL_BASE_URL}/?t=${detail.reportToken}`
+    : `REPORT-X|UID:${p.uid}|INV:${detail.invoiceNo}`;
+  const qrSvg = showQr ? renderQrSvg(qrPayload, 82) : '';
   const barcodeSvg = showBarcode ? renderCode128Svg(p.uid, { height: 34, showText: false, barWidth: 1.15 }) : '';
 
   return `

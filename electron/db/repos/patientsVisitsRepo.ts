@@ -20,11 +20,13 @@ import type { SettingsRepo } from './settingsRepo';
 import {
   ageDemographicsDays,
   createVisitTestFromGroup,
+  generateReportToken,
   mapPatientRow,
   mapRangeRows,
   mapResultRow,
   mapVisitsToListRows,
   recalculateVisitTotals,
+  recordRecentHistory,
   toLocalIso,
   writeAuditLog,
 } from './shared';
@@ -115,8 +117,9 @@ export class PatientsVisitsRepo {
 
   registerVisit(input: RegisterVisitInput): VisitDetail {
     return this.store.transaction(() => {
-      const now = toLocalIso();
-      const visitDate = input.visitDate || now;
+      const localNow = toLocalIso();
+      const visitDate = input.visitDate || localNow;
+      const now = new Date().toISOString();
       const settings = this.settingsRepo.getSettings();
 
       let patientId = input.existingPatientId;
@@ -172,34 +175,49 @@ export class PatientsVisitsRepo {
             now,
           ],
         );
-        this.store.run('UPDATE settings SET next_uid = next_uid + 1, updated_at = ? WHERE id = ?', [now, settings.id]);
+        this.store.run('UPDATE settings SET next_uid = next_uid + 1, updated_at = ?, sync_dirty = 1 WHERE id = ?', [
+          now,
+          settings.id,
+        ]);
       }
 
       const invoiceNo = `${settings.invoicePrefix}${settings.nextInvoiceNo}`;
-      this.store.run('UPDATE settings SET next_invoice_no = next_invoice_no + 1, updated_at = ? WHERE id = ?', [
+      this.store.run('UPDATE settings SET next_invoice_no = next_invoice_no + 1, updated_at = ?, sync_dirty = 1 WHERE id = ?', [
         now,
         settings.id,
       ]);
 
       let refererName = 'SELF';
+      let resolvedRefererId: string | null = null;
       if (input.refererId) {
-        const ref = this.store.queryOne<{ name: string }>('SELECT name FROM referers WHERE id = ? AND deleted_at IS NULL', [
-          input.refererId,
-        ]);
-        if (ref) refererName = ref.name;
+        const ref = this.store.queryOne<{ id: string; name: string }>(
+          'SELECT id, name FROM referers WHERE id = ? AND deleted_at IS NULL',
+          [input.refererId],
+        );
+        if (ref) {
+          resolvedRefererId = ref.id;
+          refererName = ref.name;
+        }
+      } else if (input.customRefererName && input.customRefererName.trim()) {
+        const clean = input.customRefererName.trim();
+        refererName = clean.toUpperCase() === 'SELF' ? 'SELF' : clean;
       }
 
       const visitId = randomUUID();
+      const reportToken = generateReportToken();
       const effectiveTaxMode = settings.taxEnabled && settings.taxMode ? settings.taxMode : 'exempt';
       const effectiveTaxPct = settings.taxEnabled ? Math.max(0, Number(settings.gstPercent) || 0) : 0;
+      const doctorName = (input.doctorName ?? (refererName !== 'SELF' ? refererName : '')).trim();
+      const collectionSlot = (input.collectionSlot ?? '').trim();
+      const collectionAddress = (input.collectionAddress ?? input.patient.address ?? '').trim();
       this.store.run(
         `INSERT INTO visits (
           id, patient_id, invoice_no, snap_uid, snap_title, snap_full_name, snap_age, snap_age_unit,
           snap_gender, snap_mobile, snap_email, snap_address, snap_care_of, referer_id, referer_name,
           doctor_name, partner_price_applied, is_home_collection, collection_slot, collection_address,
-          subtotal, discount, tax_mode, tax_percent, tax_amount, total, paid_amount, visit_date,
+          subtotal, discount, tax_mode, tax_percent, tax_amount, total, paid_amount, visit_date, report_token,
           print_mode, status, created_at, updated_at, sync_dirty
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, 0, 0, ?, 'separate', 'pending', ?, ?, 1)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, 0, 0, ?, ?, 'separate', 'pending', ?, ?, 1)`,
         [
           visitId,
           patientId,
@@ -214,21 +232,33 @@ export class PatientsVisitsRepo {
           input.patient.email ?? '',
           input.patient.address ?? '',
           input.patient.careOf ?? '',
-          input.refererId ?? null,
+          resolvedRefererId,
           refererName,
-          input.doctorName ?? (refererName !== 'SELF' ? refererName : ''),
+          doctorName,
           input.partnerPriceApplied ? 1 : 0,
           input.isHomeCollection ? 1 : 0,
-          input.collectionSlot ?? '',
-          input.collectionAddress ?? input.patient.address ?? '',
+          collectionSlot,
+          collectionAddress,
           Math.max(0, input.visitDiscount || 0),
           effectiveTaxMode,
           effectiveTaxPct,
           visitDate,
+          reportToken,
           now,
           now,
         ],
       );
+
+      if (refererName !== 'SELF') {
+        recordRecentHistory(this.store, 'referred_by', refererName);
+      }
+      if (doctorName) {
+        recordRecentHistory(this.store, 'doctor_name', doctorName);
+      }
+      if (input.isHomeCollection) {
+        recordRecentHistory(this.store, 'collection_slot', collectionSlot);
+        recordRecentHistory(this.store, 'collection_address', collectionAddress);
+      }
 
       for (const item of input.items) {
         this.insertBillingItemAndExpandTests(visitId, item, input.partnerPriceApplied, {
@@ -344,7 +374,8 @@ export class PatientsVisitsRepo {
         throw new Error(`Refund amount (${amt}) cannot exceed paid amount (${visit.paid_amount}).`);
       }
 
-      const now = toLocalIso();
+      const paidAt = toLocalIso();
+      const now = new Date().toISOString();
       this.store.run(
         `INSERT INTO payments (id, visit_id, amount, mode, is_refund, paid_at, note, created_at, updated_at, sync_dirty)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
@@ -354,7 +385,7 @@ export class PatientsVisitsRepo {
           amt,
           payment.mode ?? 'Cash',
           payment.isRefund ? 1 : 0,
-          now,
+          paidAt,
           payment.note ?? '',
           now,
           now,
@@ -502,6 +533,7 @@ export class PatientsVisitsRepo {
       paidAmount,
       balance: Math.max(0, Math.round((total - paidAmount) * 100) / 100),
       visitDate: String(v.visit_date),
+      reportToken: String(v.report_token ?? ''),
       printMode: String(v.print_mode ?? 'separate') as PrintLayoutMode,
       status: String(v.status ?? 'pending') as VisitDetail['status'],
       billingItems,
@@ -526,6 +558,7 @@ export class PatientsVisitsRepo {
       address?: string;
       careOf?: string;
       refererId?: string;
+      customRefererName?: string;
       doctorName?: string;
       isHomeCollection?: boolean;
       collectionSlot?: string;
@@ -559,10 +592,10 @@ export class PatientsVisitsRepo {
       const nextAddress = patch.address !== undefined ? patch.address : String(patientRow?.address ?? '');
       const nextCareOf = patch.careOf !== undefined ? patch.careOf : String(patientRow?.care_of ?? '');
 
-      let nextRefererId = String(visit.referer_id ?? '');
+      let nextRefererId: string | null = visit.referer_id ? String(visit.referer_id) : null;
       let nextRefererName = String(visit.referer_name ?? 'SELF');
       if (patch.refererId !== undefined) {
-        nextRefererId = patch.refererId;
+        nextRefererId = patch.refererId || null;
         if (patch.refererId) {
           const ref = this.store.queryOne<Record<string, unknown>>(
             'SELECT name FROM referers WHERE id = ? AND deleted_at IS NULL',
@@ -570,8 +603,13 @@ export class PatientsVisitsRepo {
           );
           nextRefererName = ref ? String(ref.name) : 'SELF';
         } else {
-          nextRefererName = 'SELF';
+          const clean = patch.customRefererName?.trim() || '';
+          nextRefererName = !clean || clean.toUpperCase() === 'SELF' ? 'SELF' : clean;
         }
+      } else if (patch.customRefererName !== undefined) {
+        nextRefererId = null;
+        const clean = patch.customRefererName.trim();
+        nextRefererName = !clean || clean.toUpperCase() === 'SELF' ? 'SELF' : clean;
       }
 
       const nextDoctorName = patch.doctorName !== undefined ? patch.doctorName : String(visit.doctor_name ?? '');
@@ -648,6 +686,17 @@ export class PatientsVisitsRepo {
             );
           }
         }
+      }
+
+      if (nextRefererName && nextRefererName !== 'SELF') {
+        recordRecentHistory(this.store, 'referred_by', nextRefererName);
+      }
+      if (nextDoctorName) {
+        recordRecentHistory(this.store, 'doctor_name', nextDoctorName);
+      }
+      if (nextIsHome === 1) {
+        recordRecentHistory(this.store, 'collection_slot', nextSlot);
+        recordRecentHistory(this.store, 'collection_address', nextColAddr);
       }
 
       writeAuditLog(this.store, 'visit', visitId, 'PATIENT_UPDATED', `Updated demographics/visit for ${nextFullName}`);

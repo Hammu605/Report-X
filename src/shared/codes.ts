@@ -115,12 +115,16 @@ function rsEncode(data: number[], eccLen: number): number[] {
   return res.slice(data.length);
 }
 
-export function renderQrSvg(payload: string, size = 72): string {
-  // Version 3-L (29x29, 55 data codewords, 15 ECC codewords)
-  const bytes = Array.from(new TextEncoder().encode((payload || 'REPORT-X').slice(0, 52)));
-  const dataCap = 55;
-  const eccLen = 15;
-  const dim = 29;
+export function renderQrSvg(payload: string, size = 82): string {
+  // Version 4-L (33x33, 80 data codewords, 20 ECC codewords -> max 78 UTF-8 bytes in Byte mode)
+  const rawBytes = new TextEncoder().encode(payload || 'REPORT-X');
+  if (rawBytes.length > 78) {
+    throw new Error(`QR payload exceeds Version 4-L 78-byte limit (${rawBytes.length} bytes).`);
+  }
+  const bytes = Array.from(rawBytes);
+  const dataCap = 80;
+  const eccLen = 20;
+  const dim = 33;
 
   const bits: number[] = [];
   const pushBits = (val: number, len: number) => {
@@ -182,11 +186,11 @@ export function renderQrSvg(payload: string, size = 72): string {
   drawFinder(0, dim - 7);
   drawFinder(dim - 7, 0);
 
-  // Alignment pattern for V3 at (22, 22)
+  // Alignment pattern for V4 at (26, 26)
   for (let r = -2; r <= 2; r++) {
     for (let c = -2; c <= 2; c++) {
       const dark = Math.abs(r) === 2 || Math.abs(c) === 2 || (r === 0 && c === 0);
-      setFixed(22 + r, 22 + c, dark ? 1 : 0);
+      setFixed(26 + r, 26 + c, dark ? 1 : 0);
     }
   }
 
@@ -232,7 +236,7 @@ export function renderQrSvg(payload: string, size = 72): string {
     dir = -dir;
   }
 
-  const quiet = 2;
+  const quiet = 4;
   const viewDim = dim + quiet * 2;
   const rects: string[] = [];
   for (let r = 0; r < dim; r++) {

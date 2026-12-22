@@ -7,6 +7,13 @@ contextBridge.exposeInMainWorld('labApi', {
   getRuntimeInfo: () => invoke('lab:getRuntimeInfo'),
   getSettings: () => invoke('lab:getSettings'),
   updateSettings: (patch: unknown) => invoke('lab:updateSettings', patch),
+  listRecentHistory: (scope: string) => invoke('lab:listRecentHistory', scope),
+  getSyncState: (key: string) => invoke('lab:getSyncState', key),
+  setSyncState: (key: string, value: string) => invoke('lab:setSyncState', key, value),
+  exportDirtySyncBundle: () => invoke('lab:exportDirtySyncBundle'),
+  markSyncBundleClean: (targets: unknown) => invoke('lab:markSyncBundleClean', targets),
+  applyRemoteSyncBundle: (bundle: unknown) => invoke('lab:applyRemoteSyncBundle', bundle),
+  signInWithGoogle: () => invoke('lab:signInWithGoogle'),
 
   searchPatients: (query: string) => invoke('lab:searchPatients', query),
   findReturning: (query: string) => invoke('lab:findReturning', query),

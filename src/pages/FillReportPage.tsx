@@ -12,8 +12,10 @@ import {
   Unlock,
 } from 'lucide-react';
 import PrintPreviewModal from '../components/PrintPreviewModal';
+import RecentComboboxInput from '../components/RecentComboboxInput';
 import { labApi } from '../lib/api';
 import { applyDerivedAndFlags, computeFillProgress, DEFAULT_MARK_ALL_COMPLETE } from '../lib/clinicalHelpers';
+import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatDateTimeShort } from '../lib/format';
 import { validateDlcSum } from '../shared/calculations';
 import type { LabSettings, VisitDetail, VisitTestDetail } from '../shared/types';
@@ -34,6 +36,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
   const [markAllComplete, setMarkAllComplete] = useState(DEFAULT_MARK_ALL_COMPLETE);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [recentRemarks, setRecentRemarks] = useState<string[]>([]);
   const [togglingPageBreakId, setTogglingPageBreakId] = useState<string | null>(null);
   const [singlePreviewId, setSinglePreviewId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,9 +53,14 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
   };
 
   useEffect(() => {
-    Promise.all([labApi.getPatientDetail(visitId), labApi.getSettings()]).then(([d, s]) => {
+    Promise.all([
+      labApi.getPatientDetail(visitId),
+      labApi.getSettings(),
+      labApi.listRecentHistory('remarks'),
+    ]).then(([d, s, recRemarks]) => {
       syncFromVisit(d);
       setSettings(s);
+      setRecentRemarks(recRemarks);
       const exp: Record<string, boolean> = {};
       d.visitTests.forEach((vt) => {
         exp[vt.id] = true;
@@ -187,6 +195,8 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
       const saved = await labApi.saveVisitResults(detail.id, updates, forceComplete);
       syncFromVisit(saved);
       setDirty(false);
+      labApi.listRecentHistory('remarks').then(setRecentRemarks).catch(() => undefined);
+      scheduleBackgroundSync();
       return saved;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save report values');
@@ -431,12 +441,14 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
 
                 <div className="pt-2">
                   <label className="block text-xs font-medium text-slate-500 mb-1">Remarks / Impression</label>
-                  <input
+                  <RecentComboboxInput
                     value={vt.remarks}
                     disabled={vt.approved}
-                    onChange={(e) => updateRemarks(vt.id, e.target.value)}
+                    onChange={(val) => updateRemarks(vt.id, val)}
+                    recentItems={recentRemarks}
+                    recentHeading="Recent Remarks (Max 10)"
                     placeholder="Optional clinical remarks or pathologist impression..."
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs disabled:bg-slate-50"
+                    size="sm"
                   />
                 </div>
               </div>

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Report-X — Sign in with Google</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .card { width: 100%; max-width: 440px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08); text-align: center; }
+    .logo { width: 48px; height: 48px; border-radius: 12px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; font-weight: 800; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    p { margin: 0 0 20px; font-size: 13.5px; color: #475569; line-height: 1.5; }
+    .btn { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff; color: #0f172a; font-size: 14px; font-weight: 600; padding: 11px 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+    .btn:hover { background: #f1f5f9; }
+    .btn-primary { background: #1e4fc2; color: #fff; border-color: #1e4fc2; margin-top: 10px; }
+    .btn-primary:hover { background: #1e40af; }
+    .status { margin-top: 14px; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; display: none; text-align: left; }
+    .status.ok { display: block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .status.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    textarea { width: 100%; height: 84px; margin-top: 10px; font-size: 11px; font-family: monospace; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">RX</div>
+    <h1>Connect Gmail to Report-X</h1>
+    <p>Sign in with your Google / Gmail account to sync Test Groups, Parameters, Page Setup, and Reports across all your computers.</p>
+    <button id="googleBtn" class="btn" type="button">
+      <span>Continue with Google</span>
+    </button>
+    <div id="statusBox" class="status"></div>
+    <div id="fallbackBox" style="display:none;margin-top:12px;">
+      <textarea id="tokenBox" readonly></textarea>
+      <button id="copyBtn" class="btn btn-primary" type="button">Copy Login Token for Report-X</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+
+    const app = initializeApp({
+      apiKey: 'AIzaSyAD4cvPuZjP7kQMR2cBZEIa3sVks2bKLS8',
+      authDomain: 'report-x-77e45.firebaseapp.com',
+      projectId: 'report-x-77e45',
+      storageBucket: 'report-x-77e45.firebasestorage.app',
+      messagingSenderId: '967911160063',
+      appId: '1:967911160063:web:cc214a0259e1cbe27bb4ca',
+    });
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    const params = new URLSearchParams(window.location.search);
+    const portNum = Number(params.get('port'));
+    const validPort = Number.isInteger(portNum) && portNum >= 1024 && portNum <= 65535;
+    const stateRaw = params.get('state') || '';
+    const state = /^[0-9a-f]{32}$/.test(stateRaw) ? stateRaw : '';
+    const googleBtn = document.getElementById('googleBtn');
+    const statusBox = document.getElementById('statusBox');
+    const fallbackBox = document.getElementById('fallbackBox');
+    const tokenBox = document.getElementById('tokenBox');
+    const copyBtn = document.getElementById('copyBtn');
+
+    function setStatus(ok, msg) {
+      statusBox.className = 'status ' + (ok ? 'ok' : 'err');
+      statusBox.textContent = msg;
+    }
+
+    copyBtn.addEventListener('click', () => {
+      tokenBox.select();
+      navigator.clipboard?.writeText(tokenBox.value);
+      setStatus(true, 'Token copied! Paste it into Report-X Desktop Settings.');
+    });
+
+    googleBtn.addEventListener('click', async () => {
+      googleBtn.disabled = true;
+      setStatus(true, 'Opening Google sign-in...');
+      try {
+        const result = await signInWithPopup(auth, provider);
+        const cred = GoogleAuthProvider.credentialFromResult(result);
+        const idToken = cred && cred.idToken;
+        if (!idToken) throw new Error('Google did not return an ID token.');
+
+        tokenBox.value = idToken;
+
+        if (validPort && state) {
+          setStatus(true, 'Signed in as ' + (result.user.email || 'Google user') + '. Returning to Report-X...');
+          const form = document.createElement('form');
+          form.method = 'POST';
+          form.action = 'http://127.0.0.1:' + portNum + '/callback';
+          const addInput = (name, value) => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = name;
+            inp.value = value;
+            form.appendChild(inp);
+          };
+          addInput('state', state);
+          addInput('idToken', idToken);
+          addInput('email', result.user.email || '');
+          addInput('displayName', result.user.displayName || '');
+          document.body.appendChild(form);
+          form.submit();
+          setTimeout(() => { fallbackBox.style.display = 'block'; }, 3000);
+        } else {
+          fallbackBox.style.display = 'block';
+          setStatus(true, 'Signed in! Copy the token below and paste it in Report-X.');
+        }
+      } catch (err) {
+        googleBtn.disabled = false;
+        setStatus(false, err && err.message ? err.message : 'Google Sign-In cancelled or failed.');
+      }
+    });
+  </script>
+</body>
+</html>

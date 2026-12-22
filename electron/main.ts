@@ -1,9 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveDataDirectory } from './dataPath';
 import { LabRepository, type JsonBackupBundle } from './db/repositories';
 import { SqliteStore } from './db/sqliteStore';
+import { signInWithGoogleDesktop } from './firebaseAuthBridge';
 import { resolveBatchPdfTargets, sanitizePdfFilename } from './pdfHelpers';
 import { writeTempHtmlFile } from './tempPrintFile';
 
@@ -61,6 +62,13 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:getRuntimeInfo', () => runtimeInfo);
   ipcMain.handle('lab:getSettings', () => getRepo().getSettings());
   ipcMain.handle('lab:updateSettings', (_e, patch) => getRepo().updateSettings(patch));
+  ipcMain.handle('lab:listRecentHistory', (_e, scope) => getRepo().listRecentHistory(scope));
+  ipcMain.handle('lab:getSyncState', (_e, key: string) => getRepo().getSyncState(key));
+  ipcMain.handle('lab:setSyncState', (_e, key: string, value: string) => getRepo().setSyncState(key, value));
+  ipcMain.handle('lab:exportDirtySyncBundle', () => getRepo().exportDirtySyncBundle());
+  ipcMain.handle('lab:markSyncBundleClean', (_e, targets) => getRepo().markSyncBundleClean(targets));
+  ipcMain.handle('lab:applyRemoteSyncBundle', (_e, bundle) => getRepo().applyRemoteSyncBundle(bundle));
+  ipcMain.handle('lab:signInWithGoogle', () => signInWithGoogleDesktop());
 
   ipcMain.handle('lab:searchPatients', (_e, query: string) => getRepo().searchPatients(query));
   ipcMain.handle('lab:findReturning', (_e, query: string) => getRepo().findReturningByMobileOrQuery(query));
@@ -217,9 +225,28 @@ function registerIpcHandlers(): void {
     if (res.canceled || res.filePaths.length === 0) return null;
     const file = res.filePaths[0];
     const ext = path.extname(file).toLowerCase().slice(1);
-    const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-    const b64 = fs.readFileSync(file).toString('base64');
-    return `data:${mime};base64,${b64}`;
+    const raw = fs.readFileSync(file);
+    if (ext === 'svg') {
+      return `data:image/svg+xml;base64,${raw.toString('base64')}`;
+    }
+    // Compress large PNG/JPG/WebP assets cleanly so settings & QR reports stay well below Firestore's 1 MiB limit
+    if (raw.byteLength > 200 * 1024) {
+      const img = nativeImage.createFromBuffer(raw);
+      if (!img.isEmpty()) {
+        const { width } = img.getSize();
+        const resized = width > 1400 ? img.resize({ width: 1400 }) : img;
+        if (ext === 'png') {
+          const pngBuf = resized.toPNG();
+          if (pngBuf.byteLength <= 350 * 1024) {
+            return `data:image/png;base64,${pngBuf.toString('base64')}`;
+          }
+        }
+        const jpgBuf = resized.toJPEG(82);
+        return `data:image/jpeg;base64,${jpgBuf.toString('base64')}`;
+      }
+    }
+    const mime = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+    return `data:${mime};base64,${raw.toString('base64')}`;
   });
 
   ipcMain.handle('lab:backupExport', async () => {

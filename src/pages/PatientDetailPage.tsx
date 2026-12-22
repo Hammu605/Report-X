@@ -12,6 +12,7 @@ import {
   MessageCircle,
   Plus,
   Printer,
+  QrCode,
   Receipt,
   ShieldCheck,
   TestTube2,
@@ -22,8 +23,10 @@ import EditPatientModal from '../components/EditPatientModal';
 import PrintPreviewModal, { type PreviewKind } from '../components/PrintPreviewModal';
 import { labApi } from '../lib/api';
 import { buildWhatsAppReportMessage } from '../lib/clinicalHelpers';
+import { publishSingleVisitQrReport, scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR, formatDateShort, formatDateTimeShort } from '../lib/format';
 import { sanitizeFilename } from '../shared/calculations';
+import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 import { buildReportPrintHtml } from '../shared/printTemplates';
 import type {
   AuditLogEntry,
@@ -154,6 +157,7 @@ export default function PatientDetailPage({
     try {
       await labApi.approveVisitTests(detail.id);
       await load();
+      scheduleBackgroundSync();
       setToast('Completed tests signed & approved.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Approval failed');
@@ -165,6 +169,7 @@ export default function PatientDetailPage({
     if (uncollected.length === 0) return;
     await labApi.markSamplesCollected(uncollected);
     await load();
+    scheduleBackgroundSync();
     setToast('All pending samples marked collected.');
   };
 
@@ -303,6 +308,40 @@ export default function PatientDetailPage({
             >
               <Printer className="w-3.5 h-3.5" />
               Print
+            </button>
+            <button
+              onClick={async () => {
+                setError(null);
+                if (!detail.reportToken || detail.reportToken.length < 20) {
+                  setError('QR report token missing — reopen or re-register visit to generate a token.');
+                  return;
+                }
+                try {
+                  const published = await publishSingleVisitQrReport(detail.id);
+                  const url = `${QR_PORTAL_BASE_URL}/?t=${detail.reportToken}`;
+                  try {
+                    await navigator.clipboard?.writeText(url);
+                    setToast(
+                      published
+                        ? `Synced & copied QR link: ${url}`
+                        : `Copied QR link (${url}) — sign in to Gmail in Settings to upload this report online.`,
+                    );
+                  } catch {
+                    setToast(
+                      published
+                        ? `Published online at: ${url}`
+                        : `QR URL ready (copy failed): ${url}`,
+                    );
+                  }
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'Failed to publish QR report link');
+                }
+              }}
+              title="Publish Online & Copy Scannable QR Report Link"
+              className="inline-flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-blue-50 text-blue-700 text-xs font-medium px-3 py-2 rounded-lg"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              QR Link
             </button>
             <button
               onClick={handleWhatsApp}

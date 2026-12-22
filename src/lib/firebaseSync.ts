@@ -1,0 +1,581 @@
+import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  initializeAuth,
+  onAuthStateChanged,
+  signInWithCredential,
+  signOut,
+  type Auth,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  query,
+  runTransaction,
+  setDoc,
+  where,
+  type DocumentData,
+  type Firestore,
+} from 'firebase/firestore';
+import { FIREBASE_CONFIG, RECENT_HISTORY_MAX_ITEMS } from '../shared/firebaseConfig';
+import { buildReportPrintHtml } from '../shared/printTemplates';
+import type {
+  LabSettings,
+  Patient,
+  PublicReportPayload,
+  QcControl,
+  QcEntry,
+  RecentHistoryItem,
+  RecentHistoryMap,
+  RecentHistoryScope,
+  Referer,
+  SyncBundleCleanTargets,
+  SyncBundlePayload,
+  SyncEntityRef,
+  SyncPackageBundle,
+  SyncTestGroupBundle,
+  SyncVisitBundle,
+} from '../shared/types';
+import { labApi, registerMutationHook } from './api';
+
+export interface CloudUserInfo {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL?: string;
+}
+
+export interface CloudSyncSnapshot {
+  user: CloudUserInfo | null;
+  syncing: boolean;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  lastSummary: string | null;
+  online: boolean;
+}
+
+type SnapshotListener = (snap: CloudSyncSnapshot) => void;
+type PullAppliedListener = () => void;
+
+const FIRESTORE_SAFE_DOC_BYTES = 920_000;
+const PULL_OVERLAP_MS = 120_000;
+
+let appInstance: FirebaseApp | null = null;
+let authInstance: Auth | null = null;
+let dbInstance: Firestore | null = null;
+let initialized = false;
+let activeSyncPromise: Promise<void> | null = null;
+let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let periodicTimer: ReturnType<typeof setInterval> | null = null;
+
+let snapshot: CloudSyncSnapshot = {
+  user: null,
+  syncing: false,
+  lastSyncedAt: null,
+  lastError: null,
+  lastSummary: null,
+  online: typeof navigator !== 'undefined' ? navigator.onLine : true,
+};
+
+const listeners = new Set<SnapshotListener>();
+const pullListeners = new Set<PullAppliedListener>();
+
+function emitSnapshot(patch: Partial<CloudSyncSnapshot>): void {
+  snapshot = { ...snapshot, ...patch };
+  listeners.forEach((fn) => fn(snapshot));
+}
+
+function getFirebaseServices(): { app: FirebaseApp; auth: Auth; db: Firestore } {
+  if (!appInstance) {
+    appInstance = getApps().length > 0 ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
+  }
+  if (!authInstance) {
+    try {
+      authInstance = initializeAuth(appInstance, { persistence: browserLocalPersistence });
+    } catch {
+      authInstance = getAuth(appInstance);
+    }
+  }
+  if (!dbInstance) {
+    dbInstance = getFirestore(appInstance);
+  }
+  return { app: appInstance, auth: authInstance, db: dbInstance };
+}
+
+function stripUndefined<T>(input: T): T {
+  if (Array.isArray(input)) {
+    return input.map((v) => stripUndefined(v)) as unknown as T;
+  }
+  if (input && typeof input === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return input;
+}
+
+function utf8ByteLength(obj: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(obj)).byteLength;
+}
+
+function capRecentHistoryMap(map: RecentHistoryMap): RecentHistoryMap {
+  const capped: RecentHistoryMap = {};
+  (Object.keys(map) as RecentHistoryScope[]).forEach((scope) => {
+    const arr = map[scope];
+    if (Array.isArray(arr)) {
+      capped[scope] = arr.slice(0, RECENT_HISTORY_MAX_ITEMS);
+    }
+  });
+  return capped;
+}
+
+function mergeTwoRecentMaps(a: RecentHistoryMap, b: RecentHistoryMap): RecentHistoryMap {
+  const out: RecentHistoryMap = {};
+  const scopes = new Set<RecentHistoryScope>([
+    ...(Object.keys(a) as RecentHistoryScope[]),
+    ...(Object.keys(b) as RecentHistoryScope[]),
+  ]);
+  for (const scope of scopes) {
+    const combined = new Map<string, RecentHistoryItem>();
+    for (const list of [a[scope] ?? [], b[scope] ?? []]) {
+      for (const item of list) {
+        const clean = String(item?.value ?? '').trim();
+        if (!clean) continue;
+        const usedAt = String(item?.usedAt || '');
+        const key = clean.toLowerCase();
+        const prev = combined.get(key);
+        if (!prev || usedAt > prev.usedAt) {
+          combined.set(key, { value: clean, usedAt });
+        }
+      }
+    }
+    out[scope] = Array.from(combined.values())
+      .sort((x, y) => y.usedAt.localeCompare(x.usedAt) || x.value.localeCompare(y.value))
+      .slice(0, RECENT_HISTORY_MAX_ITEMS);
+  }
+  return out;
+}
+
+function toCloudUser(u: User | null): CloudUserInfo | null {
+  if (!u) return null;
+  return {
+    uid: u.uid,
+    email: u.email || 'Connected Account',
+    displayName: u.displayName || u.email || 'Report-X User',
+    photoURL: u.photoURL || undefined,
+  };
+}
+
+export function getCloudSyncSnapshot(): CloudSyncSnapshot {
+  return snapshot;
+}
+
+export function subscribeCloudSync(listener: SnapshotListener): () => void {
+  listeners.add(listener);
+  listener(snapshot);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function subscribeRemotePullApplied(listener: PullAppliedListener): () => void {
+  pullListeners.add(listener);
+  return () => {
+    pullListeners.delete(listener);
+  };
+}
+
+export function initCloudSync(): void {
+  if (initialized) return;
+  initialized = true;
+  registerMutationHook(scheduleBackgroundSync);
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      emitSnapshot({ online: true });
+      if (snapshot.user) {
+        syncNow('online-reconnect').catch(() => undefined);
+      }
+    });
+    window.addEventListener('offline', () => {
+      emitSnapshot({ online: false });
+    });
+  }
+
+  const { auth } = getFirebaseServices();
+  onAuthStateChanged(auth, (firebaseUser) => {
+    const nextUser = toCloudUser(firebaseUser);
+    emitSnapshot({ user: nextUser, lastError: null });
+    if (nextUser && (typeof navigator === 'undefined' || navigator.onLine)) {
+      syncNow('auth-ready').catch(() => undefined);
+    }
+  });
+
+  if (periodicTimer) clearInterval(periodicTimer);
+  periodicTimer = setInterval(() => {
+    if (snapshot.user && !snapshot.syncing && (typeof navigator === 'undefined' || navigator.onLine)) {
+      syncNow('periodic').catch(() => undefined);
+    }
+  }, 45_000);
+}
+
+export function scheduleBackgroundSync(): void {
+  initCloudSync();
+  if (!snapshot.user || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    syncNow('auto-after-save').catch(() => undefined);
+  }, 1500);
+}
+
+export async function signInWithGoogleDesktopFlow(): Promise<CloudUserInfo> {
+  initCloudSync();
+  emitSnapshot({ syncing: true, lastError: null, lastSummary: 'Waiting for Google sign-in in browser...' });
+  try {
+    const res = await labApi.signInWithGoogle();
+    return await signInWithGoogleIdToken(res.idToken);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
+    emitSnapshot({ syncing: false, lastError: msg });
+    throw err;
+  }
+}
+
+export async function signInWithGoogleIdToken(idToken: string): Promise<CloudUserInfo> {
+  initCloudSync();
+  const trimmed = idToken.trim();
+  if (!trimmed) {
+    throw new Error('Google ID token cannot be empty.');
+  }
+  emitSnapshot({ syncing: true, lastError: null, lastSummary: 'Verifying Gmail session...' });
+  try {
+    const { auth } = getFirebaseServices();
+    await auth.authStateReady();
+    const cred = GoogleAuthProvider.credential(trimmed);
+    const result = await signInWithCredential(auth, cred);
+    const user = toCloudUser(result.user);
+    if (!user) throw new Error('Could not resolve signed-in Gmail user.');
+    emitSnapshot({ user, syncing: false, lastError: null });
+    await syncNow('login');
+    return user;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Invalid or expired Google login token.';
+    emitSnapshot({ syncing: false, lastError: msg });
+    throw err;
+  }
+}
+
+export async function signOutCloud(): Promise<void> {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  const { auth } = getFirebaseServices();
+  await signOut(auth);
+  emitSnapshot({
+    user: null,
+    syncing: false,
+    lastSyncedAt: null,
+    lastError: null,
+    lastSummary: 'Signed out of Gmail sync',
+  });
+}
+
+async function fetchCollectionSince<T>(
+  db: Firestore,
+  uid: string,
+  colName: string,
+  since: string | null,
+): Promise<T[]> {
+  const colRef = collection(db, 'users', uid, colName);
+  const q = since ? query(colRef, where('updatedAt', '>', since)) : colRef;
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => d.data() as T);
+}
+
+function lookbackCursor(cursorIso: string): string {
+  const ms = Date.parse(cursorIso);
+  if (Number.isNaN(ms)) return cursorIso;
+  return new Date(Math.max(0, ms - PULL_OVERLAP_MS)).toISOString();
+}
+
+export async function syncNow(_reason = 'manual'): Promise<void> {
+  initCloudSync();
+  if (activeSyncPromise) return activeSyncPromise;
+
+  const { auth, db } = getFirebaseServices();
+  await auth.authStateReady();
+  const currentUser = auth.currentUser;
+  if (!currentUser) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    emitSnapshot({ online: false, lastSummary: 'Offline — changes queued locally' });
+    return;
+  }
+
+  activeSyncPromise = (async () => {
+    const uid = currentUser.uid;
+    emitSnapshot({ syncing: true, lastError: null });
+    try {
+      // 1. PULL remote changes first using lookback window over max remote timestamp (clock-skew safe)
+      const storedCursor = await labApi.getSyncState(`last_pulled_at_${uid}`);
+      const querySince = storedCursor ? lookbackCursor(storedCursor) : null;
+
+      const settingsDoc = await getDoc(doc(db, 'users', uid, 'meta', 'settings'));
+      const recentDoc = await getDoc(doc(db, 'users', uid, 'meta', 'recentHistory'));
+
+      const [categories, referers, testGroups, testPackages, patients, visits, qcControls, qcEntries] =
+        await Promise.all([
+          fetchCollectionSince<SyncBundlePayload['categories'][number]>(db, uid, 'categories', querySince),
+          fetchCollectionSince<Referer & { deletedAt: string | null }>(db, uid, 'referers', querySince),
+          fetchCollectionSince<SyncTestGroupBundle>(db, uid, 'testGroups', querySince),
+          fetchCollectionSince<SyncPackageBundle>(db, uid, 'testPackages', querySince),
+          fetchCollectionSince<Patient & { deletedAt: string | null }>(db, uid, 'patients', querySince),
+          fetchCollectionSince<SyncVisitBundle>(db, uid, 'visits', querySince),
+          fetchCollectionSince<QcControl & { deletedAt: string | null }>(db, uid, 'qcControls', querySince),
+          fetchCollectionSince<QcEntry & { updatedAt: string; deletedAt: string | null }>(
+            db,
+            uid,
+            'qcEntries',
+            querySince,
+          ),
+        ]);
+
+      const remoteBundle: Partial<SyncBundlePayload> = {
+        settings: settingsDoc.exists() ? (settingsDoc.data() as LabSettings) : null,
+        categories,
+        referers,
+        testGroups,
+        testPackages,
+        patients,
+        visits,
+        qcControls,
+        qcEntries,
+        recentHistory: recentDoc.exists() ? capRecentHistoryMap(recentDoc.data() as RecentHistoryMap) : undefined,
+      };
+
+      const { appliedCount } = await labApi.applyRemoteSyncBundle(remoteBundle);
+
+      // Advance pull cursor to latest timestamp actually seen from remote (fallback to storedCursor or now on initial empty sync)
+      const allRemoteTimes: string[] = [];
+      if (remoteBundle.settings?.updatedAt) allRemoteTimes.push(remoteBundle.settings.updatedAt);
+      for (const list of [categories, referers, testGroups, testPackages, patients, visits, qcControls, qcEntries]) {
+        for (const item of list) {
+          if (item.updatedAt) allRemoteTimes.push(item.updatedAt);
+        }
+      }
+      const nextCursor = allRemoteTimes.sort().pop() ?? storedCursor ?? new Date().toISOString();
+      await labApi.setSyncState(`last_pulled_at_${uid}`, nextCursor);
+
+      // 2. PUSH local dirty changes with per-write error isolation & 1 MiB size checks
+      const dirty = await labApi.exportDirtySyncBundle();
+      const succeededClean: SyncBundleCleanTargets = {
+        settingsUpdatedAt: null,
+        categories: [],
+        referers: [],
+        testGroups: [],
+        testPackages: [],
+        patients: [],
+        visits: [],
+        qcControls: [],
+        qcEntries: [],
+      };
+      const writeErrors: string[] = [];
+      const tasks: Promise<void>[] = [];
+
+      const trackWrite = (label: string, fn: () => Promise<void>, onSuccess?: () => void) => {
+        tasks.push(
+          fn()
+            .then(() => {
+              onSuccess?.();
+            })
+            .catch((e) => {
+              const msg = e instanceof Error ? e.message : String(e);
+              writeErrors.push(`${label}: ${msg}`);
+            }),
+        );
+      };
+
+      if (dirty.settings) {
+        const cleanSettings = stripUndefined(dirty.settings);
+        const bytes = utf8ByteLength(cleanSettings);
+        if (bytes > FIRESTORE_SAFE_DOC_BYTES) {
+          writeErrors.push(
+            `Settings images exceed Firestore 1 MiB limit (${Math.round(bytes / 1024)} KB) — use smaller/compressed images in Settings/Page Setup.`,
+          );
+        } else {
+          trackWrite(
+            'settings',
+            () => setDoc(doc(db, 'users', uid, 'meta', 'settings'), cleanSettings),
+            () => {
+              succeededClean.settingsUpdatedAt = dirty.cleanTargets.settingsUpdatedAt ?? dirty.settings!.updatedAt;
+            },
+          );
+        }
+      }
+
+      const cappedRecent = stripUndefined(capRecentHistoryMap(dirty.recentHistory));
+      const recentHash = JSON.stringify(cappedRecent);
+      const lastRecentHash = await labApi.getSyncState(`recent_history_hash_${uid}`);
+      if (recentHash !== lastRecentHash) {
+        trackWrite('recentHistory', async () => {
+          await runTransaction(db, async (tx) => {
+            const ref = doc(db, 'users', uid, 'meta', 'recentHistory');
+            const curSnap = await tx.get(ref);
+            const merged = curSnap.exists()
+              ? mergeTwoRecentMaps(curSnap.data() as RecentHistoryMap, cappedRecent)
+              : cappedRecent;
+            tx.set(ref, merged);
+          });
+          await labApi.setSyncState(`recent_history_hash_${uid}`, recentHash);
+        });
+      }
+
+      const pushCollection = <T extends { id: string }>(
+        colName: string,
+        items: T[],
+        cleanRefs: SyncEntityRef[],
+        targetArr: SyncEntityRef[],
+      ) => {
+        items.forEach((item, idx) => {
+          const payload = stripUndefined(item);
+          trackWrite(
+            `${colName}/${item.id}`,
+            () => setDoc(doc(db, 'users', uid, colName, item.id), payload),
+            () => {
+              if (cleanRefs[idx]) targetArr.push(cleanRefs[idx]);
+            },
+          );
+        });
+      };
+
+      pushCollection('categories', dirty.categories, dirty.cleanTargets.categories, succeededClean.categories);
+      pushCollection('referers', dirty.referers, dirty.cleanTargets.referers, succeededClean.referers);
+      pushCollection('testGroups', dirty.testGroups, dirty.cleanTargets.testGroups, succeededClean.testGroups);
+      pushCollection('testPackages', dirty.testPackages, dirty.cleanTargets.testPackages, succeededClean.testPackages);
+      pushCollection('patients', dirty.patients, dirty.cleanTargets.patients, succeededClean.patients);
+      pushCollection('qcControls', dirty.qcControls, dirty.cleanTargets.qcControls, succeededClean.qcControls);
+      pushCollection('qcEntries', dirty.qcEntries, dirty.cleanTargets.qcEntries, succeededClean.qcEntries);
+
+      const activeSettings = dirty.settings ?? (await labApi.getSettings());
+      dirty.visits.forEach((v, idx) => {
+        const visitPayload = stripUndefined(v);
+        trackWrite(`visits/${v.id}`, async () => {
+          await setDoc(doc(db, 'users', uid, 'visits', v.id), visitPayload);
+          if (v.reportToken && v.reportToken.length >= 20) {
+            if (v.deletedAt) {
+              await deleteDoc(doc(db, 'publicReports', v.reportToken));
+            } else {
+              await publishVisitPublicReportInternal(db, uid, v.id, activeSettings);
+            }
+          }
+        }, () => {
+          if (dirty.cleanTargets.visits[idx]) succeededClean.visits.push(dirty.cleanTargets.visits[idx]);
+        });
+      });
+
+      await Promise.all(tasks);
+      await labApi.markSyncBundleClean(succeededClean);
+
+      const pushedCount =
+        (succeededClean.settingsUpdatedAt ? 1 : 0) +
+        succeededClean.categories.length +
+        succeededClean.referers.length +
+        succeededClean.testGroups.length +
+        succeededClean.testPackages.length +
+        succeededClean.patients.length +
+        succeededClean.visits.length +
+        succeededClean.qcControls.length +
+        succeededClean.qcEntries.length;
+
+      emitSnapshot({
+        syncing: false,
+        lastSyncedAt: new Date().toISOString(),
+        lastError: writeErrors.length > 0 ? writeErrors[0] : null,
+        lastSummary:
+          writeErrors.length > 0
+            ? `Partial sync (${pushedCount} uploaded, ${appliedCount} pulled, ${writeErrors.length} warning)`
+            : `Synced (${pushedCount} uploaded, ${appliedCount} pulled)`,
+      });
+
+      if (appliedCount > 0) {
+        pullListeners.forEach((fn) => fn());
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Cloud sync failed';
+      emitSnapshot({ syncing: false, lastError: msg });
+      throw err;
+    } finally {
+      activeSyncPromise = null;
+    }
+  })();
+
+  return activeSyncPromise;
+}
+
+async function publishVisitPublicReportInternal(
+  db: Firestore,
+  uid: string,
+  visitId: string,
+  settings: LabSettings,
+): Promise<void> {
+  const detail = await labApi.getPatientDetail(visitId);
+  if (!detail.reportToken || detail.reportToken.length < 20) return;
+
+  const renderHtml = (s: LabSettings) =>
+    buildReportPrintHtml(detail, s, {
+      letterhead: s.letterheadDefault,
+      showSignature: s.showSignatureDefault,
+      showWatermark: s.watermarkMode !== 'off',
+      layout: detail.printMode,
+      includePending: true,
+    });
+
+  let printableHtml = renderHtml(settings);
+  if (utf8ByteLength(printableHtml) > FIRESTORE_SAFE_DOC_BYTES - 20_000) {
+    // Strip heavy full-page letterhead/banner images on oversized web snapshots so QR upload stays under 1 MiB
+    printableHtml = renderHtml({
+      ...settings,
+      fullPageImageDataUrl: '',
+      bannerDataUrl: '',
+      watermarkDataUrl: '',
+    });
+  }
+
+  const payload: PublicReportPayload & DocumentData = {
+    ownerUid: uid,
+    token: detail.reportToken,
+    uid: detail.patientSnapshot.uid,
+    invoiceNo: detail.invoiceNo,
+    patientName: `${detail.patientSnapshot.title ? `${detail.patientSnapshot.title} ` : ''}${detail.patientSnapshot.fullName}`.trim(),
+    ageGender: `${detail.patientSnapshot.age} ${detail.patientSnapshot.ageUnit} / ${detail.patientSnapshot.gender}`,
+    refererName: detail.refererName || 'SELF',
+    doctorName: detail.doctorName || '',
+    labName: settings.labName,
+    visitDate: detail.visitDate,
+    status: detail.status,
+    printableHtml,
+    updatedAt: detail.updatedAt,
+  };
+  await setDoc(doc(db, 'publicReports', detail.reportToken), stripUndefined(payload));
+}
+
+export async function publishSingleVisitQrReport(visitId: string): Promise<boolean> {
+  initCloudSync();
+  const { auth, db } = getFirebaseServices();
+  await auth.authStateReady();
+  if (!auth.currentUser) return false;
+  const settings = await labApi.getSettings();
+  await publishVisitPublicReportInternal(db, auth.currentUser.uid, visitId, settings);
+  return true;
+}

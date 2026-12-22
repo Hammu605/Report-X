@@ -7,3 +7,7 @@ dist-electron/
 *.db-journal
 *.tmp
 .DS_Store
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+.env
+.env.*

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Barcode, CheckSquare, FileText, Home, TestTube2 } from 'lucide-react';
 import PrintPreviewModal, { type PreviewKind } from '../components/PrintPreviewModal';
+import RecentComboboxInput from '../components/RecentComboboxInput';
 import { labApi } from '../lib/api';
+import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatDateShort } from '../lib/format';
 import type { LabSettings, VisitDetail } from '../shared/types';
 
@@ -29,6 +31,7 @@ export default function SampleCollectionPage() {
   const [rows, setRows] = useState<SampleRow[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [collectedBy, setCollectedBy] = useState('');
+  const [recentCollectors, setRecentCollectors] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<{
     detail: VisitDetail;
@@ -38,9 +41,11 @@ export default function SampleCollectionPage() {
 
   const load = () => {
     setError(null);
-    labApi
-      .listSampleQueue(filter)
-      .then(setRows)
+    Promise.all([labApi.listSampleQueue(filter), labApi.listRecentHistory('collected_by')])
+      .then(([data, recent]) => {
+        setRows(data);
+        setRecentCollectors(recent);
+      })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load sample queue'));
   };
 
@@ -57,6 +62,7 @@ export default function SampleCollectionPage() {
     setError(null);
     try {
       await labApi.markSamplesCollected(selectedIds, undefined, collectedBy.trim() || undefined);
+      scheduleBackgroundSync();
       setSelected({});
       load();
     } catch (e) {
@@ -83,12 +89,16 @@ export default function SampleCollectionPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            value={collectedBy}
-            onChange={(e) => setCollectedBy(e.target.value)}
-            placeholder="Phlebotomist name..."
-            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white w-40"
-          />
+          <div className="w-48">
+            <RecentComboboxInput
+              value={collectedBy}
+              onChange={setCollectedBy}
+              recentItems={recentCollectors}
+              recentHeading="Recent Collectors (Max 10)"
+              placeholder="Phlebotomist name..."
+              size="sm"
+            />
+          </div>
           {selectedIds.length > 0 && (
             <button
               onClick={collectSelected}

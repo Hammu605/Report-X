@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from 'sql.js';
 import { SEED_TEST_GROUPS, SEED_TEST_PACKAGES } from '../../src/shared/seedTests';
 
@@ -259,6 +259,7 @@ CREATE TABLE IF NOT EXISTS visits (
   total REAL NOT NULL DEFAULT 0,
   paid_amount REAL NOT NULL DEFAULT 0,
   visit_date TEXT NOT NULL,
+  report_token TEXT NOT NULL DEFAULT '',
   print_mode TEXT NOT NULL DEFAULT 'separate',
   status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL,
@@ -401,6 +402,18 @@ CREATE INDEX IF NOT EXISTS idx_visit_tests_visit ON visit_tests(visit_id);
 CREATE INDEX IF NOT EXISTS idx_test_results_vt ON test_results(visit_test_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_qc_entries_control ON qc_entries(control_id);
+
+CREATE TABLE IF NOT EXISTS recent_history (
+  scope TEXT NOT NULL,
+  value TEXT NOT NULL,
+  used_at TEXT NOT NULL,
+  PRIMARY KEY (scope, value)
+);
+
+CREATE TABLE IF NOT EXISTS sync_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
 
 export class SqliteStore {
@@ -599,13 +612,28 @@ export class SqliteStore {
     this.ensureColumn('test_groups', 'report_type', "TEXT NOT NULL DEFAULT 'PARAMETERS'");
     this.ensureColumn('test_groups', 'default_plain_text', "TEXT NOT NULL DEFAULT ''");
 
-    // visits home collection & tax
+    // visits home collection, tax, and v1.5 QR report_token + recent_history/sync_state
     this.ensureColumn('visits', 'is_home_collection', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('visits', 'collection_slot', "TEXT NOT NULL DEFAULT ''");
     this.ensureColumn('visits', 'collection_address', "TEXT NOT NULL DEFAULT ''");
     this.ensureColumn('visits', 'tax_mode', "TEXT NOT NULL DEFAULT 'exempt'");
     this.ensureColumn('visits', 'tax_percent', 'REAL NOT NULL DEFAULT 0');
     this.ensureColumn('visits', 'tax_amount', 'REAL NOT NULL DEFAULT 0');
+    this.ensureColumn('visits', 'report_token', "TEXT NOT NULL DEFAULT ''");
+
+    const missingTokens = this.queryAll<{ id: string }>("SELECT id FROM visits WHERE report_token = '' OR report_token IS NULL");
+    if (missingTokens.length > 0) {
+      const now = new Date().toISOString();
+      this.transaction(() => {
+        for (const row of missingTokens) {
+          this.db.run('UPDATE visits SET report_token = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?', [
+            randomBytes(18).toString('base64url'),
+            now,
+            row.id,
+          ]);
+        }
+      });
+    }
 
     // visit_tests approval, collector tracking, Plain Text, and startOnNewPage
     const addedApproved = this.ensureColumn('visit_tests', 'approved', 'INTEGER NOT NULL DEFAULT 0');

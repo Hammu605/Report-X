@@ -5,16 +5,20 @@ import type {
   DashboardStats,
   Gender,
   GlobalSearchResult,
+  GoogleAuthBridgeResult,
   LabSettings,
   Patient,
   PaymentInput,
   PrintLayoutMode,
   QcControl,
   QcEntry,
+  RecentHistoryScope,
   Referer,
   RefererCommissionRow,
   RegisterVisitInput,
   SignRequestRow,
+  SyncBundleCleanTargets,
+  SyncBundlePayload,
   TestGroup,
   TestPackage,
   VisitDetail,
@@ -25,6 +29,13 @@ export interface LabApiBridge {
   getRuntimeInfo(): Promise<{ isPortable: boolean; dataDir: string; version: string }>;
   getSettings(): Promise<LabSettings>;
   updateSettings(patch: Partial<LabSettings>): Promise<LabSettings>;
+  listRecentHistory(scope: RecentHistoryScope): Promise<string[]>;
+  getSyncState(key: string): Promise<string | null>;
+  setSyncState(key: string, value: string): Promise<void>;
+  exportDirtySyncBundle(): Promise<SyncBundlePayload>;
+  markSyncBundleClean(targets: SyncBundleCleanTargets): Promise<void>;
+  applyRemoteSyncBundle(bundle: Partial<SyncBundlePayload>): Promise<{ appliedCount: number }>;
+  signInWithGoogle(): Promise<GoogleAuthBridgeResult>;
 
   searchPatients(query: string): Promise<GlobalSearchResult[]>;
   findReturning(query: string): Promise<Patient[]>;
@@ -49,6 +60,7 @@ export interface LabApiBridge {
       address?: string;
       careOf?: string;
       refererId?: string;
+      customRefererName?: string;
       doctorName?: string;
       isHomeCollection?: boolean;
       collectionSlot?: string;
@@ -162,8 +174,64 @@ declare global {
   }
 }
 
-export const labApi: LabApiBridge = typeof window !== 'undefined' && window.labApi
-  ? window.labApi
+const MUTATION_METHODS = new Set<string>([
+  'updateSettings',
+  'registerVisit',
+  'addBillingItem',
+  'removeBillingItem',
+  'updateVisitDiscount',
+  'updateVisitPrintMode',
+  'updateVisitDetails',
+  'deleteVisit',
+  'recordPayment',
+  'markSamplesCollected',
+  'saveVisitResults',
+  'approveVisitTests',
+  'unapproveVisitTest',
+  'updateVisitTestPageBreak',
+  'upsertTestGroup',
+  'deleteTestGroup',
+  'bulkUpdateTestGroups',
+  'upsertTestCategory',
+  'upsertPackage',
+  'deletePackage',
+  'upsertReferer',
+  'deleteReferer',
+  'upsertQcControl',
+  'recordQcEntry',
+  'backupImport',
+]);
+
+let mutationHook: (() => void) | null = null;
+
+/** Registers a listener invoked after any mutating labApi IPC call completes successfully. */
+export function registerMutationHook(cb: () => void): void {
+  mutationHook = cb;
+}
+
+const rawLabApi: LabApiBridge | null =
+  typeof window !== 'undefined' && window.labApi ? window.labApi : null;
+
+export const labApi: LabApiBridge = rawLabApi
+  ? (new Proxy(rawLabApi, {
+      get(target, prop) {
+        const key = String(prop);
+        const orig = Reflect.get(target, prop, target);
+        if (typeof orig !== 'function') return orig;
+        if (!MUTATION_METHODS.has(key)) {
+          return orig.bind(target);
+        }
+        return async (...args: unknown[]) => {
+          const result = await orig.apply(target, args);
+          try {
+            mutationHook?.();
+          } catch {
+            // ignore sync scheduling errors
+          }
+          return result;
+        };
+      },
+    }) as LabApiBridge)
   : (new Proxy({}, {
       get(_target, prop) {
         return async () => {

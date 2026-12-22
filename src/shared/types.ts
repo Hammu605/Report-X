@@ -317,6 +317,7 @@ export interface VisitDetail {
   paidAmount: number;
   balance: number;
   visitDate: string;
+  reportToken?: string;
   printMode: PrintLayoutMode;
   status: 'pending' | 'partial' | 'completed';
   billingItems: VisitBillingItem[];
@@ -377,6 +378,7 @@ export interface RegisterVisitInput {
     careOf?: string;
   };
   refererId?: string | null;
+  customRefererName?: string;
   doctorName?: string;
   partnerPriceApplied: boolean;
   isHomeCollection?: boolean;
@@ -542,4 +544,241 @@ export interface GlobalSearchResult {
   mobile: string;
   testSummary: string;
   visitDate: string;
+}
+
+export type RecentHistoryScope =
+  | 'referred_by'
+  | 'doctor_name'
+  | 'collection_slot'
+  | 'collection_address'
+  | 'collected_by'
+  | 'remarks';
+
+export interface RecentHistoryItem {
+  value: string;
+  usedAt: string;
+}
+
+export type RecentHistoryMap = Partial<Record<RecentHistoryScope, RecentHistoryItem[]>>;
+
+export interface SyncEntityRef {
+  id: string;
+  updatedAt: string;
+}
+
+export interface SyncTestGroupBundle {
+  id: string;
+  code: string;
+  name: string;
+  nameOnReport: string;
+  reportType: ReportType;
+  defaultPlainText: string;
+  category: string;
+  mrp: number;
+  partnerPrice: number;
+  sampleType: string;
+  defaultMethod: string;
+  defaultRemarks: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  parameters: Array<{
+    id: string;
+    code: string;
+    sectionHeading: string;
+    name: string;
+    unit: string;
+    inputType: ParameterInputType;
+    options: string[];
+    formula: string;
+    method: string;
+    sortOrder: number;
+    createdAt: string;
+    updatedAt: string;
+    deletedAt: string | null;
+    ranges: Array<{
+      id: string;
+      gender: 'Any' | 'Male' | 'Female' | 'Other';
+      ageMinDays: number;
+      ageMaxDays: number;
+      low: number | null;
+      high: number | null;
+      displayText: string;
+      createdAt: string;
+      updatedAt: string;
+      deletedAt: string | null;
+    }>;
+  }>;
+}
+
+export interface SyncPackageBundle {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  mrp: number;
+  partnerPrice: number;
+  active: boolean;
+  groupIds: string[];
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface SyncVisitBundle {
+  id: string;
+  patientId: string;
+  invoiceNo: string;
+  reportToken: string;
+  snapUid: string;
+  snapTitle: string;
+  snapFullName: string;
+  snapAge: number;
+  snapAgeUnit: AgeUnit;
+  snapGender: Gender;
+  snapMobile: string;
+  snapEmail: string;
+  snapAddress: string;
+  snapCareOf: string;
+  refererId: string | null;
+  refererName: string;
+  doctorName: string;
+  partnerPriceApplied: boolean;
+  isHomeCollection: boolean;
+  collectionSlot: string;
+  collectionAddress: string;
+  subtotal: number;
+  discount: number;
+  taxMode: TaxMode;
+  taxPercent: number;
+  taxAmount: number;
+  total: number;
+  paidAmount: number;
+  visitDate: string;
+  printMode: PrintLayoutMode;
+  status: 'pending' | 'partial' | 'completed';
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  billingItems: Array<{
+    id: string;
+    itemType: 'group' | 'package';
+    refId: string;
+    code: string;
+    name: string;
+    unitPrice: number;
+    itemDiscount: number;
+    netAmount: number;
+    createdAt: string;
+    updatedAt: string;
+    deletedAt: string | null;
+  }>;
+  visitTests: Array<{
+    id: string;
+    groupId: string;
+    billingItemId: string;
+    groupCode: string;
+    groupName: string;
+    nameOnReport: string;
+    reportType: ReportType;
+    plainTextContent: string;
+    startOnNewPage: boolean;
+    category: string;
+    sampleType: string;
+    defaultMethod: string;
+    mrp: number;
+    status: 'pending' | 'completed';
+    approved: boolean;
+    approvedAt: string | null;
+    approvedBy: string;
+    sampleCollected: boolean;
+    sampleCollectedAt: string | null;
+    collectedBy: string;
+    completedAt: string | null;
+    remarks: string;
+    createdAt: string;
+    updatedAt: string;
+    deletedAt: string | null;
+    results: Array<{
+      id: string;
+      parameterId: string;
+      parameterCode: string;
+      parameterName: string;
+      sectionHeading: string;
+      unit: string;
+      inputType: ParameterInputType;
+      options: string[];
+      formula: string;
+      value: string;
+      flag: ResultFlag;
+      refDisplay: string;
+      refLow: number | null;
+      refHigh: number | null;
+      note: string;
+      sortOrder: number;
+      createdAt: string;
+      updatedAt: string;
+      deletedAt: string | null;
+    }>;
+  }>;
+  payments: Array<{
+    id: string;
+    amount: number;
+    mode: PaymentMode;
+    isRefund: boolean;
+    paidAt: string;
+    note: string;
+    createdAt: string;
+    updatedAt: string;
+    deletedAt: string | null;
+  }>;
+}
+
+export interface SyncBundleCleanTargets {
+  settingsUpdatedAt?: string | null;
+  categories: SyncEntityRef[];
+  referers: SyncEntityRef[];
+  testGroups: SyncEntityRef[];
+  testPackages: SyncEntityRef[];
+  patients: SyncEntityRef[];
+  visits: SyncEntityRef[];
+  qcControls: SyncEntityRef[];
+  qcEntries: SyncEntityRef[];
+}
+
+export interface SyncBundlePayload {
+  settings: LabSettings | null;
+  categories: Array<{ id: string; name: string; sortOrder: number; createdAt: string; updatedAt: string; deletedAt: string | null }>;
+  referers: Array<Referer & { deletedAt: string | null }>;
+  testGroups: SyncTestGroupBundle[];
+  testPackages: SyncPackageBundle[];
+  patients: Array<Patient & { deletedAt: string | null }>;
+  visits: SyncVisitBundle[];
+  qcControls: Array<QcControl & { deletedAt: string | null }>;
+  qcEntries: Array<QcEntry & { updatedAt: string; deletedAt: string | null }>;
+  recentHistory: RecentHistoryMap;
+  cleanTargets: SyncBundleCleanTargets;
+}
+
+export interface PublicReportPayload {
+  ownerUid: string;
+  token: string;
+  uid: string;
+  invoiceNo: string;
+  patientName: string;
+  ageGender: string;
+  refererName: string;
+  doctorName: string;
+  labName: string;
+  visitDate: string;
+  status: 'pending' | 'partial' | 'completed';
+  printableHtml: string;
+  updatedAt: string;
+}
+
+export interface GoogleAuthBridgeResult {
+  idToken: string;
+  email: string;
+  displayName: string;
 }

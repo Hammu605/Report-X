@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Report-X — Verified Patient Lab Report</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f1f5f9; color: #0f172a; }
+    .topbar { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
+    .logo { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+    .actions { display: flex; align-items: center; gap: 8px; }
+    .btn { border: 0; border-radius: 8px; padding: 9px 15px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-primary { background: #1e4fc2; color: #ffffff; }
+    .btn-primary:hover { background: #1e40af; }
+    .btn-secondary { background: #f8fafc; color: #334155; border: 1px solid #cbd5e1; }
+    .wrap { max-width: 960px; margin: 20px auto; padding: 0 14px 36px; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); }
+    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+    .meta label { display: block; font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600; margin-bottom: 2px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #ecfdf5; color: #047857; }
+    .badge.pending { background: #fffbeb; color: #b45309; }
+    iframe { width: 100%; min-height: 78vh; border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff; }
+    .center { text-align: center; padding: 48px 20px; }
+    .muted { color: #64748b; font-size: 14px; }
+    @media print { .topbar, .meta, .hide-print { display: none !important; } .wrap { margin: 0; padding: 0; max-width: none; } .card { border: 0; box-shadow: none; padding: 0; } iframe { border: 0; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">RX</div>
+      <div>
+        <div>Report-X Patient Portal</div>
+        <div id="labSubtitle" style="font-size:11px;font-weight:500;color:#64748b;">Verified Digital Laboratory Report</div>
+      </div>
+    </div>
+    <div class="actions" id="actionBar" style="display:none;">
+      <button class="btn btn-primary" id="downloadBtn" type="button">Download PDF / Print</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="card" id="statusCard">
+      <div class="center">
+        <div style="font-size:18px;font-weight:700;margin-bottom:6px;">Loading Report...</div>
+        <div class="muted">Please wait while we verify your QR report link.</div>
+      </div>
+    </div>
+
+    <div class="card" id="reportCard" style="display:none;">
+      <div class="meta" id="metaGrid"></div>
+      <iframe id="reportFrame" title="Laboratory Report" sandbox="allow-same-origin allow-modals"></iframe>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const PROJECT_ID = 'report-x-77e45';
+      const statusCard = document.getElementById('statusCard');
+      const reportCard = document.getElementById('reportCard');
+      const actionBar = document.getElementById('actionBar');
+      const labSubtitle = document.getElementById('labSubtitle');
+      const metaGrid = document.getElementById('metaGrid');
+      const reportFrame = document.getElementById('reportFrame');
+      const downloadBtn = document.getElementById('downloadBtn');
+
+      function esc(v) {
+        return String(v == null ? '' : v)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function decodeFirestoreValue(val) {
+        if (!val || typeof val !== 'object') return null;
+        if ('stringValue' in val) return val.stringValue;
+        if ('integerValue' in val) return Number(val.integerValue);
+        if ('doubleValue' in val) return Number(val.doubleValue);
+        if ('booleanValue' in val) return Boolean(val.booleanValue);
+        if ('timestampValue' in val) return val.timestampValue;
+        if ('nullValue' in val) return null;
+        if ('arrayValue' in val) return (val.arrayValue.values || []).map(decodeFirestoreValue);
+        if ('mapValue' in val) {
+          const out = {};
+          const fields = val.mapValue.fields || {};
+          Object.keys(fields).forEach(function (k) { out[k] = decodeFirestoreValue(fields[k]); });
+          return out;
+        }
+        return null;
+      }
+
+      function showMessage(title, subtitle) {
+        reportCard.style.display = 'none';
+        actionBar.style.display = 'none';
+        statusCard.style.display = 'block';
+        statusCard.innerHTML =
+          '<div class="center">' +
+          '<div style="font-size:18px;font-weight:700;margin-bottom:8px;">' + esc(title) + '</div>' +
+          '<div class="muted">' + esc(subtitle) + '</div>' +
+          '</div>';
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const token = (params.get('t') || '').trim();
+      if (params.has('t') && window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      if (!token || token.length < 20 || !/^[A-Za-z0-9_-]+$/.test(token)) {
+        showMessage(
+          'Scan Your Lab Report QR Code',
+          'Open your phone camera and scan the QR code printed on your Report-X bill or report to view and download your PDF.'
+        );
+        return;
+      }
+
+      const endpoint =
+        'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID +
+        '/databases/(default)/documents/publicReports/' + encodeURIComponent(token);
+
+      fetch(endpoint)
+        .then(function (res) {
+          if (res.status === 404 || res.status === 403) {
+            throw new Error('Report not found or not synced yet. Please ask your lab to click Sync Now.');
+          }
+          if (!res.ok) throw new Error('Unable to load report (' + res.status + ').');
+          return res.json();
+        })
+        .then(function (doc) {
+          const fields = doc.fields || {};
+          const data = {};
+          Object.keys(fields).forEach(function (k) { data[k] = decodeFirestoreValue(fields[k]); });
+
+          if (data.labName) labSubtitle.textContent = data.labName;
+          const isCompleted = data.status === 'completed';
+          metaGrid.innerHTML =
+            '<div><label>Patient</label><strong>' + esc(data.patientName || '-') + '</strong> (' + esc(data.ageGender || '') + ')</div>' +
+            '<div><label>UID / Invoice</label><strong>' + esc(data.uid || '-') + '</strong> • ' + esc(data.invoiceNo || '-') + '</div>' +
+            '<div><label>Referred By</label>' + esc(data.refererName || 'SELF') + '</div>' +
+            '<div><label>Report Status</label><span class="badge ' + (isCompleted ? '' : 'pending') + '">' +
+            esc(isCompleted ? 'Completed' : 'In Progress') + '</span></div>';
+
+          reportFrame.srcdoc = data.printableHtml || '<p style="padding:20px;font-family:sans-serif;">Report HTML unavailable.</p>';
+          statusCard.style.display = 'none';
+          reportCard.style.display = 'block';
+          actionBar.style.display = 'flex';
+
+          downloadBtn.addEventListener('click', function () {
+            try {
+              reportFrame.contentWindow.focus();
+              reportFrame.contentWindow.print();
+            } catch (err) {
+              window.print();
+            }
+          });
+        })
+        .catch(function (err) {
+          showMessage('Report Unavailable', err && err.message ? err.message : 'Could not fetch report.');
+        });
+    })();
+  </script>
+</body>
+</html>

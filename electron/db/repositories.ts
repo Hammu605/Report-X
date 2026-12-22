@@ -11,10 +11,13 @@ import type {
   PrintLayoutMode,
   QcControl,
   QcEntry,
+  RecentHistoryScope,
   Referer,
   RefererCommissionRow,
   RegisterVisitInput,
   SignRequestRow,
+  SyncBundleCleanTargets,
+  SyncBundlePayload,
   TestGroup,
   TestPackage,
   VisitDetail,
@@ -25,6 +28,7 @@ import { CatalogueRepo } from './repos/catalogueRepo';
 import { PatientsVisitsRepo } from './repos/patientsVisitsRepo';
 import { QcAnalyticsBackupRepo } from './repos/qcAnalyticsBackupRepo';
 import { SettingsRepo } from './repos/settingsRepo';
+import { SyncRepo } from './repos/syncRepo';
 import type {
   JsonBackupBundle,
   SaveVisitResultInput,
@@ -51,6 +55,7 @@ export class LabRepository {
   private readonly patientsVisitsRepo: PatientsVisitsRepo;
   private readonly workflowRepo: WorkflowRepo;
   private readonly qcAnalyticsBackupRepo: QcAnalyticsBackupRepo;
+  private readonly syncRepo: SyncRepo;
 
   constructor(store: SqliteStore) {
     this.settingsRepo = new SettingsRepo(store);
@@ -58,6 +63,7 @@ export class LabRepository {
     this.patientsVisitsRepo = new PatientsVisitsRepo(store, this.settingsRepo, this.catalogueRepo);
     this.workflowRepo = new WorkflowRepo(store, this.settingsRepo, this.patientsVisitsRepo);
     this.qcAnalyticsBackupRepo = new QcAnalyticsBackupRepo(store, this.catalogueRepo);
+    this.syncRepo = new SyncRepo(store, this.settingsRepo);
   }
 
   getSettings(): LabSettings {
@@ -116,6 +122,7 @@ export class LabRepository {
       address?: string;
       careOf?: string;
       refererId?: string;
+      customRefererName?: string;
       doctorName?: string;
       isHomeCollection?: boolean;
       collectionSlot?: string;
@@ -239,5 +246,24 @@ export class LabRepository {
   }
   restoreJsonBackup(bundle: JsonBackupBundle): void {
     this.qcAnalyticsBackupRepo.restoreJsonBackup(bundle);
+  }
+
+  listRecentHistory(scope: RecentHistoryScope): string[] {
+    return this.syncRepo.listRecentHistory(scope);
+  }
+  getSyncState(key: string): string | null {
+    return this.syncRepo.getSyncState(key);
+  }
+  setSyncState(key: string, value: string): void {
+    this.syncRepo.setSyncState(key, value);
+  }
+  exportDirtySyncBundle(): SyncBundlePayload {
+    return this.syncRepo.exportDirtySyncBundle();
+  }
+  markSyncBundleClean(targets: SyncBundleCleanTargets): void {
+    this.syncRepo.markSyncBundleClean(targets);
+  }
+  applyRemoteSyncBundle(bundle: Partial<SyncBundlePayload>): { appliedCount: number } {
+    return this.syncRepo.applyRemoteSyncBundle(bundle);
   }
 }

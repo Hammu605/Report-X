@@ -3,6 +3,7 @@ import { Edit3, FolderPlus, Plus, RefreshCw, Search, Sliders, Trash2 } from 'luc
 import BulkEditTestGroupsModal from '../components/BulkEditTestGroupsModal';
 import TestGroupEditorModal from '../components/TestGroupEditorModal';
 import { labApi } from '../lib/api';
+import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR } from '../lib/format';
 import type { TestGroup } from '../shared/types';
 
@@ -318,6 +319,7 @@ export default function TestGroupsPage() {
           onClose={() => setEditing(null)}
           onSave={async (payload) => {
             await labApi.upsertTestGroup(payload);
+            scheduleBackgroundSync();
             load();
           }}
         />
@@ -329,6 +331,7 @@ export default function TestGroupsPage() {
           categories={allCategoryNames}
           onClose={() => setBulkEditOpen(false)}
           onSaved={() => {
+            scheduleBackgroundSync();
             load();
           }}
         />

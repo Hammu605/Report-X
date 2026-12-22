@@ -4,7 +4,7 @@ import type { AuditLogEntry, BookingRow, SignRequestRow, VisitDetail } from '../
 import type { SqliteStore } from '../sqliteStore';
 import type { PatientsVisitsRepo } from './patientsVisitsRepo';
 import type { SettingsRepo } from './settingsRepo';
-import { mapVisitsToListRows, recalculateVisitTotals, writeAuditLog, type SaveVisitResultInput } from './shared';
+import { mapVisitsToListRows, recalculateVisitTotals, recordRecentHistory, writeAuditLog, type SaveVisitResultInput } from './shared';
 
 /** Manages sample collection queue, result entry, report approvals, and audit trail. */
 export class WorkflowRepo {
@@ -54,16 +54,25 @@ export class WorkflowRepo {
   }
 
   markSamplesCollected(visitTestIds: string[], collectedAt?: string, collectedBy?: string): void {
-    const ts = collectedAt || new Date().toISOString();
+    const now = new Date().toISOString();
+    const sampleCollectedAt = collectedAt || now;
     const collector = collectedBy?.trim() || null;
     this.store.transaction(() => {
       for (const id of visitTestIds) {
         this.store.run(
           'UPDATE visit_tests SET sample_collected = 1, sample_collected_at = ?, collected_by = COALESCE(?, collected_by), updated_at = ?, sync_dirty = 1 WHERE id = ?',
-          [ts, collector, ts, id],
+          [sampleCollectedAt, collector, now, id],
         );
       }
       if (visitTestIds.length > 0) {
+        const placeholders = visitTestIds.map(() => '?').join(', ');
+        this.store.run(
+          `UPDATE visits SET updated_at = ?, sync_dirty = 1 WHERE id IN (SELECT DISTINCT visit_id FROM visit_tests WHERE id IN (${placeholders}))`,
+          [now, ...visitTestIds],
+        );
+        if (collector) {
+          recordRecentHistory(this.store, 'collected_by', collector);
+        }
         writeAuditLog(
           this.store,
           'sample',
@@ -160,11 +169,15 @@ export class WorkflowRepo {
           (isPlainText ? (wasCompleted && nextPlainText.trim().length > 0) || plainTextEdited : allFilled)
             ? 'completed'
             : 'pending';
+        const finalRemarks = upd.remarks ?? String(vt.remarks ?? '');
+        if (finalRemarks.trim()) {
+          recordRecentHistory(this.store, 'remarks', finalRemarks);
+        }
         this.store.run(
           'UPDATE visit_tests SET status = ?, remarks = ?, plain_text_content = ?, completed_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
           [
             nextStatus,
-            upd.remarks ?? String(vt.remarks ?? ''),
+            finalRemarks,
             nextPlainText,
             nextStatus === 'completed' ? now : null,
             now,
@@ -215,6 +228,7 @@ export class WorkflowRepo {
         );
       }
 
+      this.store.run('UPDATE visits SET updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, visitId]);
       writeAuditLog(this.store, 'visit', visitId, 'REPORT_APPROVED', `Approved report(s) by ${approver}`, approver);
       return this.patientsVisitsRepo.getPatientDetail(visitId);
     });
@@ -227,6 +241,7 @@ export class WorkflowRepo {
         "UPDATE visit_tests SET approved = 0, approved_at = NULL, approved_by = '', updated_at = ?, sync_dirty = 1 WHERE id = ? AND visit_id = ? AND deleted_at IS NULL",
         [now, visitTestId, visitId],
       );
+      this.store.run('UPDATE visits SET updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, visitId]);
       writeAuditLog(this.store, 'visit', visitId, 'REPORT_UNAPPROVED', `Unlocked test ${visitTestId} for editing`);
       return this.patientsVisitsRepo.getPatientDetail(visitId);
     });
@@ -238,6 +253,7 @@ export class WorkflowRepo {
       'UPDATE visit_tests SET start_on_new_page = ?, updated_at = ?, sync_dirty = 1 WHERE id = ? AND visit_id = ? AND deleted_at IS NULL',
       [startOnNewPage ? 1 : 0, now, visitTestId, visitId],
     );
+    this.store.run('UPDATE visits SET updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, visitId]);
     this.store.persist();
     return this.patientsVisitsRepo.getPatientDetail(visitId);
   }

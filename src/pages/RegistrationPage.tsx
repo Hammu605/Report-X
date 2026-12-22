@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Phone, Plus, Receipt, Search, Trash2, User, X } from 'lucide-react';
+import RecentComboboxInput from '../components/RecentComboboxInput';
 import { labApi } from '../lib/api';
 import { clampVisitDiscount } from '../lib/clinicalHelpers';
+import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR, toLocalDateTimeInputValue } from '../lib/format';
 import { calculateVisitTotals } from '../shared/calculations';
 import type {
@@ -50,6 +52,7 @@ export default function RegistrationPage({
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
   const [refererId, setRefererId] = useState('');
+  const [refererInput, setRefererInput] = useState('SELF');
   const [doctorName, setDoctorName] = useState('');
   const [careOf, setCareOf] = useState('');
   const [address, setAddress] = useState('');
@@ -57,6 +60,10 @@ export default function RegistrationPage({
   const [isHomeCollection, setIsHomeCollection] = useState(initialHomeCollection);
   const [collectionSlot, setCollectionSlot] = useState('');
   const [collectionAddress, setCollectionAddress] = useState('');
+  const [recentReferers, setRecentReferers] = useState<string[]>([]);
+  const [recentDoctors, setRecentDoctors] = useState<string[]>([]);
+  const [recentSlots, setRecentSlots] = useState<string[]>([]);
+  const [recentAddresses, setRecentAddresses] = useState<string[]>([]);
 
   const [groups, setGroups] = useState<TestGroup[]>([]);
   const [packages, setPackages] = useState<TestPackage[]>([]);
@@ -89,11 +96,19 @@ export default function RegistrationPage({
       labApi.listPackages(),
       labApi.listReferers(),
       labApi.getSettings(),
-    ]).then(([g, p, r, s]) => {
+      labApi.listRecentHistory('referred_by'),
+      labApi.listRecentHistory('doctor_name'),
+      labApi.listRecentHistory('collection_slot'),
+      labApi.listRecentHistory('collection_address'),
+    ]).then(([g, p, r, s, recRef, recDoc, recSlot, recAddr]) => {
       setGroups(g.filter((x) => x.active));
       setPackages(p.filter((x) => x.active));
       setReferers(r);
       setSettings(s);
+      setRecentReferers(recRef);
+      setRecentDoctors(recDoc);
+      setRecentSlots(recSlot);
+      setRecentAddresses(recAddr);
     });
   }, []);
 
@@ -217,7 +232,11 @@ export default function RegistrationPage({
           careOf: careOf.trim(),
         },
         refererId: refererId || null,
-        doctorName: doctorName.trim(),
+        customRefererName:
+          !refererId && refererInput.trim() && refererInput.trim().toUpperCase() !== 'SELF'
+            ? refererInput.trim()
+            : undefined,
+        doctorName: doctorName.trim() || undefined,
         partnerPriceApplied: partnerPrice,
         isHomeCollection,
         collectionSlot: collectionSlot.trim(),
@@ -227,6 +246,7 @@ export default function RegistrationPage({
         visitDiscount,
         payments: payments.filter((p) => p.amount > 0),
       });
+      scheduleBackgroundSync();
       onRegistered(detail.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Registration failed.');
@@ -399,23 +419,30 @@ export default function RegistrationPage({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Referred By</label>
-                <select
-                  value={refererId}
-                  onChange={(e) => {
-                    const id = e.target.value;
+                <RecentComboboxInput
+                  value={refererInput}
+                  onChange={(txt) => {
+                    const matched = referers.find((r) => r.name.toLowerCase() === txt.trim().toLowerCase());
+                    setRefererId(matched ? matched.id : '');
+                    setRefererInput(txt);
+                    if (txt.trim().toUpperCase() === 'SELF') {
+                      setDoctorName('');
+                    } else if (matched) {
+                      setDoctorName(matched.name);
+                    }
+                  }}
+                  defaultOption={{ label: 'SELF', value: 'SELF' }}
+                  extraOptions={referers.map((r) => ({ label: r.name, value: r.id, subLabel: r.clinic }))}
+                  onSelectExtra={(id) => {
                     setRefererId(id);
                     const found = referers.find((r) => r.id === id);
+                    setRefererInput(found ? found.name : 'SELF');
                     setDoctorName(found ? found.name : '');
                   }}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                >
-                  <option value="">SELF</option>
-                  {referers.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} {r.clinic ? `(${r.clinic})` : ''}
-                    </option>
-                  ))}
-                </select>
+                  recentItems={recentReferers}
+                  recentHeading="Recent Referrals (Max 10)"
+                  placeholder="SELF or type Doctor / Lab name..."
+                />
               </div>
             </div>
 
@@ -435,11 +462,12 @@ export default function RegistrationPage({
 
               <div className="sm:col-span-5">
                 <label className="block text-xs font-medium text-slate-600 mb-1">Doctor Name</label>
-                <input
+                <RecentComboboxInput
                   value={doctorName}
-                  onChange={(e) => setDoctorName(e.target.value)}
+                  onChange={setDoctorName}
+                  recentItems={recentDoctors}
+                  recentHeading="Recent Doctors (Max 10)"
                   placeholder="Doctor name"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
                 />
               </div>
 
@@ -475,17 +503,21 @@ export default function RegistrationPage({
               </label>
               {isHomeCollection && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
+                  <RecentComboboxInput
                     value={collectionSlot}
-                    onChange={(e) => setCollectionSlot(e.target.value)}
+                    onChange={setCollectionSlot}
+                    recentItems={recentSlots}
+                    recentHeading="Recent Slots (Max 10)"
                     placeholder="Collection Slot (e.g. Tomorrow 07:30 AM)"
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-xs"
+                    size="sm"
                   />
-                  <input
+                  <RecentComboboxInput
                     value={collectionAddress}
-                    onChange={(e) => setCollectionAddress(e.target.value)}
+                    onChange={setCollectionAddress}
+                    recentItems={recentAddresses}
+                    recentHeading="Recent Addresses (Max 10)"
                     placeholder="Collection Address (defaults to patient address)"
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-xs"
+                    size="sm"
                   />
                 </div>
               )}

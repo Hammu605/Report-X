@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Private per-Gmail lab sync data (Test Groups, Parameters, Settings, Patients, Visits, Recent History)
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Scannable QR Patient Reports: only readable directly by exact random 24-64 char URL-safe secret token.
+    // Listing / searching all patients is explicitly denied so zero lab data can leak.
+    match /publicReports/{token} {
+      allow get: if token.matches('^[A-Za-z0-9_-]{24,64}$');
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.token == token
+        && request.resource.data.printableHtml is string;
+      allow update: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.token == token
+        && request.resource.data.printableHtml is string;
+      allow delete: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid;
+    }
+  }
+}

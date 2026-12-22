@@ -1,6 +1,33 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Download, HardDrive, ImagePlus, Receipt, Save, ShieldCheck, Sliders, Upload } from 'lucide-react';
+import {
+  ArrowRight,
+  Cloud,
+  CloudOff,
+  Download,
+  HardDrive,
+  ImagePlus,
+  LogOut,
+  QrCode,
+  Receipt,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  Sliders,
+  Upload,
+} from 'lucide-react';
 import { labApi } from '../lib/api';
+import {
+  getCloudSyncSnapshot,
+  scheduleBackgroundSync,
+  signInWithGoogleDesktopFlow,
+  signInWithGoogleIdToken,
+  signOutCloud,
+  subscribeCloudSync,
+  syncNow,
+  type CloudSyncSnapshot,
+} from '../lib/firebaseSync';
+import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
+import { formatDateTimeShort } from '../lib/format';
 import type { AuditLogEntry, LabSettings, ReceiptFormat, TaxMode } from '../shared/types';
 
 function clampGstPercent(val: number): number {
@@ -30,6 +57,11 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cloud, setCloud] = useState<CloudSyncSnapshot>(() => getCloudSyncSnapshot());
+  const [manualTokenOpen, setManualTokenOpen] = useState(false);
+  const [manualToken, setManualToken] = useState('');
+
+  useEffect(() => subscribeCloudSync(setCloud), []);
 
   useEffect(() => {
     Promise.all([labApi.getSettings(), labApi.getRuntimeInfo(), labApi.listAuditLogs({ limit: 30 })])
@@ -87,6 +119,7 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
       };
       const saved = await labApi.updateSettings(payload);
       setSettings(normalizeTaxSettings(saved));
+      scheduleBackgroundSync();
       setMessage('Settings saved cleanly.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save settings');
@@ -123,6 +156,128 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
           {message}
         </div>
       )}
+
+      {/* Gmail Login, Cloud Firestore Sync & QR Patient Portal */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${cloud.user ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>
+              {cloud.user ? <Cloud className="w-5 h-5" /> : <CloudOff className="w-5 h-5" />}
+            </div>
+            <div>
+              <h2 className="font-semibold text-slate-900 text-sm">
+                Gmail Cloud Sync &amp; QR Patient Portal
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {cloud.user
+                  ? `Connected as ${cloud.user.email} • Test Groups, Parameters, Page Setup, Billing & Reports sync automatically across PCs.`
+                  : 'Running locally. Sign in with Gmail to sync your setup, edited parameters, and scannable QR PDF reports across multiple PCs.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {cloud.user ? (
+              <>
+                <button
+                  type="button"
+                  disabled={cloud.syncing}
+                  onClick={() => syncNow('settings-manual').catch((e) => setError(e instanceof Error ? e.message : 'Sync failed'))}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${cloud.syncing ? 'animate-spin' : ''}`} />
+                  {cloud.syncing ? 'Syncing...' : 'Sync Now'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    signOutCloud().catch((e) => setError(e instanceof Error ? e.message : 'Sign-out failed'))
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium"
+                >
+                  <LogOut className="w-3.5 h-3.5" /> Sign Out
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={cloud.syncing}
+                  onClick={() =>
+                    signInWithGoogleDesktopFlow()
+                      .then((u) => setMessage(`Connected Gmail: ${u.email}`))
+                      .catch((e) => setError(e instanceof Error ? e.message : 'Google sign-in failed'))
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm"
+                >
+                  <Cloud className="w-4 h-4" />
+                  {cloud.syncing ? 'Connecting...' : 'Sign in with Google (Gmail)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManualTokenOpen((o) => !o)}
+                  className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"
+                >
+                  Paste Token
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {(cloud.lastSyncedAt || cloud.lastSummary || cloud.lastError) && (
+          <div className={`px-3 py-2 rounded-lg text-xs border ${cloud.lastError ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+            {cloud.lastError ? (
+              <span>Sync issue: {cloud.lastError}</span>
+            ) : (
+              <span>
+                {cloud.lastSummary || 'Ready'}
+                {cloud.lastSyncedAt ? ` • Last synced: ${formatDateTimeShort(cloud.lastSyncedAt)}` : ''}
+              </span>
+            )}
+          </div>
+        )}
+
+        {manualTokenOpen && !cloud.user && (
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+            <div className="text-[11px] text-slate-600">
+              If your firewall blocks local browser redirect, copy the token shown on{' '}
+              <span className="font-mono text-blue-700">{QR_PORTAL_BASE_URL}/auth.html</span> and paste it below:
+            </div>
+            <div className="flex gap-2">
+              <input
+                value={manualToken}
+                onChange={(e) => setManualToken(e.target.value)}
+                placeholder="Paste Google ID Token..."
+                className="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono bg-white"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  signInWithGoogleIdToken(manualToken)
+                    .then((u) => {
+                      setManualToken('');
+                      setManualTokenOpen(false);
+                      setMessage(`Connected Gmail: ${u.email}`);
+                    })
+                    .catch((e) => setError(e instanceof Error ? e.message : 'Invalid token'))
+                }
+                className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium"
+              >
+                Connect
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-1.5">
+            <QrCode className="w-3.5 h-3.5 text-blue-600" />
+            QR Patient Report Portal: <strong className="text-slate-700 font-mono">{QR_PORTAL_BASE_URL}</strong>
+          </span>
+          <span>Privacy Lock: Public listing disabled • Random 24-char secret token per visit</span>
+        </div>
+      </div>
 
       {/* Lab Profile */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
