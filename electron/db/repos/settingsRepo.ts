@@ -89,6 +89,9 @@ export class SettingsRepo {
       gstPercent: Number(row.gst_percent ?? 0),
       gstin: String(row.gstin ?? ''),
       stateName: String(row.state_name ?? ''),
+      qrIncludeHeader: Number(row.qr_include_header ?? 1) === 1,
+      qrShowSignature: Number(row.qr_show_signature ?? 0) === 1,
+      qrShowWatermark: Number(row.qr_show_watermark ?? 0) === 1,
       updatedAt: String(row.updated_at ?? ''),
     };
   }
@@ -133,6 +136,7 @@ export class SettingsRepo {
         font_size_px = ?, line_spacing = ?, abnormal_value_style = ?, abnormal_symbol_style = ?, abnormal_color_scheme = ?,
         signatories_json = ?, invoice_header_json = ?,
         tax_enabled = ?, tax_mode = ?, gst_percent = ?, gstin = ?, state_name = ?,
+        qr_include_header = ?, qr_show_signature = ?, qr_show_watermark = ?,
         updated_at = ?, sync_dirty = 1
       WHERE id = ?`,
       [
@@ -213,6 +217,9 @@ export class SettingsRepo {
         merged.gstPercent ?? 0,
         merged.gstin ?? '',
         merged.stateName ?? '',
+        merged.qrIncludeHeader === false ? 0 : 1,
+        merged.qrShowSignature ? 1 : 0,
+        merged.qrShowWatermark ? 1 : 0,
         merged.updatedAt,
         merged.id,
       ],

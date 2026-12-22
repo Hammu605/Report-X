@@ -45,6 +45,12 @@ export default function AdminBillingPage({
   const [priceInput, setPriceInput] = useState(() =>
     String(initialBillingConfig.monthlyPriceInr || DEFAULT_BILLING_CONFIG.monthlyPriceInr),
   );
+  const [price90Input, setPrice90Input] = useState(() =>
+    String(initialBillingConfig.price90DaysInr || DEFAULT_BILLING_CONFIG.price90DaysInr),
+  );
+  const [price365Input, setPrice365Input] = useState(() =>
+    String(initialBillingConfig.price365DaysInr || DEFAULT_BILLING_CONFIG.price365DaysInr),
+  );
   const [savingCfg, setSavingCfg] = useState(false);
   const [subs, setSubs] = useState<SubscriptionRecord[]>([]);
   const [loadingSubs, setLoadingSubs] = useState(true);
@@ -93,9 +99,13 @@ export default function AdminBillingPage({
       const saved = await adminSaveBillingConfig({
         ...cfg,
         monthlyPriceInr: Number(priceInput),
+        price90DaysInr: Number(price90Input),
+        price365DaysInr: Number(price365Input),
       });
       setCfg(saved);
       setPriceInput(String(saved.monthlyPriceInr));
+      setPrice90Input(String(saved.price90DaysInr));
+      setPrice365Input(String(saved.price365DaysInr));
       onBillingConfigUpdated(saved);
       setMessage('UPI billing configuration saved! Sabhi users ke paywall par turant update ho jayega.');
     } catch (err) {
@@ -226,12 +236,34 @@ export default function AdminBillingPage({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Monthly Price (₹ INR)</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">1 Month Price (₹ INR)</label>
               <input
                 type="number"
                 min={1}
                 value={priceInput}
                 onChange={(e) => setPriceInput(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">90 Days Price (₹ INR)</label>
+              <input
+                type="number"
+                min={1}
+                value={price90Input}
+                onChange={(e) => setPrice90Input(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">1 Year Price (₹ INR)</label>
+              <input
+                type="number"
+                min={1}
+                value={price365Input}
+                onChange={(e) => setPrice365Input(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
               />
             </div>
@@ -406,7 +438,8 @@ export default function AdminBillingPage({
                       <CreditCard className="w-3.5 h-3.5 text-amber-700" />
                       <span>
                         UTR: <strong className="font-mono">{s.paymentRequest.utr}</strong> (₹
-                        {s.paymentRequest.amountInr})
+                        {s.paymentRequest.amountInr}
+                        {s.paymentRequest.planDays ? ` • ${s.paymentRequest.planDays}d` : ''})
                       </span>
                       <span className="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded bg-white border border-amber-200">
                         {s.paymentRequest.requestStatus}

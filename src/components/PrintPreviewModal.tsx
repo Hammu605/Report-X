@@ -29,6 +29,10 @@ interface PrintPreviewModalProps {
   onVisitUpdated?: (visit: VisitDetail) => void;
 }
 
+function isMasterWatermarkEnabled(s: LabSettings): boolean {
+  return s.watermarkMode !== undefined ? s.watermarkMode !== 'off' : Boolean(s.watermarkEnabled);
+}
+
 export default function PrintPreviewModal({
   open,
   onClose,
@@ -45,10 +49,7 @@ export default function PrintPreviewModal({
   const [activeSettings, setActiveSettings] = useState<LabSettings>(settings);
   const [letterhead, setLetterhead] = useState(settings.letterheadDefault);
   const [showSignature, setShowSignature] = useState(settings.showSignatureDefault);
-  const [showWatermark, setShowWatermark] = useState(
-    (settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled) ||
-      (detail.visitTests.some((t) => !t.approved) && settings.showDraftWatermark !== false),
-  );
+  const [showWatermark, setShowWatermark] = useState(isMasterWatermarkEnabled(settings));
   const [layout, setLayout] = useState<PrintLayoutMode>(detail.printMode ?? 'separate');
   const [perVisitLayout, setPerVisitLayout] = useState(kind === 'batch');
   const [includePending, setIncludePending] = useState(false);
@@ -72,10 +73,7 @@ export default function PrintPreviewModal({
     setActiveSettings(settings);
     setLetterhead(settings.letterheadDefault);
     setShowSignature(settings.showSignatureDefault);
-    setShowWatermark(
-      (settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled) ||
-        (activeVisit.visitTests.some((t) => !t.approved) && settings.showDraftWatermark !== false),
-    );
+    setShowWatermark(isMasterWatermarkEnabled(settings));
     setReceiptFormat(settings.receiptFormatDefault);
   }, [settings]);
 
@@ -240,15 +238,17 @@ export default function PrintPreviewModal({
                   Signature: {showSignature ? 'ON' : 'OFF'}
                 </button>
 
-                <button
-                  onClick={() => setShowWatermark((w) => !w)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
-                    showWatermark ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-slate-50 border-slate-200 text-slate-600'
-                  }`}
-                  title="Toggle custom & DRAFT watermark on/off for this print"
-                >
-                  Watermark: {showWatermark ? 'ON' : 'OFF'}
-                </button>
+                {isMasterWatermarkEnabled(activeSettings) && (
+                  <button
+                    onClick={() => setShowWatermark((w) => !w)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
+                      showWatermark ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-slate-50 border-slate-200 text-slate-600'
+                    }`}
+                    title="Toggle custom watermark on/off for this print"
+                  >
+                    Watermark: {showWatermark ? 'ON' : 'OFF'}
+                  </button>
+                )}
 
                 {!singleTestId && (activeVisit.visitTests.length > 1 || kind === 'batch') && (
                   <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
@@ -450,10 +450,7 @@ export default function PrintPreviewModal({
                   initialSettings={activeSettings}
                   onSaved={(saved) => {
                     setActiveSettings(saved);
-                    setShowWatermark(
-                      (saved.watermarkMode !== undefined ? saved.watermarkMode !== 'off' : saved.watermarkEnabled) ||
-                        (activeVisit.visitTests.some((t) => !t.approved) && saved.showDraftWatermark !== false),
-                    );
+                    setShowWatermark(isMasterWatermarkEnabled(saved));
                     onSettingsChange?.(saved);
                     setPageSetupOpen(false);
                   }}

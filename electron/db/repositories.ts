@@ -127,6 +127,9 @@ export class LabRepository {
       isHomeCollection?: boolean;
       collectionSlot?: string;
       collectionAddress?: string;
+      visitDate?: string;
+      sampleCollectedAt?: string;
+      completedAt?: string;
     },
   ): VisitDetail {
     return this.patientsVisitsRepo.updateVisitDetails(visitId, patch);
@@ -144,8 +147,13 @@ export class LabRepository {
   listReportsQueue(filter?: 'pending' | 'completed' | 'all') {
     return this.workflowRepo.listReportsQueue(filter);
   }
-  saveVisitResults(visitId: string, updates: SaveVisitResultInput[], markAllComplete: boolean): VisitDetail {
-    return this.workflowRepo.saveVisitResults(visitId, updates, markAllComplete);
+  saveVisitResults(
+    visitId: string,
+    updates: SaveVisitResultInput[],
+    markAllComplete: boolean,
+    reportedAt?: string,
+  ): VisitDetail {
+    return this.workflowRepo.saveVisitResults(visitId, updates, markAllComplete, reportedAt);
   }
   approveVisitTests(visitId: string, visitTestIds?: string[], approverName?: string): VisitDetail {
     return this.workflowRepo.approveVisitTests(visitId, visitTestIds, approverName);

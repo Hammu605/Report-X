@@ -80,6 +80,9 @@ export interface LabApiBridge {
       isHomeCollection?: boolean;
       collectionSlot?: string;
       collectionAddress?: string;
+      visitDate?: string;
+      sampleCollectedAt?: string;
+      completedAt?: string;
     },
   ): Promise<VisitDetail>;
   deleteVisit(visitId: string): Promise<void>;
@@ -117,6 +120,7 @@ export interface LabApiBridge {
       results: Array<{ resultId: string; value: string; note?: string }>;
     }>,
     markAllComplete: boolean,
+    reportedAt?: string,
   ): Promise<VisitDetail>;
   approveVisitTests(visitId: string, visitTestIds?: string[], approverName?: string): Promise<VisitDetail>;
   unapproveVisitTest(visitId: string, visitTestId: string): Promise<VisitDetail>;

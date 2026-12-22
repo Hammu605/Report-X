@@ -6,14 +6,24 @@ export interface BillingConfig {
   upiId: string;
   payeeName: string;
   monthlyPriceInr: number;
+  price90DaysInr: number;
+  price365DaysInr: number;
   supportPhone: string;
   instructions: string;
   updatedAt?: string;
 }
 
+export interface SubscriptionPlanOption {
+  id: '30d' | '90d' | '365d';
+  label: string;
+  days: number;
+  priceInr: number;
+}
+
 export interface SubscriptionPaymentRequest {
   utr: string;
   amountInr: number;
+  planDays?: number;
   note: string;
   requestedAtIso: string;
   requestStatus: PaymentRequestStatus;

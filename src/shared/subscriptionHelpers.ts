@@ -1,6 +1,7 @@
 import type {
   BillingConfig,
   SubscriptionAccessEvaluation,
+  SubscriptionPlanOption,
   SubscriptionRecord,
 } from './subscriptionTypes';
 
@@ -9,6 +10,8 @@ export const TRIAL_DURATION_DAYS = 7;
 export const TRIAL_DURATION_MS = TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000;
 export const MAX_TRIAL_ACCOUNTS_PER_DEVICE = 2;
 export const DEFAULT_MONTHLY_PRICE_INR = 350;
+export const DEFAULT_PRICE_90_DAYS_INR = 1260;
+export const DEFAULT_PRICE_365_DAYS_INR = 4999;
 
 const UPI_ID_REGEX = /^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/;
 const UTR_REGEX = /^[A-Z0-9-]{8,36}$/;
@@ -17,10 +20,35 @@ export const DEFAULT_BILLING_CONFIG: BillingConfig = {
   upiId: '',
   payeeName: 'Report-X Subscription',
   monthlyPriceInr: DEFAULT_MONTHLY_PRICE_INR,
+  price90DaysInr: DEFAULT_PRICE_90_DAYS_INR,
+  price365DaysInr: DEFAULT_PRICE_365_DAYS_INR,
   supportPhone: '',
   instructions:
     'Pay using PhonePe / Google Pay / Paytm by scanning the QR or copying the UPI ID, then submit your 12-digit UTR number for quick activation.',
 };
+
+export function getBillingPlanOptions(cfg: BillingConfig): SubscriptionPlanOption[] {
+  return [
+    {
+      id: '30d',
+      label: '1 Month',
+      days: 30,
+      priceInr: Math.max(1, Math.round(Number(cfg.monthlyPriceInr) || DEFAULT_MONTHLY_PRICE_INR)),
+    },
+    {
+      id: '90d',
+      label: '90 Days',
+      days: 90,
+      priceInr: Math.max(1, Math.round(Number(cfg.price90DaysInr) || DEFAULT_PRICE_90_DAYS_INR)),
+    },
+    {
+      id: '365d',
+      label: '1 Year',
+      days: 365,
+      priceInr: Math.max(1, Math.round(Number(cfg.price365DaysInr) || DEFAULT_PRICE_365_DAYS_INR)),
+    },
+  ];
+}
 
 export function isAdminEmail(email?: string | null, emailVerified = true): boolean {
   return Boolean(emailVerified && email && email.trim().toLowerCase() === ADMIN_EMAIL);
@@ -126,10 +154,17 @@ export function evaluateSubscriptionAccess(
  * Generates an encoded NPCI UPI deep link (`upi://pay?...`) guaranteed <= 78 UTF-8 bytes
  * so Version 4-L QR SVG rendering never overflows or throws. Returns `null` if invalid/oversized.
  */
-export function buildUpiPaymentUri(cfg: BillingConfig, userEmail?: string | null): string | null {
+export function buildUpiPaymentUri(
+  cfg: BillingConfig,
+  userEmail?: string | null,
+  amountOverrideInr?: number,
+): string | null {
   const pa = cfg.upiId.trim();
   if (!isValidUpiId(pa)) return null;
-  const amount = Math.max(1, Math.round(Number(cfg.monthlyPriceInr) || DEFAULT_MONTHLY_PRICE_INR));
+  const amount = Math.max(
+    1,
+    Math.round(Number(amountOverrideInr ?? cfg.monthlyPriceInr) || DEFAULT_MONTHLY_PRICE_INR),
+  );
   const rawName = (cfg.payeeName || 'Report-X').replace(/[^A-Za-z0-9 ._-]/g, '').trim() || 'Report-X';
   const enc = new TextEncoder();
 

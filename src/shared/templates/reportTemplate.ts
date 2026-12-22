@@ -118,7 +118,7 @@ function renderPatientMetaBox(
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;width:86px;">Patient UID</td><td>: <strong>${esc(p.uid)}</strong></td></tr>
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Booked on</td><td>: ${esc(formatDateTime(detail.visitDate))}</td></tr>
         ${showTimes ? `<tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Collected on</td><td>: ${esc(formatDateTime(firstCollectedAt ?? detail.visitDate))}</td></tr>` : ''}
-        ${showTimes ? `<tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Reported on</td><td>: ${esc(formatDateTime(firstReportedAt ?? new Date().toISOString()))}</td></tr>` : ''}
+        ${showTimes ? `<tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Reported on</td><td>: ${esc(formatDateTime(firstReportedAt ?? detail.visitDate))}</td></tr>` : ''}
       </table>
       ${
         showBarcode
@@ -355,6 +355,26 @@ function renderReportSections(
   const endMarkerHtml =
     '<div style="text-align:center;font-size:10px;font-weight:700;letter-spacing:1px;color:#475569;margin-top:12px;break-after:avoid;page-break-after:avoid;">*** End Of Report ***</div>';
 
+  const anchorBottomCorner = options.letterhead && !cfg.hasFullPageLetterhead;
+  const wrapBlockLayout = (tableInner: string, bottomInner: string, pageBreakStyle: string, draftHtml: string) => {
+    if (anchorBottomCorner) {
+      return `
+        <div class="visit-block" style="position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:${cfg.innerHeightMm}mm;${pageBreakStyle}">
+          ${draftHtml}
+          <div style="position:relative;z-index:1;">${tableInner}</div>
+          <div style="position:relative;z-index:1;margin-top:auto;padding-top:16px;break-inside:avoid;page-break-inside:avoid;">${bottomInner}</div>
+        </div>
+      `;
+    }
+    return `
+      <div class="visit-block" style="position:relative;${pageBreakStyle}">
+        ${draftHtml}
+        ${tableInner}
+        ${bottomInner}
+      </div>
+    `;
+  };
+
   const html =
     options.layout === 'separate'
       ? tests
@@ -364,55 +384,58 @@ function renderReportSections(
             const metaBox = renderPatientMetaBox(detail, settings, vt.sampleCollectedAt, vt.completedAt);
             const pageFooter =
               options.letterhead && !cfg.hasFullPageLetterhead && settings.showPageNumbers !== false
-                ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
+                ? `<div style="margin-top:10px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
                      <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
                      <span>${esc(footerText)}</span>
                      <span>Page ${idx + 1} of ${tests.length}</span>
                    </div>`
                 : footerHtml;
-            return `
-              <div class="visit-block" style="position:relative;${pageBreak}">
-                ${draftHtml}
-                <table class="rx-visit-table" style="width:100%;border-collapse:collapse;position:relative;z-index:1;">
-                  <thead class="rx-repeat-head">
-                    ${topSpacerRow}
-                    <tr><td class="lh-print-cell" style="padding:0 0 6px 0;border:0;">${headerHtml}${metaBox}</td></tr>
-                  </thead>
-                  ${bottomSpacerFoot}
-                  <tbody>
-                    <tr><td class="lh-print-cell" style="padding:0;border:0;">
-                      ${renderTestGroupTable(vt, cfg, settings, showTestMethod)}
-                      ${idx === tests.length - 1 ? endMarkerHtml : ''}
-                      ${signatureHtml}
-                      ${pageFooter}
-                    </td></tr>
-                  </tbody>
-                </table>
-              </div>
+            const tableInner = `
+              <table class="rx-visit-table" style="width:100%;border-collapse:collapse;position:relative;z-index:1;">
+                <thead class="rx-repeat-head">
+                  ${topSpacerRow}
+                  <tr><td class="lh-print-cell" style="padding:0 0 6px 0;border:0;">${headerHtml}${metaBox}</td></tr>
+                </thead>
+                ${bottomSpacerFoot}
+                <tbody>
+                  <tr><td class="lh-print-cell" style="padding:0;border:0;">
+                    ${renderTestGroupTable(vt, cfg, settings, showTestMethod)}
+                    ${idx === tests.length - 1 ? endMarkerHtml : ''}
+                  </td></tr>
+                </tbody>
+              </table>
             `;
+            const bottomInner = `${signatureHtml}${pageFooter}`;
+            return wrapBlockLayout(tableInner, bottomInner, pageBreak, draftHtml);
           })
           .join('')
-      : `
-        <div class="visit-block" style="position:relative;${forcePageBreakFirst ? 'page-break-before: always; break-before: page;' : ''}">
-          ${buildDraftOverlayHtml(settings, hasUnapproved, showWm)}
-          <table class="rx-visit-table" style="width:100%;border-collapse:collapse;position:relative;z-index:1;">
-            <thead class="rx-repeat-head">
-              ${topSpacerRow}
-              <tr><td class="lh-print-cell" style="padding:0 0 6px 0;border:0;">${headerHtml}${renderPatientMetaBox(detail, settings, tests[0]?.sampleCollectedAt, tests[0]?.completedAt)}</td></tr>
-            </thead>
-            ${bottomSpacerFoot}
-            ${tests
-              .map((vt, idx) => {
-                const startNew = idx > 0 && vt.startOnNewPage ? 'break-before:page;page-break-before:always;' : '';
-                const isLast = idx === tests.length - 1;
-                return `<tbody style="${startNew}"><tr><td class="lh-print-cell" style="padding:0;border:0;">${renderTestGroupTable(vt, cfg, settings, showTestMethod)}${
-                  isLast ? `${endMarkerHtml}${signatureHtml}${footerHtml}` : ''
-                }</td></tr></tbody>`;
-              })
-              .join('')}
-          </table>
-        </div>
-      `;
+      : (() => {
+          const tableInner = `
+            <table class="rx-visit-table" style="width:100%;border-collapse:collapse;position:relative;z-index:1;">
+              <thead class="rx-repeat-head">
+                ${topSpacerRow}
+                <tr><td class="lh-print-cell" style="padding:0 0 6px 0;border:0;">${headerHtml}${renderPatientMetaBox(detail, settings, tests[0]?.sampleCollectedAt, tests[0]?.completedAt)}</td></tr>
+              </thead>
+              ${bottomSpacerFoot}
+              ${tests
+                .map((vt, idx) => {
+                  const startNew = idx > 0 && vt.startOnNewPage ? 'break-before:page;page-break-before:always;' : '';
+                  const isLast = idx === tests.length - 1;
+                  return `<tbody style="${startNew}"><tr><td class="lh-print-cell" style="padding:0;border:0;">${renderTestGroupTable(vt, cfg, settings, showTestMethod)}${
+                    isLast ? endMarkerHtml : ''
+                  }</td></tr></tbody>`;
+                })
+                .join('')}
+            </table>
+          `;
+          const bottomInner = `${signatureHtml}${footerHtml}`;
+          return wrapBlockLayout(
+            tableInner,
+            bottomInner,
+            forcePageBreakFirst ? 'page-break-before: always; break-before: page;' : '',
+            buildDraftOverlayHtml(settings, hasUnapproved, showWm),
+          );
+        })();
 
   return { html, hasUnapproved };
 }

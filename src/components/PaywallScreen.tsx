@@ -13,7 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { renderQrSvg } from '../shared/codes';
-import { buildUpiPaymentUri } from '../shared/subscriptionHelpers';
+import { buildUpiPaymentUri, getBillingPlanOptions } from '../shared/subscriptionHelpers';
 import type { SubscriptionRuntimeState } from '../shared/subscriptionTypes';
 import { signOutCloud, type CloudUserInfo } from '../lib/firebaseSync';
 import { submitUpiPaymentRequest } from '../lib/subscriptionService';
@@ -33,6 +33,7 @@ export default function PaywallScreen({
   onDismissToTrial,
   onRefreshSubscription,
 }: PaywallScreenProps) {
+  const [selectedPlanId, setSelectedPlanId] = useState<'30d' | '90d' | '365d'>('30d');
   const [utr, setUtr] = useState('');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -43,8 +44,10 @@ export default function PaywallScreen({
 
   const cfg = subState.billingConfig;
   const sub = subState.record;
-  const price = cfg.monthlyPriceInr || 350;
-  const upiUri = buildUpiPaymentUri(cfg, user.email);
+  const plans = getBillingPlanOptions(cfg);
+  const selectedPlan = plans.find((p) => p.id === selectedPlanId) ?? plans[0];
+  const price = selectedPlan.priceInr;
+  const upiUri = buildUpiPaymentUri(cfg, user.email, price);
   let qrDataUrl: string | null = null;
   if (upiUri) {
     try {
@@ -89,7 +92,7 @@ export default function PaywallScreen({
     setToast(null);
     setSubmitting(true);
     try {
-      await submitUpiPaymentRequest(user.uid, utr, price, note);
+      await submitUpiPaymentRequest(user.uid, utr, price, note, selectedPlan.days);
       setUtr('');
       setNote('');
       setToast('UTR submitted! Admin verification ke baad "Check Approval Status" par click karein.');
@@ -162,20 +165,43 @@ export default function PaywallScreen({
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Left Column: UPI QR + Plan Details */}
           <div className="space-y-4">
-            <div className="p-4 rounded-xl bg-blue-50 border border-blue-200">
+            <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-                  Report-X Pro Plan
+                  Choose Report-X Pro Plan
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-xs font-bold">
-                  <Sparkles className="w-3 h-3" /> ₹{price} / month
+                  <Sparkles className="w-3 h-3" /> ₹{price.toLocaleString('en-IN')} / {selectedPlan.label}
                 </span>
               </div>
-              <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
+
+              <div className="grid grid-cols-3 gap-2">
+                {plans.map((pl) => {
+                  const active = pl.id === selectedPlan.id;
+                  return (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      onClick={() => setSelectedPlanId(pl.id)}
+                      className={`p-2 rounded-lg border text-left transition-all ${
+                        active
+                          ? 'bg-blue-600 border-blue-700 text-white shadow-sm'
+                          : 'bg-white border-blue-200 text-slate-700 hover:bg-blue-100/60'
+                      }`}
+                    >
+                      <div className={`text-[11px] font-semibold ${active ? 'text-blue-100' : 'text-slate-500'}`}>
+                        {pl.label}
+                      </div>
+                      <div className="text-sm font-bold">₹{pl.priceInr.toLocaleString('en-IN')}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <ul className="space-y-1 text-[11px] text-slate-700">
                 <li>• Unlimited Patients, Billing &amp; Lab Reports</li>
                 <li>• Multi-PC Cloud Sync + Scannable Patient QR Portal</li>
                 <li>• Custom Letterhead, Watermarks &amp; WhatsApp PDF</li>
-                <li>• Automatic Updates &amp; Continuous Support</li>
               </ul>
             </div>
 
@@ -282,7 +308,7 @@ export default function PaywallScreen({
               <form onSubmit={handleSubmitUtr} className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
                   <CreditCard className="w-4 h-4 text-blue-600" />
-                  <span>Submit Payment Verification (₹{price})</span>
+                  <span>Submit Payment Verification (₹{price.toLocaleString('en-IN')} • {selectedPlan.label})</span>
                 </div>
 
                 <div>

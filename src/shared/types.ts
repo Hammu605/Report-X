@@ -115,6 +115,9 @@ export interface LabSettings {
   gstPercent?: number;
   gstin?: string;
   stateName?: string;
+  qrIncludeHeader?: boolean;
+  qrShowSignature?: boolean;
+  qrShowWatermark?: boolean;
   receiptFormatDefault: ReceiptFormat;
   barcodeWidthMm: number;
   barcodeHeightMm: number;

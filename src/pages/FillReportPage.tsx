@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,7 +16,7 @@ import RecentComboboxInput from '../components/RecentComboboxInput';
 import { labApi } from '../lib/api';
 import { applyDerivedAndFlags, computeFillProgress, DEFAULT_MARK_ALL_COMPLETE } from '../lib/clinicalHelpers';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
-import { formatDateTimeShort } from '../lib/format';
+import { formatDateTimeShort, isoToLocalDateTimeInput, localInputToIsoString } from '../lib/format';
 import { validateDlcSum } from '../shared/calculations';
 import type { LabSettings, VisitDetail, VisitTestDetail } from '../shared/types';
 
@@ -36,6 +36,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
   const [markAllComplete, setMarkAllComplete] = useState(DEFAULT_MARK_ALL_COMPLETE);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [reportedAtInput, setReportedAtInput] = useState('');
   const [recentRemarks, setRecentRemarks] = useState<string[]>([]);
   const [togglingPageBreakId, setTogglingPageBreakId] = useState<string | null>(null);
   const [singlePreviewId, setSinglePreviewId] = useState<string | null>(null);
@@ -50,6 +51,8 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
     });
     setPlainTextByTest(pt);
     setModifiedPlainTextIds({});
+    const firstCompletedAt = visit.visitTests.find((vt) => vt.completedAt)?.completedAt ?? '';
+    setReportedAtInput(isoToLocalDateTimeInput(firstCompletedAt || visit.visitDate));
   };
 
   useEffect(() => {
@@ -171,8 +174,23 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
     setSaving(true);
     setError(null);
     try {
+      const normalizedReportedAt = reportedAtInput.trim()
+        ? localInputToIsoString(reportedAtInput)
+        : undefined;
+      if (reportedAtInput.trim() && Number.isNaN(new Date(reportedAtInput).getTime())) {
+        setError('Please enter a valid Reported on date & time.');
+        return detail;
+      }
       const unlocked = tests.filter((vt) => !vt.approved);
       if (unlocked.length === 0) {
+        const existingReported = detail.visitTests.find((vt) => vt.completedAt)?.completedAt ?? '';
+        if (normalizedReportedAt && normalizedReportedAt !== existingReported) {
+          const updated = await labApi.updateVisitDetails(detail.id, { completedAt: normalizedReportedAt });
+          syncFromVisit(updated);
+          setDirty(false);
+          scheduleBackgroundSync();
+          return updated;
+        }
         return detail;
       }
       const updates = unlocked.map((vt) => {
@@ -192,7 +210,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
           results: vt.results.map((r) => ({ resultId: r.id, value: r.value, note: r.note })),
         };
       });
-      const saved = await labApi.saveVisitResults(detail.id, updates, forceComplete);
+      const saved = await labApi.saveVisitResults(detail.id, updates, forceComplete, normalizedReportedAt);
       syncFromVisit(saved);
       setDirty(false);
       labApi.listRecentHistory('remarks').then(setRecentRemarks).catch(() => undefined);
@@ -235,7 +253,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
   };
 
   return (
-    <div className="max-w-5xl mx-auto pb-8 space-y-4">
+    <div data-fill-report-root className="max-w-5xl mx-auto pb-8 space-y-4">
       {error && (
         <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>
       )}
@@ -459,7 +477,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
 
       {/* Bottom Sticky Action Bar */}
       <div className="sticky bottom-0 bg-white border border-slate-200 rounded-xl shadow-md px-5 py-3 flex flex-wrap items-center justify-between gap-4 z-30">
-        <div className="flex items-center gap-4 text-xs">
+        <div className="flex flex-wrap items-center gap-4 text-xs">
           <label className="flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
             <input
               type="checkbox"
@@ -468,6 +486,18 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
               className="rounded border-slate-300"
             />
             Mark all reports complete
+          </label>
+          <label className="flex items-center gap-1.5 font-medium text-slate-700">
+            <span className="text-slate-500">Reported on:</span>
+            <input
+              type="datetime-local"
+              value={reportedAtInput}
+              onChange={(e) => {
+                setReportedAtInput(e.target.value);
+                setDirty(true);
+              }}
+              className="px-2 py-1 border border-slate-200 rounded-md text-xs bg-white"
+            />
           </label>
           <span className="text-slate-400">• {dirty ? 'Unsaved changes' : 'All changes saved'}</span>
         </div>
@@ -517,6 +547,36 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
   );
 }
 
+function moveResultFocus(current: HTMLInputElement | HTMLSelectElement, delta: 1 | -1): void {
+  const scope = current.closest('[data-fill-report-root]') ?? document;
+  const inputs = Array.from(
+    scope.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-result-input="true"]:not([disabled])'),
+  );
+  const idx = inputs.indexOf(current);
+  if (idx < 0) return;
+  const next = inputs[idx + delta];
+  if (!next) return;
+  next.focus();
+  if (next instanceof HTMLInputElement) {
+    next.select();
+  }
+}
+
+function handleResultInputKeyDown(
+  e: KeyboardEvent<HTMLInputElement | HTMLSelectElement>,
+  isSelect: boolean,
+): void {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    moveResultFocus(e.currentTarget, 1);
+    return;
+  }
+  if (!isSelect && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault();
+    moveResultFocus(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1);
+  }
+}
+
 function FragmentRow({
   heading,
   result: r,
@@ -556,6 +616,8 @@ function FragmentRow({
               <select
                 value={r.value}
                 disabled={locked}
+                data-result-input={!locked ? 'true' : undefined}
+                onKeyDown={(e) => handleResultInputKeyDown(e, true)}
                 onChange={(e) => onChangeValue(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white disabled:bg-slate-50"
               >
@@ -568,6 +630,8 @@ function FragmentRow({
               <input
                 value={r.value}
                 readOnly={isDerived || locked}
+                data-result-input={!isDerived && !locked ? 'true' : undefined}
+                onKeyDown={(e) => handleResultInputKeyDown(e, false)}
                 onChange={(e) => onChangeValue(e.target.value)}
                 placeholder={isDerived ? 'Calculated' : 'Enter value'}
                 className={`w-full px-3 py-2 border rounded-lg text-sm ${

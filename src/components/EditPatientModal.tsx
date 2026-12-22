@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import RecentComboboxInput from './RecentComboboxInput';
 import { labApi } from '../lib/api';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
+import { isoToLocalDateTimeInput, localInputToIsoString } from '../lib/format';
 import type { AgeUnit, Gender, Referer, VisitDetail } from '../shared/types';
 
 interface EditPatientModalProps {
@@ -33,6 +34,9 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
   const [isHomeCollection, setIsHomeCollection] = useState(Boolean(detail.isHomeCollection));
   const [collectionSlot, setCollectionSlot] = useState(detail.collectionSlot ?? '');
   const [collectionAddress, setCollectionAddress] = useState(detail.collectionAddress ?? '');
+  const [visitDateInput, setVisitDateInput] = useState(isoToLocalDateTimeInput(detail.visitDate));
+  const [collectedAtInput, setCollectedAtInput] = useState('');
+  const [reportedAtInput, setReportedAtInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +57,11 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
     setIsHomeCollection(Boolean(detail.isHomeCollection));
     setCollectionSlot(detail.collectionSlot ?? '');
     setCollectionAddress(detail.collectionAddress ?? '');
+    const firstCollected = detail.visitTests.find((t) => t.sampleCollectedAt)?.sampleCollectedAt ?? '';
+    const firstReported = detail.visitTests.find((t) => t.completedAt)?.completedAt ?? '';
+    setVisitDateInput(isoToLocalDateTimeInput(detail.visitDate));
+    setCollectedAtInput(isoToLocalDateTimeInput(firstCollected));
+    setReportedAtInput(isoToLocalDateTimeInput(firstReported));
     setError(null);
 
     Promise.all([
@@ -79,6 +88,18 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
       setError('Patient full name is required.');
       return;
     }
+    if (visitDateInput.trim() && Number.isNaN(new Date(visitDateInput).getTime())) {
+      setError('Please enter a valid Booked on date & time.');
+      return;
+    }
+    if (collectedAtInput.trim() && Number.isNaN(new Date(collectedAtInput).getTime())) {
+      setError('Please enter a valid Collected on date & time.');
+      return;
+    }
+    if (reportedAtInput.trim() && Number.isNaN(new Date(reportedAtInput).getTime())) {
+      setError('Please enter a valid Reported on date & time.');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -101,6 +122,9 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
         isHomeCollection,
         collectionSlot: collectionSlot.trim(),
         collectionAddress: collectionAddress.trim(),
+        visitDate: visitDateInput.trim() ? localInputToIsoString(visitDateInput) : undefined,
+        sampleCollectedAt: collectedAtInput.trim() ? localInputToIsoString(collectedAtInput) : undefined,
+        completedAt: reportedAtInput.trim() ? localInputToIsoString(reportedAtInput) : undefined,
       });
       scheduleBackgroundSync();
       onSaved(updated);
@@ -244,6 +268,39 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
               onChange={(e) => setAddress(e.target.value)}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
             />
+          </div>
+        </div>
+
+        <div className="border-t border-slate-100 pt-3 space-y-2">
+          <div className="text-xs font-semibold text-slate-700">Visit & Report Dates (Past / Future supported)</div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">Booked on</label>
+              <input
+                type="datetime-local"
+                value={visitDateInput}
+                onChange={(e) => setVisitDateInput(e.target.value)}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">Collected on</label>
+              <input
+                type="datetime-local"
+                value={collectedAtInput}
+                onChange={(e) => setCollectedAtInput(e.target.value)}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">Reported on</label>
+              <input
+                type="datetime-local"
+                value={reportedAtInput}
+                onChange={(e) => setReportedAtInput(e.target.value)}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
           </div>
         </div>
 

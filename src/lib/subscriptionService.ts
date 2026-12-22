@@ -111,6 +111,14 @@ function normalizeBillingConfig(raw: Record<string, unknown> | undefined): Billi
       1,
       Math.round(Number(raw.monthlyPriceInr ?? DEFAULT_BILLING_CONFIG.monthlyPriceInr) || 350),
     ),
+    price90DaysInr: Math.max(
+      1,
+      Math.round(Number(raw.price90DaysInr ?? DEFAULT_BILLING_CONFIG.price90DaysInr) || 1260),
+    ),
+    price365DaysInr: Math.max(
+      1,
+      Math.round(Number(raw.price365DaysInr ?? DEFAULT_BILLING_CONFIG.price365DaysInr) || 4999),
+    ),
     supportPhone: String(raw.supportPhone ?? '').trim(),
     instructions: String(raw.instructions ?? DEFAULT_BILLING_CONFIG.instructions).trim(),
     updatedAt: raw.updatedAt ? String(raw.updatedAt) : undefined,
@@ -491,6 +499,7 @@ export async function submitUpiPaymentRequest(
   utr: string,
   amountInr: number,
   note: string,
+  planDays = 30,
 ): Promise<void> {
   const cleanUtr = formatUtrClean(utr);
   if (!isValidUtr(cleanUtr)) {
@@ -509,6 +518,7 @@ export async function submitUpiPaymentRequest(
     paymentRequest: {
       utr: cleanUtr,
       amountInr: Math.max(1, Math.min(1_000_000, Math.round(amountInr || 350))),
+      planDays: Math.max(1, Math.min(3650, Math.round(planDays || 30))),
       note: note.trim().slice(0, 140),
       requestedAtIso: new Date().toISOString(),
       requestStatus: 'pending',
@@ -537,8 +547,14 @@ export async function adminSaveBillingConfig(cfg: BillingConfig): Promise<Billin
     throw new Error('Invalid UPI ID format. Use standard VPA like name@okaxis or 9876543210@ybl.');
   }
   const parsedPrice = Number(cfg.monthlyPriceInr);
-  if (!Number.isFinite(parsedPrice) || parsedPrice < 1 || parsedPrice > 100_000) {
-    throw new Error('Monthly price must be between ₹1 and ₹1,00,000.');
+  const parsed90 = Number(cfg.price90DaysInr);
+  const parsed365 = Number(cfg.price365DaysInr);
+  if (
+    !Number.isFinite(parsedPrice) || parsedPrice < 1 || parsedPrice > 100_000 ||
+    !Number.isFinite(parsed90) || parsed90 < 1 || parsed90 > 200_000 ||
+    !Number.isFinite(parsed365) || parsed365 < 1 || parsed365 > 500_000
+  ) {
+    throw new Error('Plan prices must be positive valid numbers.');
   }
 
   const { db } = getFirebaseServices();
@@ -546,6 +562,8 @@ export async function adminSaveBillingConfig(cfg: BillingConfig): Promise<Billin
     upiId: trimmedUpi,
     payeeName: cfg.payeeName.trim() || DEFAULT_BILLING_CONFIG.payeeName,
     monthlyPriceInr: Math.round(parsedPrice),
+    price90DaysInr: Math.round(parsed90),
+    price365DaysInr: Math.round(parsed365),
     supportPhone: cfg.supportPhone.trim(),
     instructions: cfg.instructions.trim() || DEFAULT_BILLING_CONFIG.instructions,
     updatedAt: new Date().toISOString(),

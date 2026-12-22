@@ -716,11 +716,15 @@ async function publishVisitPublicReportInternal(
   const detail = await labApi.getPatientDetail(visitId);
   if (!detail.reportToken || detail.reportToken.length < 20) return;
 
+  const masterWmOn =
+    settings.watermarkMode !== undefined
+      ? settings.watermarkMode !== 'off'
+      : Boolean(settings.watermarkEnabled);
   const renderHtml = (s: LabSettings) =>
     buildReportPrintHtml(detail, s, {
-      letterhead: s.letterheadDefault,
-      showSignature: s.showSignatureDefault,
-      showWatermark: s.watermarkMode !== 'off',
+      letterhead: s.qrIncludeHeader !== false,
+      showSignature: Boolean(s.qrShowSignature),
+      showWatermark: Boolean(s.qrShowWatermark) && masterWmOn,
       layout: detail.printMode,
       includePending: true,
     });

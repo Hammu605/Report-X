@@ -33,10 +33,11 @@ service cloud.firestore {
 
     function isValidPaymentRequest(pr) {
       return pr is map
-        && pr.keys().hasOnly(['utr', 'amountInr', 'note', 'requestedAtIso', 'requestStatus'])
+        && pr.keys().hasOnly(['utr', 'amountInr', 'planDays', 'note', 'requestedAtIso', 'requestStatus'])
         && pr.requestStatus == 'pending'
         && pr.utr is string && pr.utr.matches('^[A-Z0-9-]{8,36}$')
         && pr.amountInr is number && pr.amountInr >= 1 && pr.amountInr <= 1000000
+        && (!('planDays' in pr) || (pr.planDays is number && pr.planDays >= 1 && pr.planDays <= 3650))
         && pr.note is string && pr.note.size() <= 140
         && pr.requestedAtIso is string && pr.requestedAtIso.size() <= 40;
     }

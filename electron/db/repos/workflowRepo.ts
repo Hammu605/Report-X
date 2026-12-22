@@ -4,7 +4,7 @@ import type { AuditLogEntry, BookingRow, SignRequestRow, VisitDetail } from '../
 import type { SqliteStore } from '../sqliteStore';
 import type { PatientsVisitsRepo } from './patientsVisitsRepo';
 import type { SettingsRepo } from './settingsRepo';
-import { mapVisitsToListRows, recalculateVisitTotals, recordRecentHistory, writeAuditLog, type SaveVisitResultInput } from './shared';
+import { mapVisitsToListRows, recalculateVisitTotals, recordRecentHistory, toLocalIso, writeAuditLog, type SaveVisitResultInput } from './shared';
 
 /** Manages sample collection queue, result entry, report approvals, and audit trail. */
 export class WorkflowRepo {
@@ -55,7 +55,7 @@ export class WorkflowRepo {
 
   markSamplesCollected(visitTestIds: string[], collectedAt?: string, collectedBy?: string): void {
     const now = new Date().toISOString();
-    const sampleCollectedAt = collectedAt || now;
+    const sampleCollectedAt = collectedAt?.trim() || toLocalIso();
     const collector = collectedBy?.trim() || null;
     this.store.transaction(() => {
       for (const id of visitTestIds) {
@@ -94,9 +94,11 @@ export class WorkflowRepo {
     return mapVisitsToListRows(this.store, visits);
   }
 
-  saveVisitResults(visitId: string, updates: SaveVisitResultInput[], markAllComplete: boolean): VisitDetail {
+  saveVisitResults(visitId: string, updates: SaveVisitResultInput[], markAllComplete: boolean, reportedAt?: string): VisitDetail {
     return this.store.transaction(() => {
       const now = new Date().toISOString();
+      const customReportedAt = reportedAt?.trim() || '';
+      const effectiveReportedAt = customReportedAt || toLocalIso();
       for (const upd of updates) {
         const vt = this.store.queryOne<Record<string, unknown>>(
           'SELECT * FROM visit_tests WHERE id = ? AND visit_id = ? AND deleted_at IS NULL',
@@ -179,7 +181,7 @@ export class WorkflowRepo {
             nextStatus,
             finalRemarks,
             nextPlainText,
-            nextStatus === 'completed' ? now : null,
+            nextStatus === 'completed' ? effectiveReportedAt : null,
             now,
             upd.visitTestId,
           ],
@@ -188,8 +190,16 @@ export class WorkflowRepo {
 
       if (markAllComplete) {
         this.store.run(
-          "UPDATE visit_tests SET status = 'completed', completed_at = COALESCE(completed_at, ?), updated_at = ?, sync_dirty = 1 WHERE visit_id = ? AND deleted_at IS NULL AND approved = 0",
-          [now, now, visitId],
+          customReportedAt
+            ? "UPDATE visit_tests SET status = 'completed', completed_at = ?, updated_at = ?, sync_dirty = 1 WHERE visit_id = ? AND deleted_at IS NULL AND approved = 0"
+            : "UPDATE visit_tests SET status = 'completed', completed_at = COALESCE(completed_at, ?), updated_at = ?, sync_dirty = 1 WHERE visit_id = ? AND deleted_at IS NULL AND approved = 0",
+          [effectiveReportedAt, now, visitId],
+        );
+      }
+      if (customReportedAt) {
+        this.store.run(
+          "UPDATE visit_tests SET completed_at = ?, updated_at = ?, sync_dirty = 1 WHERE visit_id = ? AND deleted_at IS NULL AND status = 'completed'",
+          [customReportedAt, now, visitId],
         );
       }
 

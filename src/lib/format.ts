@@ -33,6 +33,18 @@ export function toLocalDateTimeInputValue(d: Date = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+export function isoToLocalDateTimeInput(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : toLocalDateTimeInputValue(d);
+}
+
+export function localInputToIsoString(val: string): string {
+  const clean = val.trim();
+  if (!clean) return '';
+  return clean.length === 16 ? `${clean}:00` : clean;
+}
+
 export function formatDateShort(iso?: string | null): string {
   if (!iso) return '-';
   const d = new Date(iso);

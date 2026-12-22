@@ -207,7 +207,7 @@ export default function RegistrationPage({
     }
     if (pastDateEnabled) {
       if (!pastDate.trim() || Number.isNaN(new Date(pastDate).getTime())) {
-        setError('Please enter a valid Past Date & Time.');
+        setError('Please enter a valid Registration Date & Time.');
         return;
       }
     }
@@ -311,7 +311,7 @@ export default function RegistrationPage({
                   onChange={(e) => setPastDateEnabled(e.target.checked)}
                   className="rounded border-slate-300"
                 />
-                Past Date
+                Custom Date (Past / Future)
               </label>
             </div>
 

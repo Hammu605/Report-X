@@ -49,8 +49,8 @@ contextBridge.exposeInMainWorld('labApi', {
   markSamplesCollected: (visitTestIds: string[], collectedAt?: string, collectedBy?: string) =>
     invoke('lab:markSamplesCollected', visitTestIds, collectedAt, collectedBy),
   listReportsQueue: (filter?: string) => invoke('lab:listReportsQueue', filter),
-  saveVisitResults: (visitId: string, updates: unknown, markAllComplete: boolean) =>
-    invoke('lab:saveVisitResults', visitId, updates, markAllComplete),
+  saveVisitResults: (visitId: string, updates: unknown, markAllComplete: boolean, reportedAt?: string) =>
+    invoke('lab:saveVisitResults', visitId, updates, markAllComplete, reportedAt),
   approveVisitTests: (visitId: string, visitTestIds?: string[], approverName?: string) =>
     invoke('lab:approveVisitTests', visitId, visitTestIds, approverName),
   unapproveVisitTest: (visitId: string, visitTestId: string) =>

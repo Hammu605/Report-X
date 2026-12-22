@@ -605,6 +605,11 @@ export class SqliteStore {
     this.ensureColumn('settings', 'gstin', "TEXT NOT NULL DEFAULT ''");
     this.ensureColumn('settings', 'state_name', "TEXT NOT NULL DEFAULT ''");
 
+    // v1.7 QR Scanner display preferences
+    this.ensureColumn('settings', 'qr_include_header', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'qr_show_signature', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('settings', 'qr_show_watermark', 'INTEGER NOT NULL DEFAULT 0');
+
     // test_categories & test_groups
     this.ensureColumn('test_categories', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('test_groups', 'default_remarks', "TEXT NOT NULL DEFAULT ''");

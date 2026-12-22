@@ -121,8 +121,10 @@ function registerIpcHandlers(): void {
     getRepo().markSamplesCollected(ids, at, collectedBy),
   );
   ipcMain.handle('lab:listReportsQueue', (_e, filter) => getRepo().listReportsQueue(filter));
-  ipcMain.handle('lab:saveVisitResults', (_e, visitId: string, updates, markAllComplete: boolean) =>
-    getRepo().saveVisitResults(visitId, updates, markAllComplete),
+  ipcMain.handle(
+    'lab:saveVisitResults',
+    (_e, visitId: string, updates, markAllComplete: boolean, reportedAt?: string) =>
+      getRepo().saveVisitResults(visitId, updates, markAllComplete, reportedAt),
   );
   ipcMain.handle('lab:approveVisitTests', (_e, visitId: string, visitTestIds?: string[], approverName?: string) =>
     getRepo().approveVisitTests(visitId, visitTestIds, approverName),

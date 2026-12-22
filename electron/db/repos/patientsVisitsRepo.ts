@@ -563,6 +563,9 @@ export class PatientsVisitsRepo {
       isHomeCollection?: boolean;
       collectionSlot?: string;
       collectionAddress?: string;
+      visitDate?: string;
+      sampleCollectedAt?: string;
+      completedAt?: string;
     },
   ): VisitDetail {
     return this.store.transaction(() => {
@@ -622,6 +625,10 @@ export class PatientsVisitsRepo {
       const nextSlot = patch.collectionSlot !== undefined ? patch.collectionSlot : String(visit.collection_slot ?? '');
       const nextColAddr =
         patch.collectionAddress !== undefined ? patch.collectionAddress : String(visit.collection_address ?? '');
+      const nextVisitDate =
+        patch.visitDate !== undefined && patch.visitDate.trim()
+          ? patch.visitDate.trim()
+          : String(visit.visit_date);
 
       this.store.run(
         `UPDATE patients SET title = ?, full_name = ?, age = ?, age_unit = ?, gender = ?, mobile = ?, email = ?, address = ?, care_of = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?`,
@@ -632,7 +639,7 @@ export class PatientsVisitsRepo {
         `UPDATE visits SET snap_title = ?, snap_full_name = ?, snap_age = ?, snap_age_unit = ?, snap_gender = ?, snap_mobile = ?,
          snap_email = ?, snap_address = ?, snap_care_of = ?,
          referer_id = ?, referer_name = ?, doctor_name = ?, is_home_collection = ?, collection_slot = ?, collection_address = ?,
-         updated_at = ?, sync_dirty = 1 WHERE id = ?`,
+         visit_date = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?`,
         [
           nextTitle,
           nextFullName,
@@ -649,10 +656,25 @@ export class PatientsVisitsRepo {
           nextIsHome,
           nextSlot,
           nextColAddr,
+          nextVisitDate,
           now,
           visitId,
         ],
       );
+
+      if (patch.sampleCollectedAt !== undefined && patch.sampleCollectedAt.trim()) {
+        this.store.run(
+          'UPDATE visit_tests SET sample_collected = 1, sample_collected_at = ?, updated_at = ?, sync_dirty = 1 WHERE visit_id = ? AND deleted_at IS NULL',
+          [patch.sampleCollectedAt.trim(), now, visitId],
+        );
+      }
+
+      if (patch.completedAt !== undefined && patch.completedAt.trim()) {
+        this.store.run(
+          'UPDATE visit_tests SET completed_at = ?, updated_at = ?, sync_dirty = 1 WHERE visit_id = ? AND deleted_at IS NULL',
+          [patch.completedAt.trim(), now, visitId],
+        );
+      }
 
       const demographicsChanged =
         nextAge !== Number(visit.snap_age ?? 0) ||

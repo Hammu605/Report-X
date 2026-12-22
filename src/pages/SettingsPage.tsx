@@ -579,6 +579,60 @@ export default function SettingsPage({
         </div>
       </div>
 
+      {/* QR Scanner Output Settings */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <div className="flex items-start gap-2.5">
+          <QrCode className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+          <div>
+            <h2 className="font-semibold text-slate-900 text-sm">
+              QR Code Scan Report Settings (Phone / Online Portal)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Control what patients see when they scan the report or receipt QR code on their phone.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">QR Header Mode</label>
+            <select
+              value={settings.qrIncludeHeader === false ? 'without_header' : 'with_header'}
+              onChange={(e) => update('qrIncludeHeader', e.target.value === 'with_header')}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+            >
+              <option value="with_header">With Header (Blank Page • Starts at Top, No Gap)</option>
+              <option value="without_header">Without Header (Leaves Pre-Printed Top Gap)</option>
+            </select>
+          </div>
+
+          <label className="flex items-center gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(settings.qrShowSignature)}
+              onChange={(e) => update('qrShowSignature', e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            <span>Show Signature / D.M.L.T on QR Scan</span>
+          </label>
+
+          <label className="flex items-center gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(settings.qrShowWatermark) && (settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled)}
+              disabled={!(settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled)}
+              onChange={(e) => update('qrShowWatermark', e.target.checked)}
+              className="rounded border-slate-300 disabled:opacity-50"
+            />
+            <span>
+              Show Watermark on QR Scan
+              {!(settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled) &&
+                ' (Turned OFF in Page Setup)'}
+            </span>
+          </label>
+        </div>
+      </div>
+
       {/* Numbering & Local Data Backup */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
         <h2 className="font-semibold text-slate-900 text-sm">Numbering & Local Data Backup</h2>

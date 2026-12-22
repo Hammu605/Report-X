@@ -9,6 +9,7 @@ import {
   DEFAULT_BILLING_CONFIG,
   evaluateSubscriptionAccess,
   formatUtrClean,
+  getBillingPlanOptions,
   isAdminEmail,
   isValidUpiId,
   isValidUtr,
@@ -148,6 +149,26 @@ describe('v1.7 Option B: 7-Day Server-Enforced Trial, Max 2 IDs/PC, Direct UPI Q
     expect(
       buildUpiPaymentUri({ ...DEFAULT_BILLING_CONFIG, upiId: 'bad@bank&am=1' }, 'u@gmail.com'),
     ).toBeNull();
+
+    // Multi-plan pricing: 1 Month (₹350), 90 Days (₹1260), 1 Year (₹4999)
+    const plans = getBillingPlanOptions(DEFAULT_BILLING_CONFIG);
+    expect(plans.map((p) => [p.days, p.priceInr])).toEqual([
+      [30, 350],
+      [90, 1260],
+      [365, 4999],
+    ]);
+    const uri90 = buildUpiPaymentUri(
+      { ...DEFAULT_BILLING_CONFIG, upiId: 'harman56605@okicici' },
+      'user@gmail.com',
+      1260,
+    );
+    const uri365 = buildUpiPaymentUri(
+      { ...DEFAULT_BILLING_CONFIG, upiId: 'harman56605@okicici' },
+      'user@gmail.com',
+      4999,
+    );
+    expect(uri90).toContain('am=1260');
+    expect(uri365).toContain('am=4999');
   });
 
   it('generates deterministic 64-hex SHA-256 device fingerprint and locks rules in firestore.rules', async () => {
