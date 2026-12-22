@@ -565,21 +565,80 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
       pushCollection('qcControls', dirty.qcControls, dirty.cleanTargets.qcControls, succeededClean.qcControls);
       pushCollection('qcEntries', dirty.qcEntries, dirty.cleanTargets.qcEntries, succeededClean.qcEntries);
 
+      const runtimeMeta = await labApi
+        .getRuntimeInfo()
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.6.1' }));
+      trackWrite('profile', () =>
+        setDoc(
+          doc(db, 'users', uid, 'meta', 'profile'),
+          stripUndefined({
+            uid,
+            email: currentUser.email || '',
+            displayName: currentUser.displayName || '',
+            photoURL: currentUser.photoURL || '',
+            appVersion: runtimeMeta.version,
+            isPortable: runtimeMeta.isPortable,
+            lastLoginAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          }),
+          { merge: true },
+        ),
+      );
+
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
       dirty.visits.forEach((v, idx) => {
         const visitPayload = stripUndefined(v);
-        trackWrite(`visits/${v.id}`, async () => {
-          await setDoc(doc(db, 'users', uid, 'visits', v.id), visitPayload);
-          if (v.reportToken && v.reportToken.length >= 20) {
+        trackWrite(
+          `visits/${v.id}`,
+          async () => {
+            await setDoc(doc(db, 'users', uid, 'visits', v.id), visitPayload);
             if (v.deletedAt) {
-              await deleteDoc(doc(db, 'publicReports', v.reportToken));
-            } else {
-              await publishVisitPublicReportInternal(db, uid, v.id, activeSettings);
+              if (v.reportToken && /^[A-Za-z0-9_-]{24,64}$/.test(v.reportToken)) {
+                try {
+                  const pubRef = doc(db, 'publicReports', v.reportToken);
+                  const existing = await getDoc(pubRef);
+                  if (existing.exists() && existing.data()?.ownerUid === uid) {
+                    await deleteDoc(pubRef);
+                  }
+                } catch {
+                  // Ignore missing/inaccessible public QR docs for already-deleted visits
+                }
+              }
+              return;
             }
-          }
-        }, () => {
-          if (dirty.cleanTargets.visits[idx]) succeededClean.visits.push(dirty.cleanTargets.visits[idx]);
-        });
+
+            let targetToken = v.reportToken;
+            if (!targetToken || !/^[A-Za-z0-9_-]{24,64}$/.test(targetToken)) {
+              targetToken = await labApi.rotateVisitReportToken(v.id);
+              await setDoc(doc(db, 'users', uid, 'visits', v.id), {
+                ...visitPayload,
+                reportToken: targetToken,
+                updatedAt: new Date().toISOString(),
+              });
+            }
+
+            try {
+              await publishVisitPublicReportInternal(db, uid, v.id, activeSettings);
+            } catch (qrErr) {
+              const code = (qrErr as { code?: string })?.code ?? '';
+              const msg = qrErr instanceof Error ? qrErr.message : String(qrErr);
+              if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
+                const rotatedToken = await labApi.rotateVisitReportToken(v.id);
+                await setDoc(doc(db, 'users', uid, 'visits', v.id), {
+                  ...visitPayload,
+                  reportToken: rotatedToken,
+                  updatedAt: new Date().toISOString(),
+                });
+                await publishVisitPublicReportInternal(db, uid, v.id, activeSettings);
+                return;
+              }
+              throw qrErr;
+            }
+          },
+          () => {
+            if (dirty.cleanTargets.visits[idx]) succeededClean.visits.push(dirty.cleanTargets.visits[idx]);
+          },
+        );
       });
 
       await Promise.all(tasks);
@@ -680,7 +739,23 @@ export async function publishSingleVisitQrReport(visitId: string): Promise<boole
   const { auth, db } = getFirebaseServices();
   await auth.authStateReady();
   if (!auth.currentUser) return false;
+  const uid = auth.currentUser.uid;
   const settings = await labApi.getSettings();
-  await publishVisitPublicReportInternal(db, auth.currentUser.uid, visitId, settings);
+  const detail = await labApi.getPatientDetail(visitId);
+  if (!detail.reportToken || !/^[A-Za-z0-9_-]{24,64}$/.test(detail.reportToken)) {
+    await labApi.rotateVisitReportToken(visitId);
+  }
+  try {
+    await publishVisitPublicReportInternal(db, uid, visitId, settings);
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    const msg = err instanceof Error ? err.message : String(err);
+    if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
+      await labApi.rotateVisitReportToken(visitId);
+      await publishVisitPublicReportInternal(db, uid, visitId, settings);
+    } else {
+      throw err;
+    }
+  }
   return true;
 }

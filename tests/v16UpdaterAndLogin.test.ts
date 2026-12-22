@@ -6,6 +6,7 @@ import { AccountSessionManager } from '../electron/accountSession';
 import { SqliteStore } from '../electron/db/sqliteStore';
 import { LabRepository } from '../electron/db/repositories';
 import { createLabApiBridge, labApi, registerMutationHook } from '../src/lib/api';
+import { buildReceiptPrintHtml } from '../src/shared/printTemplates';
 import {
   compareSemver,
   isAllowedRedirectUrl,
@@ -172,6 +173,55 @@ describe('v1.6 Blank-Screen ContextBridge Proxy Fix, Hardened Auto-Updater & Mul
       expect(mgr.getRepo().listPatients({}).length).toBe(0);
 
       mgr.clearSession();
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
+
+  it('rotates visit reportToken cleanly for QR collision recovery and embeds QR on receipts', async () => {
+    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'reportx-v161-qr-'));
+    try {
+      const store = await SqliteStore.open(path.join(tmpBase, 'qr.db'), path.join(tmpBase, 'backups'));
+      const repo = new LabRepository(store);
+      const settings = repo.getSettings();
+      const group = repo.listTestGroups()[0];
+
+      const visit = repo.registerVisit({
+        patient: {
+          title: 'Mrs.',
+          fullName: 'QR Patient',
+          age: 29,
+          ageUnit: 'Years',
+          gender: 'Female',
+          mobile: '9876500001',
+        },
+        customRefererName: 'SELF',
+        doctorName: '',
+        partnerPriceApplied: false,
+        isHomeCollection: false,
+        collectionSlot: '',
+        collectionAddress: '',
+        visitDiscount: 0,
+        payments: [],
+        visitDate: '2026-12-22',
+        items: [{ kind: 'group', id: group.id, itemDiscount: 0 }],
+      });
+
+      const oldToken = visit.reportToken!;
+      expect(oldToken).toMatch(/^[A-Za-z0-9_-]{24,64}$/);
+
+      const newToken = repo.rotateVisitReportToken(visit.id);
+      expect(newToken).toMatch(/^[A-Za-z0-9_-]{24,64}$/);
+      expect(newToken).not.toBe(oldToken);
+
+      const refreshed = repo.getPatientDetail(visit.id);
+      expect(refreshed.reportToken).toBe(newToken);
+
+      const receiptHtml = buildReceiptPrintHtml(refreshed, { ...settings, showQrCode: true }, 'a4');
+      expect(receiptHtml).toContain('Scan for Report');
+      expect(receiptHtml).toContain('<svg');
+
+      store.close();
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }

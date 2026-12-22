@@ -84,6 +84,9 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:exportDirtySyncBundle', () => getRepo().exportDirtySyncBundle());
   ipcMain.handle('lab:markSyncBundleClean', (_e, targets) => getRepo().markSyncBundleClean(targets));
   ipcMain.handle('lab:applyRemoteSyncBundle', (_e, bundle) => getRepo().applyRemoteSyncBundle(bundle));
+  ipcMain.handle('lab:rotateVisitReportToken', (_e, visitId: string) =>
+    getRepo().rotateVisitReportToken(visitId),
+  );
   ipcMain.handle('lab:signInWithGoogle', () => signInWithGoogleDesktop());
 
   ipcMain.handle('lab:searchPatients', (_e, query: string) => getRepo().searchPatients(query));

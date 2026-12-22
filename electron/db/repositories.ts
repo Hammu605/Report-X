@@ -266,4 +266,7 @@ export class LabRepository {
   applyRemoteSyncBundle(bundle: Partial<SyncBundlePayload>): { appliedCount: number } {
     return this.syncRepo.applyRemoteSyncBundle(bundle);
   }
+  rotateVisitReportToken(visitId: string): string {
+    return this.syncRepo.rotateVisitReportToken(visitId);
+  }
 }

@@ -46,6 +46,7 @@ export interface LabApiBridge {
   exportDirtySyncBundle(): Promise<SyncBundlePayload>;
   markSyncBundleClean(targets: SyncBundleCleanTargets): Promise<void>;
   applyRemoteSyncBundle(bundle: Partial<SyncBundlePayload>): Promise<{ appliedCount: number }>;
+  rotateVisitReportToken(visitId: string): Promise<string>;
   signInWithGoogle(): Promise<GoogleAuthBridgeResult>;
 
   searchPatients(query: string): Promise<GlobalSearchResult[]>;

@@ -1,4 +1,5 @@
-import { renderCode128Svg } from '../codes';
+import { renderCode128Svg, renderQrSvg } from '../codes';
+import { QR_PORTAL_BASE_URL } from '../firebaseConfig';
 import type { LabSettings, ReceiptFormat, VisitDetail } from '../types';
 import { esc, formatDateTime, formatMoney, parseInvoiceHeader } from './helpers';
 
@@ -90,6 +91,11 @@ export function buildReceiptPrintHtml(
       </div>
     `;
 
+  const showQr = settings.showQrCode !== false && Boolean(detail.reportToken && detail.reportToken.length >= 20);
+  const qrHtml = showQr
+    ? `<div style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;">${renderQrSvg(`${QR_PORTAL_BASE_URL}/?t=${detail.reportToken}`, is58mm ? 58 : 72)}<span style="font-size:0.72em;color:#475569;font-weight:600;">Scan for Report</span></div>`
+    : '';
+
   return `<!doctype html>
 <html>
 <head>
@@ -149,9 +155,10 @@ export function buildReceiptPrintHtml(
     </div>
   </div>
 
-  <div style="text-align:center;margin-top:10px;">
+  <div style="text-align:center;margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:6px;">
+    ${qrHtml}
     ${renderCode128Svg(detail.invoiceNo, { height: 24, showText: false, barWidth: 1.0 })}
-    <div style="font-size:0.8em;color:#64748b;margin-top:4px;">Thank you! Wishing you good health.</div>
+    <div style="font-size:0.8em;color:#64748b;">Thank you! Wishing you good health.</div>
   </div>
 </body>
 </html>`;

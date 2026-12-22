@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('labApi', {
   exportDirtySyncBundle: () => invoke('lab:exportDirtySyncBundle'),
   markSyncBundleClean: (targets: unknown) => invoke('lab:markSyncBundleClean', targets),
   applyRemoteSyncBundle: (bundle: unknown) => invoke('lab:applyRemoteSyncBundle', bundle),
+  rotateVisitReportToken: (visitId: string) => invoke('lab:rotateVisitReportToken', visitId),
   signInWithGoogle: () => invoke('lab:signInWithGoogle'),
 
   searchPatients: (query: string) => invoke('lab:searchPatients', query),

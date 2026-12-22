@@ -19,6 +19,7 @@ import type {
 import type { SqliteStore } from '../sqliteStore';
 import type { SettingsRepo } from './settingsRepo';
 import {
+  generateReportToken,
   getRecentHistoryMap,
   listRecentHistory,
   mapPatientRow,
@@ -50,6 +51,17 @@ export class SyncRepo {
       [key, value],
     );
     this.store.persist();
+  }
+
+  rotateVisitReportToken(visitId: string): string {
+    const newToken = generateReportToken();
+    const now = new Date().toISOString();
+    this.store.run(
+      'UPDATE visits SET report_token = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
+      [newToken, now, visitId],
+    );
+    this.store.persist();
+    return newToken;
   }
 
   exportDirtySyncBundle(): SyncBundlePayload {
