@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react';
+import { FlaskConical } from 'lucide-react';
 import GlobalSearchModal from './components/GlobalSearchModal';
 import Layout from './components/Layout';
+import LoginGateScreen from './components/LoginGateScreen';
+import UpdateBanner from './components/UpdateBanner';
 import { labApi } from './lib/api';
-import { initCloudSync, subscribeRemotePullApplied } from './lib/firebaseSync';
+import {
+  getCloudSyncSnapshot,
+  initCloudSync,
+  subscribeCloudSync,
+  subscribeRemotePullApplied,
+  type CloudSyncSnapshot,
+} from './lib/firebaseSync';
 import type { AppRoute } from './lib/format';
+import type { UpdateCheckResult, UpdateProgressEvent } from './shared/types';
 import AnalyticsPage from './pages/AnalyticsPage';
 import BookingsPage from './pages/BookingsPage';
 import DashboardPage from './pages/DashboardPage';
@@ -28,24 +38,74 @@ export default function App() {
   const [startWithHomeBooking, setStartWithHomeBooking] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [isPortable, setIsPortable] = useState(false);
+  const [appVersion, setAppVersion] = useState('1.6.0');
   const [syncRevision, setSyncRevision] = useState(0);
+  const [cloud, setCloud] = useState<CloudSyncSnapshot>(() => getCloudSyncSnapshot());
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
 
   useEffect(() => {
     initCloudSync();
-    return subscribeRemotePullApplied(() => {
+    const unsubCloud = subscribeCloudSync(setCloud);
+    const unsubPull = subscribeRemotePullApplied(() => {
       setSyncRevision((n) => n + 1);
     });
+    return () => {
+      unsubCloud();
+      unsubPull();
+    };
   }, []);
 
   useEffect(() => {
     labApi
       .getRuntimeInfo()
-      .then((info) => setIsPortable(info.isPortable))
+      .then((info) => {
+        setIsPortable(info.isPortable);
+        if (info.version) setAppVersion(info.version);
+      })
       .catch(() => setIsPortable(false));
   }, []);
 
   useEffect(() => {
+    const unsubProgress = labApi.onUpdateProgress((ev) => {
+      setUpdateProgress(ev);
+      if (ev.status === 'downloading' || ev.status === 'installing' || ev.status === 'error') {
+        setUpdateDismissed(false);
+      }
+    });
+
+    const runCheck = () => {
+      labApi
+        .checkForUpdates()
+        .then((res) => {
+          if (res.updateAvailable) {
+            setUpdateInfo(res);
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    const startupTimer = setTimeout(runCheck, 2000);
+    const intervalTimer = setInterval(runCheck, 2 * 60 * 60 * 1000);
+    return () => {
+      unsubProgress();
+      clearTimeout(startupTimer);
+      clearInterval(intervalTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    setRoute('dashboard');
+    setSelectedVisitId(null);
+    setReportsFilter('pending');
+    setStartWithHomeBooking(false);
+    setSearchOpen(false);
+  }, [cloud.user?.uid]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!cloud.user) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((s) => !s);
@@ -53,7 +113,47 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [cloud.user]);
+
+  const handleCheckUpdates = async (): Promise<UpdateCheckResult> => {
+    const res = await labApi.checkForUpdates();
+    if (res.updateAvailable) {
+      setUpdateInfo(res);
+      setUpdateDismissed(false);
+    }
+    return res;
+  };
+
+  const handleInstallUpdate = () => {
+    if (!updateInfo?.downloadUrl) return;
+    setUpdateDismissed(false);
+    labApi
+      .downloadAndInstallUpdate({
+        downloadUrl: updateInfo.downloadUrl,
+        fileName: updateInfo.fileName,
+        version: updateInfo.latestVersion,
+      })
+      .then((res) => {
+        if (!res.started) {
+          setUpdateProgress({
+            status: 'error',
+            percent: 0,
+            downloadedBytes: 0,
+            totalBytes: 0,
+            message: res.message || 'Update could not be started',
+          });
+        }
+      })
+      .catch((err) => {
+        setUpdateProgress({
+          status: 'error',
+          percent: 0,
+          downloadedBytes: 0,
+          totalBytes: 0,
+          message: err instanceof Error ? err.message : 'Update failed',
+        });
+      });
+  };
 
   const navigateTo = (next: AppRoute) => {
     if (next !== 'registration') {
@@ -158,9 +258,53 @@ export default function App() {
       case 'qc-logs':
         return <QcLogsPage />;
       case 'settings':
-        return <SettingsPage onOpenPageSetup={() => setRoute('page-setup')} />;
+        return (
+          <SettingsPage
+            onOpenPageSetup={() => setRoute('page-setup')}
+            updateInfo={updateInfo}
+            updateProgress={updateProgress}
+            onCheckUpdates={handleCheckUpdates}
+            onInstallUpdate={handleInstallUpdate}
+          />
+        );
     }
   };
+
+  const bannerNode = (
+    <UpdateBanner
+      updateInfo={updateInfo}
+      progress={updateProgress}
+      dismissed={updateDismissed}
+      onDismiss={() => setUpdateDismissed(true)}
+      onInstallNow={handleInstallUpdate}
+    />
+  );
+
+  if (!cloud.authReady) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800">
+        {bannerNode}
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+          <div className="w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm mb-3 animate-pulse">
+            <FlaskConical className="w-6 h-6" />
+          </div>
+          <div className="text-sm font-semibold text-slate-800">Loading Report-X...</div>
+          <div className="text-xs text-slate-500 mt-1">Verifying your lab account session</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!cloud.user) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#f8fafc]">
+        {bannerNode}
+        <div className="flex-1">
+          <LoginGateScreen cloud={cloud} version={appVersion} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <Layout
@@ -168,6 +312,7 @@ export default function App() {
       onNavigate={navigateTo}
       onOpenSearch={() => setSearchOpen(true)}
       isPortable={isPortable}
+      topBanner={bannerNode}
     >
       <div
         key={

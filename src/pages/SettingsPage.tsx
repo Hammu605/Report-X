@@ -28,7 +28,14 @@ import {
 } from '../lib/firebaseSync';
 import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 import { formatDateTimeShort } from '../lib/format';
-import type { AuditLogEntry, LabSettings, ReceiptFormat, TaxMode } from '../shared/types';
+import type {
+  AuditLogEntry,
+  LabSettings,
+  ReceiptFormat,
+  TaxMode,
+  UpdateCheckResult,
+  UpdateProgressEvent,
+} from '../shared/types';
 
 function clampGstPercent(val: number): number {
   if (!Number.isFinite(val)) return 0;
@@ -48,9 +55,19 @@ function normalizeTaxSettings(s: LabSettings): LabSettings {
 
 interface SettingsPageProps {
   onOpenPageSetup?: () => void;
+  updateInfo?: UpdateCheckResult | null;
+  updateProgress?: UpdateProgressEvent | null;
+  onCheckUpdates?: () => Promise<UpdateCheckResult>;
+  onInstallUpdate?: () => void;
 }
 
-export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
+export default function SettingsPage({
+  onOpenPageSetup,
+  updateInfo,
+  updateProgress,
+  onCheckUpdates,
+  onInstallUpdate,
+}: SettingsPageProps) {
   const [settings, setSettings] = useState<LabSettings | null>(null);
   const [runtime, setRuntime] = useState<{ isPortable: boolean; dataDir: string; version: string } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -60,6 +77,7 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
   const [cloud, setCloud] = useState<CloudSyncSnapshot>(() => getCloudSyncSnapshot());
   const [manualTokenOpen, setManualTokenOpen] = useState(false);
   const [manualToken, setManualToken] = useState('');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   useEffect(() => subscribeCloudSync(setCloud), []);
 
@@ -586,12 +604,53 @@ export default function SettingsPage({ onOpenPageSetup }: SettingsPageProps) {
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <HardDrive className="w-4 h-4 text-slate-400" />
             <span>
-              Mode: <strong>{runtime?.isPortable ? 'Portable (.exe folder)' : 'Installed Local PC'}</strong> •{' '}
+              Version <strong>v{runtime?.version || '1.6.0'}</strong> • Mode:{' '}
+              <strong>{runtime?.isPortable ? 'Portable (.exe folder)' : 'Installed Local PC'}</strong> •{' '}
               <span className="font-mono">{runtime?.dataDir || 'browser'}</span>
             </span>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={checkingUpdate || updateProgress?.status === 'downloading' || updateProgress?.status === 'installing'}
+              onClick={async () => {
+                setError(null);
+                setCheckingUpdate(true);
+                try {
+                  const res = onCheckUpdates ? await onCheckUpdates() : await labApi.checkForUpdates();
+                  if (res.error) {
+                    setError(res.error);
+                  } else if (res.updateAvailable) {
+                    setMessage(`Update v${res.latestVersion} is ready to install.`);
+                  } else {
+                    setMessage(`You are on the latest version (v${res.currentVersion}).`);
+                  }
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'Failed to check updates');
+                } finally {
+                  setCheckingUpdate(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-blue-200 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium hover:bg-blue-100 disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+              {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+            </button>
+
+            {updateInfo?.updateAvailable && updateInfo.downloadUrl && onInstallUpdate && (
+              <button
+                type="button"
+                disabled={updateProgress?.status === 'downloading' || updateProgress?.status === 'installing'}
+                onClick={onInstallUpdate}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {updateProgress?.status === 'downloading' || updateProgress?.status === 'installing'
+                  ? updateProgress.message
+                  : `Install v${updateInfo.latestVersion} & Restart`}
+              </button>
+            )}
             <button
               type="button"
               onClick={async () => {

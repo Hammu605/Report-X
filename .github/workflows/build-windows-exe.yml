@@ -74,6 +74,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Generate SHA-256 Checksums
+        shell: bash
+        run: |
+          cd dist-electron
+          sha256sum Report-X-*.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Check If Versioned Tag Release Already Exists
         id: check_rel
         shell: bash
@@ -96,10 +103,23 @@ jobs:
             ## Report-X v${{ steps.pkg.outputs.version }} — Windows Release
 
             Archived permanent versioned release so you can downgrade or reinstall at any time.
-          files: dist-electron/*.exe
+          files: |
+            dist-electron/*.exe
+            dist-electron/SHA256SUMS.txt
           make_latest: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prune Stale Assets from Latest Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            for asset in $(gh release view latest --json assets --jq '.assets[].name'); do
+              gh release delete-asset latest "$asset" --yes || true
+            done
+          fi
 
       - name: Publish Latest Windows Release
         uses: softprops/action-gh-release@v2
@@ -112,7 +132,9 @@ jobs:
             ### Windows Downloads:
             - **Installer (`Setup.exe`)**: Standard Windows installer with Desktop & Start Menu shortcuts.
             - **Portable (`Portable.exe`)**: Double-click standalone executable with zero installation.
-          files: dist-electron/*.exe
+          files: |
+            dist-electron/*.exe
+            dist-electron/SHA256SUMS.txt
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

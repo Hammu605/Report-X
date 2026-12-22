@@ -3,6 +3,7 @@ import {
   browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
+  indexedDBLocalPersistence,
   initializeAuth,
   onAuthStateChanged,
   signInWithCredential,
@@ -53,6 +54,7 @@ export interface CloudUserInfo {
 }
 
 export interface CloudSyncSnapshot {
+  authReady: boolean;
   user: CloudUserInfo | null;
   syncing: boolean;
   lastSyncedAt: string | null;
@@ -71,11 +73,20 @@ let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
 let dbInstance: Firestore | null = null;
 let initialized = false;
-let activeSyncPromise: Promise<void> | null = null;
+let authEpoch = 0;
+let activeSyncState: { epoch: number; promise: Promise<void> } | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let periodicTimer: ReturnType<typeof setInterval> | null = null;
+let authReadyTimeout: ReturnType<typeof setTimeout> | null = null;
+
+function isEpochActive(epoch: number, uid?: string): boolean {
+  if (authEpoch !== epoch) return false;
+  if (uid && snapshot.user?.uid !== uid && authInstance?.currentUser?.uid !== uid) return false;
+  return true;
+}
 
 let snapshot: CloudSyncSnapshot = {
+  authReady: false,
   user: null,
   syncing: false,
   lastSyncedAt: null,
@@ -98,7 +109,9 @@ function getFirebaseServices(): { app: FirebaseApp; auth: Auth; db: Firestore } 
   }
   if (!authInstance) {
     try {
-      authInstance = initializeAuth(appInstance, { persistence: browserLocalPersistence });
+      authInstance = initializeAuth(appInstance, {
+        persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      });
     } catch {
       authInstance = getAuth(appInstance);
     }
@@ -213,14 +226,81 @@ export function initCloudSync(): void {
     });
   }
 
-  const { auth } = getFirebaseServices();
-  onAuthStateChanged(auth, (firebaseUser) => {
-    const nextUser = toCloudUser(firebaseUser);
-    emitSnapshot({ user: nextUser, lastError: null });
-    if (nextUser && (typeof navigator === 'undefined' || navigator.onLine)) {
-      syncNow('auth-ready').catch(() => undefined);
+  if (authReadyTimeout) clearTimeout(authReadyTimeout);
+  authReadyTimeout = setTimeout(() => {
+    if (!snapshot.authReady) {
+      emitSnapshot({
+        authReady: true,
+        user: null,
+        lastError: 'Session check timed out. Please sign in again.',
+      });
     }
-  });
+  }, 7000);
+
+  try {
+    const { auth } = getFirebaseServices();
+    onAuthStateChanged(
+      auth,
+      async (firebaseUser) => {
+        if (authReadyTimeout) {
+          clearTimeout(authReadyTimeout);
+          authReadyTimeout = null;
+        }
+        const prevUid = snapshot.user?.uid ?? null;
+        const nextUser = toCloudUser(firebaseUser);
+        const nextUid = nextUser?.uid ?? null;
+        if (prevUid !== nextUid) {
+          authEpoch += 1;
+          activeSyncState = null;
+          if (debounceTimer) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+          }
+        }
+        const myEpoch = authEpoch;
+
+        try {
+          if (nextUser) {
+            await labApi.activateAccountSession(nextUser.uid);
+          } else {
+            await labApi.clearAccountSession();
+          }
+        } catch (err) {
+          if (authEpoch !== myEpoch) return;
+          const msg = err instanceof Error ? err.message : 'Could not open local lab session';
+          emitSnapshot({ authReady: true, user: null, syncing: false, lastError: msg });
+          return;
+        }
+
+        if (authEpoch !== myEpoch) return;
+        emitSnapshot({ authReady: true, user: nextUser, lastError: null });
+        if (nextUser && (typeof navigator === 'undefined' || navigator.onLine)) {
+          syncNow('auth-ready').catch(() => undefined);
+        }
+      },
+      (err) => {
+        if (authReadyTimeout) {
+          clearTimeout(authReadyTimeout);
+          authReadyTimeout = null;
+        }
+        authEpoch += 1;
+        labApi.clearAccountSession().catch(() => undefined);
+        emitSnapshot({
+          authReady: true,
+          user: null,
+          syncing: false,
+          lastError: err instanceof Error ? err.message : 'Authentication session error',
+        });
+      },
+    );
+  } catch (err) {
+    if (authReadyTimeout) {
+      clearTimeout(authReadyTimeout);
+      authReadyTimeout = null;
+    }
+    const msg = err instanceof Error ? err.message : 'Cloud initialization failed';
+    emitSnapshot({ authReady: true, user: null, lastError: msg });
+  }
 
   if (periodicTimer) clearInterval(periodicTimer);
   periodicTimer = setInterval(() => {
@@ -259,6 +339,8 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<CloudUse
     throw new Error('Google ID token cannot be empty.');
   }
   emitSnapshot({ syncing: true, lastError: null, lastSummary: 'Verifying Gmail session...' });
+  const signInEpoch = ++authEpoch;
+  activeSyncState = null;
   try {
     const { auth } = getFirebaseServices();
     await auth.authStateReady();
@@ -266,8 +348,10 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<CloudUse
     const result = await signInWithCredential(auth, cred);
     const user = toCloudUser(result.user);
     if (!user) throw new Error('Could not resolve signed-in Gmail user.');
-    emitSnapshot({ user, syncing: false, lastError: null });
-    await syncNow('login');
+    await labApi.activateAccountSession(user.uid);
+    if (authEpoch < signInEpoch) return user;
+    emitSnapshot({ authReady: true, user, syncing: false, lastError: null });
+    syncNow('login').catch(() => undefined);
     return user;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Invalid or expired Google login token.';
@@ -277,13 +361,17 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<CloudUse
 }
 
 export async function signOutCloud(): Promise<void> {
+  authEpoch += 1;
+  activeSyncState = null;
   if (debounceTimer) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
   const { auth } = getFirebaseServices();
   await signOut(auth);
+  await labApi.clearAccountSession();
   emitSnapshot({
+    authReady: true,
     user: null,
     syncing: false,
     lastSyncedAt: null,
@@ -312,21 +400,27 @@ function lookbackCursor(cursorIso: string): string {
 
 export async function syncNow(_reason = 'manual'): Promise<void> {
   initCloudSync();
-  if (activeSyncPromise) return activeSyncPromise;
-
   const { auth, db } = getFirebaseServices();
   await auth.authStateReady();
   const currentUser = auth.currentUser;
   if (!currentUser) return;
+  const uid = currentUser.uid;
+  const myEpoch = authEpoch;
+
+  if (activeSyncState && activeSyncState.epoch === myEpoch) {
+    return activeSyncState.promise;
+  }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     emitSnapshot({ online: false, lastSummary: 'Offline — changes queued locally' });
     return;
   }
 
-  activeSyncPromise = (async () => {
-    const uid = currentUser.uid;
+  const runPromise = (async () => {
     emitSnapshot({ syncing: true, lastError: null });
     try {
+      await labApi.activateAccountSession(uid);
+      if (!isEpochActive(myEpoch, uid)) return;
+
       // 1. PULL remote changes first using lookback window over max remote timestamp (clock-skew safe)
       const storedCursor = await labApi.getSyncState(`last_pulled_at_${uid}`);
       const querySince = storedCursor ? lookbackCursor(storedCursor) : null;
@@ -351,6 +445,8 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
           ),
         ]);
 
+      if (!isEpochActive(myEpoch, uid)) return;
+
       const remoteBundle: Partial<SyncBundlePayload> = {
         settings: settingsDoc.exists() ? (settingsDoc.data() as LabSettings) : null,
         categories,
@@ -365,6 +461,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
       };
 
       const { appliedCount } = await labApi.applyRemoteSyncBundle(remoteBundle);
+      if (!isEpochActive(myEpoch, uid)) return;
 
       // Advance pull cursor to latest timestamp actually seen from remote (fallback to storedCursor or now on initial empty sync)
       const allRemoteTimes: string[] = [];
@@ -376,6 +473,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
       }
       const nextCursor = allRemoteTimes.sort().pop() ?? storedCursor ?? new Date().toISOString();
       await labApi.setSyncState(`last_pulled_at_${uid}`, nextCursor);
+      if (!isEpochActive(myEpoch, uid)) return;
 
       // 2. PUSH local dirty changes with per-write error isolation & 1 MiB size checks
       const dirty = await labApi.exportDirtySyncBundle();
@@ -485,7 +583,9 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
       });
 
       await Promise.all(tasks);
+      if (!isEpochActive(myEpoch, uid)) return;
       await labApi.markSyncBundleClean(succeededClean);
+      if (!isEpochActive(myEpoch, uid)) return;
 
       const pushedCount =
         (succeededClean.settingsUpdatedAt ? 1 : 0) +
@@ -508,19 +608,24 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
             : `Synced (${pushedCount} uploaded, ${appliedCount} pulled)`,
       });
 
-      if (appliedCount > 0) {
+      if (appliedCount > 0 && isEpochActive(myEpoch, uid)) {
         pullListeners.forEach((fn) => fn());
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Cloud sync failed';
-      emitSnapshot({ syncing: false, lastError: msg });
+      if (isEpochActive(myEpoch, uid)) {
+        const msg = err instanceof Error ? err.message : 'Cloud sync failed';
+        emitSnapshot({ syncing: false, lastError: msg });
+      }
       throw err;
     } finally {
-      activeSyncPromise = null;
+      if (activeSyncState?.epoch === myEpoch) {
+        activeSyncState = null;
+      }
     }
   })();
 
-  return activeSyncPromise;
+  activeSyncState = { epoch: myEpoch, promise: runPromise };
+  return runPromise;
 }
 
 async function publishVisitPublicReportInternal(

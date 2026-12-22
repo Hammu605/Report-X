@@ -23,7 +23,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import { getCloudSyncSnapshot, subscribeCloudSync, syncNow, type CloudSyncSnapshot } from '../lib/firebaseSync';
+import { getCloudSyncSnapshot, signOutCloud, subscribeCloudSync, syncNow, type CloudSyncSnapshot } from '../lib/firebaseSync';
 import type { AppRoute } from '../lib/format';
 
 interface LayoutProps {
@@ -31,6 +31,7 @@ interface LayoutProps {
   onNavigate: (route: AppRoute) => void;
   onOpenSearch: () => void;
   isPortable: boolean;
+  topBanner?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -62,7 +63,7 @@ const MANAGEMENT_NAV: NavItem[] = [
   { id: 'page-setup', label: 'Page Setup', icon: Sliders },
 ];
 
-export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortable, children }: LayoutProps) {
+export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortable, topBanner, children }: LayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [cloud, setCloud] = useState<CloudSyncSnapshot>(() => getCloudSyncSnapshot());
@@ -163,6 +164,7 @@ export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortab
 
       {/* Main Content Column */}
       <div className="flex-1 flex flex-col min-w-0">
+        {topBanner}
         {/* Topbar */}
         <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 shrink-0">
           <button
@@ -244,12 +246,28 @@ export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortab
             )}
 
             <div className="flex items-center gap-2 pl-1">
-              <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">
-                A
+              <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold uppercase">
+                {(cloud.user?.displayName || cloud.user?.email || 'A').charAt(0)}
               </div>
               <div className="hidden sm:block leading-tight">
-                <div className="text-sm font-medium text-slate-800">Admin</div>
-                {isPortable && <div className="text-[10px] text-emerald-600 font-semibold">Portable</div>}
+                <div className="text-xs font-semibold text-slate-800 max-w-[120px] truncate">
+                  {cloud.user?.displayName || 'Lab User'}
+                </div>
+                <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                  {isPortable && <span className="text-emerald-600 font-semibold">Portable</span>}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      signOutCloud().catch((err) => {
+                        onNavigate('settings');
+                        console.error('Sign out failed:', err);
+                      })
+                    }
+                    className="hover:text-rose-600 underline"
+                  >
+                    Sign out
+                  </button>
+                </div>
               </div>
             </div>
           </div>

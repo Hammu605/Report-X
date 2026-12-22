@@ -1,18 +1,24 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { AccountSessionManager } from './accountSession';
 import { resolveDataDirectory } from './dataPath';
-import { LabRepository, type JsonBackupBundle } from './db/repositories';
-import { SqliteStore } from './db/sqliteStore';
+import type { JsonBackupBundle, LabRepository } from './db/repositories';
+import type { SqliteStore } from './db/sqliteStore';
 import { signInWithGoogleDesktop } from './firebaseAuthBridge';
 import { resolveBatchPdfTargets, sanitizePdfFilename } from './pdfHelpers';
 import { writeTempHtmlFile } from './tempPrintFile';
+import {
+  checkForAppUpdates,
+  cleanupStaleUpdateFiles,
+  downloadAndInstallUpdate,
+  isRunningPortableExe,
+} from './updater';
 
 app.commandLine.appendSwitch('start-maximized');
 
 let mainWindow: BrowserWindow | null = null;
-let store: SqliteStore | null = null;
-let repo: LabRepository | null = null;
+let sessionManager: AccountSessionManager | null = null;
 let runtimeInfo = { isPortable: false, dataDir: '', version: app.getVersion() };
 
 async function withHiddenPrintWindow<T>(html: string, fn: (win: BrowserWindow) => Promise<T>): Promise<T> {
@@ -50,16 +56,26 @@ async function generatePdfBuffer(html: string): Promise<Buffer> {
 }
 
 function registerIpcHandlers(): void {
-  const getRepo = (): LabRepository => {
-    if (!repo) throw new Error('Database not initialized.');
-    return repo;
+  const getMgr = (): AccountSessionManager => {
+    if (!sessionManager) throw new Error('Account session manager not initialized.');
+    return sessionManager;
   };
-  const getStore = (): SqliteStore => {
-    if (!store) throw new Error('Store not initialized.');
-    return store;
-  };
+  const getRepo = (): LabRepository => getMgr().getRepo();
+  const getStore = (): SqliteStore => getMgr().getStore();
 
   ipcMain.handle('lab:getRuntimeInfo', () => runtimeInfo);
+  ipcMain.handle('lab:checkForUpdates', () => checkForAppUpdates());
+  ipcMain.handle(
+    'lab:downloadAndInstallUpdate',
+    (_e, payload: { downloadUrl: string; fileName: string; version: string }) =>
+      downloadAndInstallUpdate(mainWindow, payload),
+  );
+  ipcMain.handle('lab:activateAccountSession', (_e, uid: string) =>
+    getMgr().activateSession(uid),
+  );
+  ipcMain.handle('lab:clearAccountSession', () => {
+    getMgr().clearSession();
+  });
   ipcMain.handle('lab:getSettings', () => getRepo().getSettings());
   ipcMain.handle('lab:updateSettings', (_e, patch) => getRepo().updateSettings(patch));
   ipcMain.handle('lab:listRecentHistory', (_e, scope) => getRepo().listRecentHistory(scope));
@@ -311,6 +327,22 @@ function createWindow(): void {
     mainWindow?.show();
   });
 
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
+    if (errorCode === -3) return; // ERR_ABORTED
+    dialog.showErrorBox(
+      'Report-X Display Error',
+      `Failed to load Report-X interface (${errorCode}): ${errorDescription}`,
+    );
+    mainWindow?.show();
+  });
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    dialog.showErrorBox(
+      'Report-X Renderer Stopped',
+      `The display process stopped unexpectedly (${details.reason}). Please reopen Report-X.`,
+    );
+  });
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https:') || url.startsWith('http:')) {
       shell.openExternal(url);
@@ -326,15 +358,17 @@ function createWindow(): void {
     mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'));
   }
 
+  const fileSubmenu: Electron.MenuItemConstructorOptions[] = [
+    { role: 'reload' },
+    ...(!app.isPackaged ? [{ role: 'toggleDevTools' as const }] : []),
+    { type: 'separator' },
+    { role: 'quit', label: 'Exit Report-X' },
+  ];
+
   const menu = Menu.buildFromTemplate([
     {
       label: 'File',
-      submenu: [
-        { role: 'reload' },
-        { role: 'toggleDevTools' },
-        { type: 'separator' },
-        { role: 'quit', label: 'Exit Report-X' },
-      ],
+      submenu: fileSubmenu,
     },
     { role: 'editMenu' },
     { role: 'viewMenu' },
@@ -344,14 +378,15 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
   try {
+    cleanupStaleUpdateFiles();
     const resolved = resolveDataDirectory(process.env, app.getPath('userData'));
-    runtimeInfo = { ...resolved, version: app.getVersion() };
+    runtimeInfo = {
+      dataDir: resolved.dataDir,
+      isPortable: isRunningPortableExe() || resolved.isPortable,
+      version: app.getVersion(),
+    };
 
-    const dbPath = path.join(resolved.dataDir, 'report-x.db');
-    const backupDir = path.join(resolved.dataDir, 'backups');
-    store = await SqliteStore.open(dbPath, backupDir);
-    store.createDailyBackupIfNeeded();
-    repo = new LabRepository(store);
+    sessionManager = new AccountSessionManager(resolved.dataDir);
 
     registerIpcHandlers();
     createWindow();
@@ -369,22 +404,12 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
-  if (store) {
-    store.persist();
-    store.close();
-    store = null;
-    repo = null;
-  }
+  sessionManager?.clearSession();
 });
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
-    if (store) {
-      store.persist();
-      store.close();
-      store = null;
-      repo = null;
-    }
+    sessionManager?.clearSession();
     app.quit();
   }
 });

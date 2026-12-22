@@ -782,3 +782,24 @@ export interface GoogleAuthBridgeResult {
   email: string;
   displayName: string;
 }
+
+export interface UpdateCheckResult {
+  updateAvailable: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  releaseUrl: string;
+  downloadUrl: string;
+  fileName: string;
+  fileSizeBytes: number;
+  sha256?: string;
+  releaseNotes: string;
+  error?: string;
+}
+
+export interface UpdateProgressEvent {
+  status: 'checking' | 'downloading' | 'installing' | 'error';
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  message: string;
+}

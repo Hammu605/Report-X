@@ -21,12 +21,23 @@ import type {
   SyncBundlePayload,
   TestGroup,
   TestPackage,
+  UpdateCheckResult,
+  UpdateProgressEvent,
   VisitDetail,
   VisitListRow,
 } from '../shared/types';
 
 export interface LabApiBridge {
   getRuntimeInfo(): Promise<{ isPortable: boolean; dataDir: string; version: string }>;
+  activateAccountSession(uid: string): Promise<{ uid: string; dbPath: string; migratedLegacy: boolean }>;
+  clearAccountSession(): Promise<void>;
+  checkForUpdates(): Promise<UpdateCheckResult>;
+  downloadAndInstallUpdate(payload: {
+    downloadUrl: string;
+    fileName: string;
+    version: string;
+  }): Promise<{ started: boolean; message?: string }>;
+  onUpdateProgress(cb: (ev: UpdateProgressEvent) => void): () => void;
   getSettings(): Promise<LabSettings>;
   updateSettings(patch: Partial<LabSettings>): Promise<LabSettings>;
   listRecentHistory(scope: RecentHistoryScope): Promise<string[]>;
@@ -209,31 +220,46 @@ export function registerMutationHook(cb: () => void): void {
   mutationHook = cb;
 }
 
+/**
+ * Wraps Electron's contextBridge `labApi` object in a safe proxy over a fresh `{}` target.
+ * Wrapping `rawLabApi` directly with `new Proxy(rawLabApi, ...)` throws a Proxy invariant
+ * TypeError in Chromium/V8 because contextBridge defines methods as non-writable/non-configurable.
+ */
+export function createLabApiBridge(targetBridge: LabApiBridge): LabApiBridge {
+  return new Proxy({} as LabApiBridge, {
+    get(_proxyTarget, prop) {
+      const key = String(prop);
+      const orig = Reflect.get(targetBridge, prop, targetBridge);
+      if (typeof orig !== 'function') return orig;
+      if (!MUTATION_METHODS.has(key)) {
+        return (...args: unknown[]) => orig.apply(targetBridge, args);
+      }
+      return async (...args: unknown[]) => {
+        const result = await orig.apply(targetBridge, args);
+        try {
+          mutationHook?.();
+        } catch {
+          // ignore sync scheduling errors
+        }
+        return result;
+      };
+    },
+  });
+}
+
 const rawLabApi: LabApiBridge | null =
   typeof window !== 'undefined' && window.labApi ? window.labApi : null;
 
 export const labApi: LabApiBridge = rawLabApi
-  ? (new Proxy(rawLabApi, {
-      get(target, prop) {
-        const key = String(prop);
-        const orig = Reflect.get(target, prop, target);
-        if (typeof orig !== 'function') return orig;
-        if (!MUTATION_METHODS.has(key)) {
-          return orig.bind(target);
-        }
-        return async (...args: unknown[]) => {
-          const result = await orig.apply(target, args);
-          try {
-            mutationHook?.();
-          } catch {
-            // ignore sync scheduling errors
-          }
-          return result;
-        };
-      },
-    }) as LabApiBridge)
-  : (new Proxy({}, {
+  ? createLabApiBridge(rawLabApi)
+  : (new Proxy({} as LabApiBridge, {
       get(_target, prop) {
+        if (prop === 'then' || typeof prop === 'symbol') {
+          return undefined;
+        }
+        if (prop === 'onUpdateProgress') {
+          return () => () => undefined;
+        }
         return async () => {
           throw new Error(`Electron labApi unavailable in browser preview (${String(prop)})`);
         };

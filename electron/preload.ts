@@ -5,6 +5,18 @@ const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
 
 contextBridge.exposeInMainWorld('labApi', {
   getRuntimeInfo: () => invoke('lab:getRuntimeInfo'),
+  activateAccountSession: (uid: string) => invoke('lab:activateAccountSession', uid),
+  clearAccountSession: () => invoke('lab:clearAccountSession'),
+  checkForUpdates: () => invoke('lab:checkForUpdates'),
+  downloadAndInstallUpdate: (payload: { downloadUrl: string; fileName: string; version: string }) =>
+    invoke('lab:downloadAndInstallUpdate', payload),
+  onUpdateProgress: (cb: (ev: unknown) => void) => {
+    const listener = (_event: unknown, payload: unknown) => cb(payload);
+    ipcRenderer.on('lab:updateProgress', listener);
+    return () => {
+      ipcRenderer.removeListener('lab:updateProgress', listener);
+    };
+  },
   getSettings: () => invoke('lab:getSettings'),
   updateSettings: (patch: unknown) => invoke('lab:updateSettings', patch),
   listRecentHistory: (scope: string) => invoke('lab:listRecentHistory', scope),
