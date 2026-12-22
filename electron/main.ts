@@ -13,6 +13,7 @@ import {
   cleanupStaleUpdateFiles,
   downloadAndInstallUpdate,
   isRunningPortableExe,
+  openUpdatesDownloadDir,
 } from './updater';
 
 app.commandLine.appendSwitch('start-maximized');
@@ -70,6 +71,7 @@ function registerIpcHandlers(): void {
     (_e, payload: { downloadUrl: string; fileName: string; version: string }) =>
       downloadAndInstallUpdate(mainWindow, payload),
   );
+  ipcMain.handle('lab:openUpdatesFolder', () => openUpdatesDownloadDir());
   ipcMain.handle('lab:activateAccountSession', (_e, uid: string) =>
     getMgr().activateSession(uid),
   );

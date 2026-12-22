@@ -8,6 +8,7 @@ import { LabRepository } from '../electron/db/repositories';
 import { createLabApiBridge, labApi, registerMutationHook } from '../src/lib/api';
 import { buildReceiptPrintHtml } from '../src/shared/printTemplates';
 import {
+  buildWindowsUpdaterCmdScript,
   compareSemver,
   isAllowedRedirectUrl,
   isAllowedRepoAssetUrl,
@@ -15,7 +16,6 @@ import {
   parseGitHubDigest,
   parseVersionFromAssetName,
   selectBestUpdateAsset,
-  toPowerShellSingleQuoted,
 } from '../src/shared/updateHelpers';
 
 describe('v1.6 Blank-Screen ContextBridge Proxy Fix, Hardened Auto-Updater & Multi-Account Session Isolation', () => {
@@ -115,9 +115,17 @@ describe('v1.6 Blank-Screen ContextBridge Proxy Fix, Hardened Auto-Updater & Mul
       'Report-X-Portable-1.6.0.exe': 'd'.repeat(64),
     });
 
-    expect(toPowerShellSingleQuoted("C:\\Users\\O'Connor & Lab (x64)\\Report-X")).toBe(
-      "'C:\\Users\\O''Connor & Lab (x64)\\Report-X'",
-    );
+    const setupCmd = buildWindowsUpdaterCmdScript(4321, false);
+    expect(setupCmd).toContain('PID eq 4321');
+    expect(setupCmd).toContain('"%RX_DL%" /S');
+    expect(setupCmd).toContain('"%RX_EXE%"');
+    expect(setupCmd).not.toContain('--updated');
+    expect(setupCmd).not.toContain('/D=');
+
+    const portableCmd = buildWindowsUpdaterCmdScript(9876, true);
+    expect(portableCmd).toContain('copy /Y "%RX_DL%" "%RX_TARGET%"');
+    expect(portableCmd).toContain('start "" "%RX_TARGET%"');
+    expect(portableCmd).toContain('start "" "%RX_DL%"');
   });
 
   it('isolates local SQLite DB per signed-in Gmail UID, claims legacy DB once, and blocks access when signed out', async () => {

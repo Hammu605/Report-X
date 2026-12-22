@@ -567,7 +567,8 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.6.1' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.6.2' }));
+      const activeSettings = dirty.settings ?? (await labApi.getSettings());
       trackWrite('profile', () =>
         setDoc(
           doc(db, 'users', uid, 'meta', 'profile'),
@@ -576,16 +577,28 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
             email: currentUser.email || '',
             displayName: currentUser.displayName || '',
             photoURL: currentUser.photoURL || '',
+            labName: activeSettings.labName || 'Report-X Pathology Lab',
             appVersion: runtimeMeta.version,
             isPortable: runtimeMeta.isPortable,
             lastLoginAt: new Date().toISOString(),
+            lastSyncedAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
+            collectionsGuide: {
+              patients: 'Patient master records (name, mobile, age, gender, UID)',
+              visits: 'Patient visits, tests ordered, entered results, bills & QR tokens',
+              testGroups: 'Test catalogue parameters, units & normal reference ranges',
+              testPackages: 'Health checkup packages',
+              categories: 'Department headings (Biochemistry, Hematology, etc.)',
+              referers: 'Referring doctors & labs',
+              qcControls_and_qcEntries: 'Internal QC targets & daily Levey-Jennings entries',
+              meta_settings: 'Lab header/footer, paper margins & watermark design',
+              meta_recentHistory: 'Quick-fill dropdown history (max 10 per field)',
+              publicReports: 'Top-level patient QR report view opened on phone scan',
+            },
           }),
           { merge: true },
         ),
       );
-
-      const activeSettings = dirty.settings ?? (await labApi.getSettings());
       dirty.visits.forEach((v, idx) => {
         const visitPayload = stripUndefined(v);
         trackWrite(

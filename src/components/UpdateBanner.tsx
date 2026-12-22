@@ -1,4 +1,5 @@
-import { AlertTriangle, Download, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Download, FolderOpen, RefreshCw, X } from 'lucide-react';
+import { labApi } from '../lib/api';
 import type { UpdateCheckResult, UpdateProgressEvent } from '../shared/types';
 
 interface UpdateBannerProps {
@@ -53,6 +54,12 @@ export default function UpdateBanner({
                 }`}
           </div>
 
+          {progress?.downloadedPath && (
+            <div className={`text-[11px] truncate mt-0.5 ${isError ? 'text-rose-600' : 'text-blue-100'}`}>
+              File: {progress.downloadedPath}
+            </div>
+          )}
+
           {isBusy && (
             <div className="mt-1.5 w-full max-w-md bg-blue-800/60 rounded-full h-1.5 overflow-hidden">
               <div
@@ -65,6 +72,21 @@ export default function UpdateBanner({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
+        {(isBusy || isError || progress?.downloadedPath) && (
+          <button
+            type="button"
+            onClick={() => labApi.openUpdatesFolder().catch(() => undefined)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
+              isError
+                ? 'border border-rose-300 bg-white text-rose-700 hover:bg-rose-100'
+                : 'bg-blue-700/80 hover:bg-blue-800 text-white'
+            }`}
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span>Open Folder</span>
+          </button>
+        )}
+
         {!isBusy && updateInfo?.updateAvailable && (
           <button
             type="button"

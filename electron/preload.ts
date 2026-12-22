@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('labApi', {
   checkForUpdates: () => invoke('lab:checkForUpdates'),
   downloadAndInstallUpdate: (payload: { downloadUrl: string; fileName: string; version: string }) =>
     invoke('lab:downloadAndInstallUpdate', payload),
+  openUpdatesFolder: () => invoke('lab:openUpdatesFolder'),
   onUpdateProgress: (cb: (ev: unknown) => void) => {
     const listener = (_event: unknown, payload: unknown) => cb(payload);
     ipcRenderer.on('lab:updateProgress', listener);

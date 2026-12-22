@@ -36,7 +36,8 @@ export interface LabApiBridge {
     downloadUrl: string;
     fileName: string;
     version: string;
-  }): Promise<{ started: boolean; message?: string }>;
+  }): Promise<{ started: boolean; downloadedPath?: string; message?: string }>;
+  openUpdatesFolder(): Promise<string>;
   onUpdateProgress(cb: (ev: UpdateProgressEvent) => void): () => void;
   getSettings(): Promise<LabSettings>;
   updateSettings(patch: Partial<LabSettings>): Promise<LabSettings>;

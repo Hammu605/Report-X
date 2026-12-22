@@ -137,8 +137,70 @@ export function selectBestUpdateAsset(
 }
 
 /**
- * Escapes a literal value for single-quoted PowerShell strings (`'` -> `''`).
+ * Builds a Windows `cmd.exe` self-update & restart script that reads ALL paths safely
+ * from environment variables (`RX_DL`, `RX_EXE`, `RX_TARGET`, `RX_LOG`) so spaces,
+ * `&`, `(`, `)`, `!`, or Unicode usernames never cause shell injection or NSIS `/D=` breaks.
  */
-export function toPowerShellSingleQuoted(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
+export function buildWindowsUpdaterCmdScript(pid: number, isPortableExe: boolean): string {
+  const safePid = Math.max(1, Math.floor(Number(pid) || 1));
+  const lines: string[] = [
+    '@echo off',
+    'setlocal DisableDelayedExpansion',
+    'chcp 65001 >NUL',
+    'echo [%DATE% %TIME%] Starting Report-X updater > "%RX_LOG%" 2>&1',
+    'set waitcount=0',
+    ':waitloop',
+    `tasklist /FI "PID eq ${safePid}" 2>NUL | findstr /R "\\<${safePid}\\>" >NUL`,
+    'if %ERRORLEVEL%==0 (',
+    '  set /a waitcount+=1',
+    '  if %waitcount% GEQ 25 goto proceed',
+    '  ping -n 2 127.0.0.1 >NUL',
+    '  goto waitloop',
+    ')',
+    ':proceed',
+    'ping -n 2 127.0.0.1 >NUL',
+  ];
+
+  if (isPortableExe) {
+    lines.push(
+      'set tries=0',
+      ':copyloop',
+      'copy /Y "%RX_DL%" "%RX_TARGET%" >> "%RX_LOG%" 2>&1',
+      'if %ERRORLEVEL%==0 (',
+      '  echo [%DATE% %TIME%] Portable EXE replaced >> "%RX_LOG%" 2>&1',
+      '  start "" "%RX_TARGET%"',
+      '  del /Q "%RX_DL%" >NUL 2>&1',
+      '  goto cleanup',
+      ')',
+      'set /a tries+=1',
+      'if %tries% GEQ 12 (',
+      '  echo [%DATE% %TIME%] Target locked, launching downloaded Portable EXE directly >> "%RX_LOG%" 2>&1',
+      '  start "" "%RX_DL%"',
+      '  goto cleanup',
+      ')',
+      'ping -n 2 127.0.0.1 >NUL',
+      'goto copyloop',
+    );
+  } else {
+    lines.push(
+      'echo [%DATE% %TIME%] Running silent Setup installer >> "%RX_LOG%" 2>&1',
+      'start "" /wait "%RX_DL%" /S',
+      'if %ERRORLEVEL% EQU 0 (',
+      '  echo [%DATE% %TIME%] Silent Setup completed, launching app >> "%RX_LOG%" 2>&1',
+      '  if exist "%RX_EXE%" (',
+      '    start "" "%RX_EXE%"',
+      '  ) else if exist "%LOCALAPPDATA%\\Programs\\Report-X\\Report-X.exe" (',
+      '    start "" "%LOCALAPPDATA%\\Programs\\Report-X\\Report-X.exe"',
+      '  ) else (',
+      '    start "" "%RX_DL%"',
+      '  )',
+      ') else (',
+      '  echo [%DATE% %TIME%] Silent Setup returned non-zero (%ERRORLEVEL%), launching interactive installer >> "%RX_LOG%" 2>&1',
+      '  start "" "%RX_DL%"',
+      ')',
+    );
+  }
+
+  lines.push(':cleanup', 'del /Q "%~f0" >NUL 2>&1');
+  return `${lines.join('\r\n')}\r\n`;
 }

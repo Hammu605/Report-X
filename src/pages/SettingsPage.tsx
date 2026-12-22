@@ -4,6 +4,7 @@ import {
   Cloud,
   CloudOff,
   Download,
+  FolderOpen,
   HardDrive,
   ImagePlus,
   LogOut,
@@ -604,7 +605,7 @@ export default function SettingsPage({
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <HardDrive className="w-4 h-4 text-slate-400" />
             <span>
-              Version <strong>v{runtime?.version || '1.6.1'}</strong> • Mode:{' '}
+              Version <strong>v{runtime?.version || '1.6.2'}</strong> • Mode:{' '}
               <strong>{runtime?.isPortable ? 'Portable (.exe folder)' : 'Installed Local PC'}</strong> •{' '}
               <span className="font-mono">{runtime?.dataDir || 'browser'}</span>
             </span>
@@ -651,6 +652,13 @@ export default function SettingsPage({
                   : `Install v${updateInfo.latestVersion} & Restart`}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => labApi.openUpdatesFolder().catch(() => undefined)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 rounded-lg text-xs font-medium hover:bg-slate-50"
+            >
+              <FolderOpen className="w-3.5 h-3.5" /> Updates Folder
+            </button>
             <button
               type="button"
               onClick={async () => {

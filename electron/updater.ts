@@ -1,4 +1,4 @@
-import { app, type BrowserWindow } from 'electron';
+import { app, shell, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -6,13 +6,13 @@ import https from 'node:https';
 import path from 'node:path';
 import type { UpdateCheckResult, UpdateProgressEvent } from '../src/shared/types';
 import {
+  buildWindowsUpdaterCmdScript,
   compareSemver,
   isAllowedRedirectUrl,
   isAllowedRepoAssetUrl,
   parseChecksumManifest,
   parseVersionFromAssetName,
   selectBestUpdateAsset,
-  toPowerShellSingleQuoted,
   type GitHubReleaseAsset,
 } from '../src/shared/updateHelpers';
 
@@ -21,7 +21,7 @@ const GITHUB_LATEST_RELEASE_URL =
 const GITHUB_RELEASES_PAGE_URL =
   'https://github.com/Hammu605/Report-X/releases';
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
-const STALE_UPDATE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const STALE_UPDATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface GitHubLatestReleaseResponse {
   tag_name?: string;
@@ -33,25 +33,53 @@ interface GitHubLatestReleaseResponse {
 let updateInProgress = false;
 let lastVerifiedUpdate: UpdateCheckResult | null = null;
 
-/** Removes leftover temp installers/scripts older than 24 hours from `%TEMP%/Report-X-Updates`. */
-export function cleanupStaleUpdateFiles(tempDir: string = app.getPath('temp')): void {
+/** Returns the visible Downloads folder used for Report-X update installers. */
+export function getUpdatesDownloadDir(): string {
+  let baseDownloads = '';
   try {
-    const updateDir = path.join(tempDir, 'Report-X-Updates');
-    if (!fs.existsSync(updateDir)) return;
-    const now = Date.now();
-    for (const entry of fs.readdirSync(updateDir)) {
-      const fullPath = path.join(updateDir, entry);
-      try {
-        const stat = fs.statSync(fullPath);
-        if (now - stat.mtimeMs > STALE_UPDATE_MAX_AGE_MS || entry.endsWith('.part')) {
-          fs.unlinkSync(fullPath);
-        }
-      } catch {
-        // ignore locked/in-use cleanup error
-      }
-    }
+    baseDownloads = app.getPath('downloads');
   } catch {
-    // ignore cleanup failure
+    baseDownloads = app.getPath('temp');
+  }
+  const dir = path.join(baseDownloads, 'Report-X-Updates');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** Opens the Report-X updates download folder in Windows File Explorer. */
+export async function openUpdatesDownloadDir(): Promise<string> {
+  const dir = getUpdatesDownloadDir();
+  await shell.openPath(dir);
+  return dir;
+}
+
+/** Removes leftover `.part` files and temp scripts older than 7 days. */
+export function cleanupStaleUpdateFiles(tempDir: string = app.getPath('temp')): void {
+  const dirs = [path.join(tempDir, 'Report-X-Updates')];
+  try {
+    dirs.push(path.join(app.getPath('downloads'), 'Report-X-Updates'));
+  } catch {
+    // ignore if downloads path unavailable in test
+  }
+
+  const now = Date.now();
+  for (const updateDir of dirs) {
+    try {
+      if (!fs.existsSync(updateDir)) continue;
+      for (const entry of fs.readdirSync(updateDir)) {
+        const fullPath = path.join(updateDir, entry);
+        try {
+          const stat = fs.statSync(fullPath);
+          if (entry.endsWith('.part') || now - stat.mtimeMs > STALE_UPDATE_MAX_AGE_MS) {
+            fs.unlinkSync(fullPath);
+          }
+        } catch {
+          // ignore locked cleanup failure
+        }
+      }
+    } catch {
+      // ignore folder error
+    }
   }
 }
 
@@ -136,6 +164,21 @@ function safeUnlink(filePath: string): void {
   }
 }
 
+function computeFileSha256(filePath: string): string {
+  const hash = crypto.createHash('sha256');
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(256 * 1024);
+    let read = 0;
+    while ((read = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+      hash.update(buf.subarray(0, read));
+    }
+    return hash.digest('hex');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function verifyDownloadedBinary(
   filePath: string,
   expectedSha256: string | undefined,
@@ -154,6 +197,24 @@ function verifyDownloadedBinary(
 
   if (expectedSha256 && actualSha256.toLowerCase() !== expectedSha256.toLowerCase()) {
     throw new Error('Update integrity check (SHA-256) failed. Download aborted.');
+  }
+}
+
+function hasVerifiedExistingInstaller(
+  filePath: string,
+  expectedSizeBytes: number,
+  expectedSha256?: string,
+): boolean {
+  try {
+    if (!fs.existsSync(filePath)) return false;
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size <= 0) return false;
+    if (expectedSizeBytes > 0 && stat.size !== expectedSizeBytes) return false;
+    const digest = computeFileSha256(filePath);
+    verifyDownloadedBinary(filePath, expectedSha256, digest);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -354,69 +415,15 @@ export async function checkForAppUpdates(): Promise<UpdateCheckResult> {
   }
 }
 
-export function buildWindowsUpdaterPowerShellScript(params: {
-  pid: number;
-  isPortableExe: boolean;
-  downloadedPath: string;
-  targetExePath: string;
-  installDir: string;
-}): string {
-  const dl = toPowerShellSingleQuoted(params.downloadedPath);
-  const lines: string[] = [
-    "$ErrorActionPreference = 'SilentlyContinue'",
-    `Wait-Process -Id ${params.pid} -Timeout 30 -ErrorAction SilentlyContinue`,
-    'Start-Sleep -Milliseconds 1200',
-    `$dl = ${dl}`,
-  ];
-
-  if (params.isPortableExe) {
-    const targetExe = toPowerShellSingleQuoted(params.targetExePath);
-    lines.push(
-      `$target = ${targetExe}`,
-      'Start-Sleep -Milliseconds 1000',
-      '$copied = $false',
-      'for ($i = 0; $i -lt 12; $i++) {',
-      '  try {',
-      '    Copy-Item -LiteralPath $dl -Destination $target -Force -ErrorAction Stop',
-      '    $copied = $true',
-      '    break',
-      '  } catch {',
-      '    Start-Sleep -Milliseconds 1000',
-      '  }',
-      '}',
-      'if ($copied) {',
-      '  Remove-Item -LiteralPath $dl -Force -ErrorAction SilentlyContinue',
-      '  Start-Process -FilePath $target',
-      '} else {',
-      '  Start-Process -FilePath $dl',
-      '}',
-    );
-  } else {
-    const installDir = toPowerShellSingleQuoted(params.installDir);
-    const exePath = toPowerShellSingleQuoted(params.targetExePath);
-    lines.push(
-      `$installDir = ${installDir}`,
-      `$exePath = ${exePath}`,
-      '$proc = Start-Process -FilePath $dl -ArgumentList @("--updated", "/S", "--force-run", "/D=$installDir") -PassThru -Wait',
-      'if ($proc -and $proc.ExitCode -eq 0) {',
-      '  Remove-Item -LiteralPath $dl -Force -ErrorAction SilentlyContinue',
-      '}',
-      'Start-Process -FilePath $exePath',
-    );
-  }
-
-  lines.push('Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue');
-  return `${lines.join('\r\n')}\r\n`;
-}
-
 /**
- * Downloads the verified `.exe` update, checks integrity (`MZ` + exact size + SHA-256),
- * launches a detached PowerShell self-upgrade & restart script, and quits Report-X cleanly.
+ * Downloads the verified `.exe` into `Downloads/Report-X-Updates`, verifies SHA-256 + `MZ`,
+ * spawns a detached `cmd.exe` installer helper (silent `/S` with automatic interactive fallback),
+ * and quits Report-X cleanly so the installer can overwrite and restart into the new version.
  */
 export async function downloadAndInstallUpdate(
   win: BrowserWindow | null,
   payload: { downloadUrl: string; fileName: string; version: string },
-): Promise<{ started: boolean; message?: string }> {
+): Promise<{ started: boolean; downloadedPath?: string; message?: string }> {
   if (updateInProgress) {
     return { started: false, message: 'An update download is already in progress.' };
   }
@@ -458,66 +465,86 @@ export async function downloadAndInstallUpdate(
   }
 
   updateInProgress = true;
-  const updateDir = path.join(app.getPath('temp'), 'Report-X-Updates');
-  fs.mkdirSync(updateDir, { recursive: true });
-  const downloadedPath = path.join(updateDir, safeName);
-
-  emitProgress(win, {
-    status: 'downloading',
-    percent: 0,
-    downloadedBytes: 0,
-    totalBytes: 0,
-    message: `Downloading Report-X v${payload.version}...`,
-  });
+  const downloadDir = getUpdatesDownloadDir();
+  const downloadedPath = path.join(downloadDir, safeName);
+  const scriptTempDir = path.join(app.getPath('temp'), 'Report-X-Updates');
+  fs.mkdirSync(scriptTempDir, { recursive: true });
+  const logPath = path.join(scriptTempDir, 'update.log');
 
   try {
-    await downloadFileWithProgress(
-      lastVerifiedUpdate.downloadUrl,
-      downloadedPath,
-      lastVerifiedUpdate.sha256,
-      (downloaded, total) => {
-        const percent = total > 0 ? Math.min(99, Math.round((downloaded / total) * 100)) : 50;
-        emitProgress(win, {
-          status: 'downloading',
-          percent,
-          downloadedBytes: downloaded,
-          totalBytes: total,
-          message: `Downloading v${payload.version} (${percent}%)...`,
-        });
-      },
-    );
+    if (
+      hasVerifiedExistingInstaller(
+        downloadedPath,
+        lastVerifiedUpdate.fileSizeBytes,
+        lastVerifiedUpdate.sha256,
+      )
+    ) {
+      emitProgress(win, {
+        status: 'downloading',
+        percent: 100,
+        downloadedBytes: lastVerifiedUpdate.fileSizeBytes,
+        totalBytes: lastVerifiedUpdate.fileSizeBytes,
+        downloadedPath,
+        message: `Verified existing download in ${downloadedPath}`,
+      });
+    } else {
+      emitProgress(win, {
+        status: 'downloading',
+        percent: 0,
+        downloadedBytes: 0,
+        totalBytes: lastVerifiedUpdate.fileSizeBytes,
+        downloadedPath,
+        message: `Downloading v${payload.version} to Downloads\\Report-X-Updates...`,
+      });
+
+      await downloadFileWithProgress(
+        lastVerifiedUpdate.downloadUrl,
+        downloadedPath,
+        lastVerifiedUpdate.sha256,
+        (downloaded, total) => {
+          const percent = total > 0 ? Math.min(99, Math.round((downloaded / total) * 100)) : 50;
+          emitProgress(win, {
+            status: 'downloading',
+            percent,
+            downloadedBytes: downloaded,
+            totalBytes: total,
+            downloadedPath,
+            message: `Downloading v${payload.version} (${percent}%)...`,
+          });
+        },
+      );
+    }
 
     emitProgress(win, {
       status: 'installing',
       percent: 100,
-      downloadedBytes: 0,
-      totalBytes: 0,
-      message: 'Installing update & restarting Report-X...',
-    });
-
-    const scriptPath = path.join(updateDir, `apply-update-${Date.now()}.ps1`);
-    const scriptBody = buildWindowsUpdaterPowerShellScript({
-      pid: process.pid,
-      isPortableExe,
+      downloadedBytes: lastVerifiedUpdate.fileSizeBytes,
+      totalBytes: lastVerifiedUpdate.fileSizeBytes,
       downloadedPath,
-      targetExePath: isPortableExe
-        ? process.env.PORTABLE_EXECUTABLE_FILE || process.execPath
-        : process.execPath,
-      installDir: path.dirname(process.execPath),
+      message: `Saved to Downloads\\Report-X-Updates\\${safeName} — installing & restarting...`,
     });
 
-    fs.writeFileSync(scriptPath, `\uFEFF${scriptBody}`, 'utf8');
+    const scriptPath = path.join(scriptTempDir, `apply-update-${Date.now()}.cmd`);
+    const scriptBody = buildWindowsUpdaterCmdScript(process.pid, isPortableExe);
+    fs.writeFileSync(scriptPath, scriptBody, 'utf8');
+
+    const targetExePath = isPortableExe
+      ? process.env.PORTABLE_EXECUTABLE_FILE || process.execPath
+      : process.execPath;
 
     const spawned = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
-      const child = spawn(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
-        {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true,
+      const child = spawn('cmd.exe', ['/d', '/c', scriptPath], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        env: {
+          ...process.env,
+          RX_DL: downloadedPath,
+          RX_EXE: process.execPath,
+          RX_TARGET: targetExePath,
+          RX_LOG: logPath,
         },
-      );
+      });
       child.once('spawn', () => {
         child.unref();
         resolve({ ok: true });
@@ -528,14 +555,14 @@ export async function downloadAndInstallUpdate(
     });
 
     if (!spawned.ok) {
-      throw new Error(spawned.error || 'Could not start Windows PowerShell updater.');
+      throw new Error(spawned.error || 'Could not launch Windows update installer.');
     }
 
     setTimeout(() => {
       app.quit();
-    }, 350);
+    }, 450);
 
-    return { started: true };
+    return { started: true, downloadedPath };
   } catch (err) {
     updateInProgress = false;
     const msg = err instanceof Error ? err.message : 'Update installation failed';
@@ -544,8 +571,9 @@ export async function downloadAndInstallUpdate(
       percent: 0,
       downloadedBytes: 0,
       totalBytes: 0,
+      downloadedPath,
       message: msg,
     });
-    return { started: false, message: msg };
+    return { started: false, downloadedPath, message: msg };
   }
 }

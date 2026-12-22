@@ -801,5 +801,6 @@ export interface UpdateProgressEvent {
   percent: number;
   downloadedBytes: number;
   totalBytes: number;
+  downloadedPath?: string;
   message: string;
 }
