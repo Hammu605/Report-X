@@ -29,6 +29,8 @@ import type {
 
 export interface LabApiBridge {
   getRuntimeInfo(): Promise<{ isPortable: boolean; dataDir: string; version: string }>;
+  getDeviceInfo(): Promise<{ deviceHash: string; deviceLabel: string }>;
+  getServerTimeMs(): Promise<number | null>;
   activateAccountSession(uid: string): Promise<{ uid: string; dbPath: string; migratedLegacy: boolean }>;
   clearAccountSession(): Promise<void>;
   checkForUpdates(): Promise<UpdateCheckResult>;

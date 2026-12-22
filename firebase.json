@@ -7,6 +7,13 @@
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [
       {
+        "source": "/auth.html",
+        "headers": [
+          { "key": "Access-Control-Allow-Origin", "value": "*" },
+          { "key": "Access-Control-Expose-Headers", "value": "Date" }
+        ]
+      },
+      {
         "source": "**",
         "headers": [
           { "key": "Referrer-Policy", "value": "no-referrer" },

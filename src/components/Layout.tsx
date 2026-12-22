@@ -18,19 +18,24 @@ import {
   RefreshCw,
   Search,
   Settings,
+  ShieldCheck,
   Sliders,
+  Sparkles,
   TestTube2,
   UserCheck,
   Users,
 } from 'lucide-react';
 import { getCloudSyncSnapshot, signOutCloud, subscribeCloudSync, syncNow, type CloudSyncSnapshot } from '../lib/firebaseSync';
 import type { AppRoute } from '../lib/format';
+import type { SubscriptionRuntimeState } from '../shared/subscriptionTypes';
 
 interface LayoutProps {
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
   onOpenSearch: () => void;
   isPortable: boolean;
+  subState: SubscriptionRuntimeState;
+  onOpenUpgrade: () => void;
   topBanner?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -63,7 +68,16 @@ const MANAGEMENT_NAV: NavItem[] = [
   { id: 'page-setup', label: 'Page Setup', icon: Sliders },
 ];
 
-export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortable, topBanner, children }: LayoutProps) {
+export default function Layout({
+  activeRoute,
+  onNavigate,
+  onOpenSearch,
+  isPortable,
+  subState,
+  onOpenUpgrade,
+  topBanner,
+  children,
+}: LayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [cloud, setCloud] = useState<CloudSyncSnapshot>(() => getCloudSyncSnapshot());
@@ -137,8 +151,23 @@ export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortab
           </nav>
         </div>
 
-        {/* Bottom Settings & Collapse */}
+        {/* Bottom Settings, Admin & Collapse */}
         <div className="p-2.5 border-t border-slate-100 space-y-0.5">
+          {subState.access.isAdmin && (
+            <button
+              onClick={() => onNavigate('admin-billing')}
+              title={collapsed ? 'Admin Billing' : undefined}
+              className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                activeRoute === 'admin-billing'
+                  ? 'bg-purple-50 text-purple-700'
+                  : 'text-purple-700 hover:bg-purple-50'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0 text-purple-600" />
+              {!collapsed && <span>Admin Billing</span>}
+            </button>
+          )}
+
           <button
             onClick={() => onNavigate('settings')}
             title={collapsed ? 'Settings' : undefined}
@@ -181,6 +210,31 @@ export default function Layout({ activeRoute, onNavigate, onOpenSearch, isPortab
           </button>
 
           <div className="flex items-center gap-3 relative">
+            {subState.access.isAdmin ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('admin-billing')}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 text-xs font-semibold"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Admin
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenUpgrade}
+                className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                  subState.access.reason === 'trial_active'
+                    ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {subState.access.reason === 'trial_active'
+                  ? `Trial: ${subState.access.daysRemaining}d left • Upgrade ₹${subState.billingConfig.monthlyPriceInr}`
+                  : `Pro (${subState.access.daysRemaining}d)`}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => (cloud.user ? syncNow('topbar').catch(() => onNavigate('settings')) : onNavigate('settings'))}

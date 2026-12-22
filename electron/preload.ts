@@ -5,6 +5,8 @@ const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
 
 contextBridge.exposeInMainWorld('labApi', {
   getRuntimeInfo: () => invoke('lab:getRuntimeInfo'),
+  getDeviceInfo: () => invoke('lab:getDeviceInfo'),
+  getServerTimeMs: () => invoke('lab:getServerTimeMs'),
   activateAccountSession: (uid: string) => invoke('lab:activateAccountSession', uid),
   clearAccountSession: () => invoke('lab:clearAccountSession'),
   checkForUpdates: () => invoke('lab:checkForUpdates'),

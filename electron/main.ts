@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AccountSessionManager } from './accountSession';
 import { resolveDataDirectory } from './dataPath';
+import { fetchTrustedServerTimeMs, getDeviceInfo } from './machineId';
 import type { JsonBackupBundle, LabRepository } from './db/repositories';
 import type { SqliteStore } from './db/sqliteStore';
 import { signInWithGoogleDesktop } from './firebaseAuthBridge';
@@ -65,6 +66,8 @@ function registerIpcHandlers(): void {
   const getStore = (): SqliteStore => getMgr().getStore();
 
   ipcMain.handle('lab:getRuntimeInfo', () => runtimeInfo);
+  ipcMain.handle('lab:getDeviceInfo', () => getDeviceInfo());
+  ipcMain.handle('lab:getServerTimeMs', () => fetchTrustedServerTimeMs());
   ipcMain.handle('lab:checkForUpdates', () => checkForAppUpdates());
   ipcMain.handle(
     'lab:downloadAndInstallUpdate',

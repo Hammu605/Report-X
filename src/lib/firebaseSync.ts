@@ -49,6 +49,7 @@ import { labApi, registerMutationHook } from './api';
 export interface CloudUserInfo {
   uid: string;
   email: string;
+  emailVerified: boolean;
   displayName: string;
   photoURL?: string;
 }
@@ -94,6 +95,11 @@ let snapshot: CloudSyncSnapshot = {
   lastSummary: null,
   online: typeof navigator !== 'undefined' ? navigator.onLine : true,
 };
+let cloudEntitlementAllowed = false;
+
+export function setCloudSyncEntitlement(allowed: boolean): void {
+  cloudEntitlementAllowed = allowed;
+}
 
 const listeners = new Set<SnapshotListener>();
 const pullListeners = new Set<PullAppliedListener>();
@@ -103,7 +109,7 @@ function emitSnapshot(patch: Partial<CloudSyncSnapshot>): void {
   listeners.forEach((fn) => fn(snapshot));
 }
 
-function getFirebaseServices(): { app: FirebaseApp; auth: Auth; db: Firestore } {
+export function getFirebaseServices(): { app: FirebaseApp; auth: Auth; db: Firestore } {
   if (!appInstance) {
     appInstance = getApps().length > 0 ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
   }
@@ -185,6 +191,7 @@ function toCloudUser(u: User | null): CloudUserInfo | null {
   return {
     uid: u.uid,
     email: u.email || 'Connected Account',
+    emailVerified: Boolean(u.emailVerified),
     displayName: u.displayName || u.email || 'Report-X User',
     photoURL: u.photoURL || undefined,
   };
@@ -251,6 +258,7 @@ export function initCloudSync(): void {
         const nextUid = nextUser?.uid ?? null;
         if (prevUid !== nextUid) {
           authEpoch += 1;
+          cloudEntitlementAllowed = false;
           activeSyncState = null;
           if (debounceTimer) {
             clearTimeout(debounceTimer);
@@ -274,9 +282,6 @@ export function initCloudSync(): void {
 
         if (authEpoch !== myEpoch) return;
         emitSnapshot({ authReady: true, user: nextUser, lastError: null });
-        if (nextUser && (typeof navigator === 'undefined' || navigator.onLine)) {
-          syncNow('auth-ready').catch(() => undefined);
-        }
       },
       (err) => {
         if (authReadyTimeout) {
@@ -284,6 +289,7 @@ export function initCloudSync(): void {
           authReadyTimeout = null;
         }
         authEpoch += 1;
+        cloudEntitlementAllowed = false;
         labApi.clearAccountSession().catch(() => undefined);
         emitSnapshot({
           authReady: true,
@@ -351,7 +357,6 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<CloudUse
     await labApi.activateAccountSession(user.uid);
     if (authEpoch < signInEpoch) return user;
     emitSnapshot({ authReady: true, user, syncing: false, lastError: null });
-    syncNow('login').catch(() => undefined);
     return user;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Invalid or expired Google login token.';
@@ -362,6 +367,7 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<CloudUse
 
 export async function signOutCloud(): Promise<void> {
   authEpoch += 1;
+  cloudEntitlementAllowed = false;
   activeSyncState = null;
   if (debounceTimer) {
     clearTimeout(debounceTimer);
@@ -400,6 +406,7 @@ function lookbackCursor(cursorIso: string): string {
 
 export async function syncNow(_reason = 'manual'): Promise<void> {
   initCloudSync();
+  if (!cloudEntitlementAllowed) return;
   const { auth, db } = getFirebaseServices();
   await auth.authStateReady();
   const currentUser = auth.currentUser;
@@ -567,7 +574,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.6.2' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.7.0' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
       trackWrite('profile', () =>
         setDoc(
@@ -749,6 +756,7 @@ async function publishVisitPublicReportInternal(
 
 export async function publishSingleVisitQrReport(visitId: string): Promise<boolean> {
   initCloudSync();
+  if (!cloudEntitlementAllowed) return false;
   const { auth, db } = getFirebaseServices();
   await auth.authStateReady();
   if (!auth.currentUser) return false;

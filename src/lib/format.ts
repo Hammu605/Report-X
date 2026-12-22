@@ -14,7 +14,8 @@ export type AppRoute =
   | 'referers'
   | 'page-setup'
   | 'qc-logs'
-  | 'settings';
+  | 'settings'
+  | 'admin-billing';
 
 export function formatCurrencyINR(amount: number): string {
   const num = Number.isFinite(amount) ? amount : 0;
@@ -70,6 +71,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   'page-setup': 'Page Setup Studio',
   'qc-logs': 'Internal QC Log',
   settings: 'Settings',
+  'admin-billing': 'Admin Billing & Subscriptions',
 };
 
 export function getRouteTitle(route: AppRoute): string {
