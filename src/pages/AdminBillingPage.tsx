@@ -6,6 +6,7 @@ import {
   CreditCard,
   QrCode,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   ShieldCheck,
@@ -23,6 +24,8 @@ import {
   adminApproveSubscriptionDays,
   adminListAllSubscriptions,
   adminRejectPaymentRequest,
+  adminRestoreSubscriptionSnapshot,
+  adminRevertToTrialOrUnpaid,
   adminSaveBillingConfig,
   adminSetSubscriptionStatus,
 } from '../lib/subscriptionService';
@@ -58,6 +61,7 @@ export default function AdminBillingPage({
   const [tab, setTab] = useState<FilterTab>('pending_utr');
   const [query, setQuery] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [undoRecord, setUndoRecord] = useState<SubscriptionRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadSubs = async () => {
@@ -115,12 +119,18 @@ export default function AdminBillingPage({
     }
   };
 
-  const runUserAction = async (uid: string, fn: () => Promise<void>, successText: string) => {
+  const runUserAction = async (
+    uid: string,
+    fn: () => Promise<void>,
+    successText: string,
+    previousSnapshot?: SubscriptionRecord,
+  ) => {
     setBusyUid(uid);
     setError(null);
     setMessage(null);
     try {
       await fn();
+      setUndoRecord(previousSnapshot ?? null);
       setMessage(successText);
       await loadSubs();
     } catch (err) {
@@ -128,6 +138,17 @@ export default function AdminBillingPage({
     } finally {
       setBusyUid(null);
     }
+  };
+
+  const handleUndoLast = async () => {
+    if (!undoRecord) return;
+    const snap = undoRecord;
+    await runUserAction(
+      snap.uid,
+      () => adminRestoreSubscriptionSnapshot(snap),
+      `Undid last change for ${snap.email} — previous plan restored.`,
+    );
+    setUndoRecord(null);
   };
 
   const nowMs = Date.now();
@@ -194,8 +215,18 @@ export default function AdminBillingPage({
         </div>
       )}
       {message && (
-        <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
-          {message}
+        <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex flex-wrap items-center justify-between gap-2">
+          <span>{message}</span>
+          {undoRecord && (
+            <button
+              type="button"
+              disabled={busyUid === undoRecord.uid}
+              onClick={handleUndoLast}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-semibold text-[11px]"
+            >
+              <RotateCcw className="w-3 h-3" /> Undo
+            </button>
+          )}
         </div>
       )}
 
@@ -459,13 +490,15 @@ export default function AdminBillingPage({
                       onClick={() =>
                         runUserAction(
                           s.uid,
-                          () => adminApproveSubscriptionDays(s.uid, 30, `Approved +30 Days (₹${cfg.monthlyPriceInr})`),
-                          `${s.email} approved for +30 Days!`,
+                          () => adminApproveSubscriptionDays(s.uid, 30, `Set 30 Days (₹${cfg.monthlyPriceInr})`, 'set'),
+                          `${s.email} set to 30 Days Pro (from today).`,
+                          s,
                         )
                       }
+                      title="Sets validity to 30 days from today (double-tap safe)"
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> +30d (₹{cfg.monthlyPriceInr})
+                      <CheckCircle2 className="w-3.5 h-3.5" /> 30d (₹{cfg.monthlyPriceInr})
                     </button>
 
                     <button
@@ -474,13 +507,15 @@ export default function AdminBillingPage({
                       onClick={() =>
                         runUserAction(
                           s.uid,
-                          () => adminApproveSubscriptionDays(s.uid, 90, 'Approved +90 Days'),
-                          `${s.email} approved for +90 Days!`,
+                          () => adminApproveSubscriptionDays(s.uid, 90, `Set 90 Days (₹${cfg.price90DaysInr})`, 'set'),
+                          `${s.email} set to 90 Days Pro (from today).`,
+                          s,
                         )
                       }
+                      title="Sets validity to 90 days from today (double-tap safe)"
                       className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50"
                     >
-                      +90d
+                      90d
                     </button>
 
                     <button
@@ -489,14 +524,57 @@ export default function AdminBillingPage({
                       onClick={() =>
                         runUserAction(
                           s.uid,
-                          () => adminApproveSubscriptionDays(s.uid, 365, 'Approved +1 Year'),
-                          `${s.email} approved for +1 Year!`,
+                          () => adminApproveSubscriptionDays(s.uid, 365, `Set 1 Year (₹${cfg.price365DaysInr})`, 'set'),
+                          `${s.email} set to 1 Year Pro (from today).`,
+                          s,
                         )
                       }
+                      title="Sets validity to 365 days from today (double-tap safe)"
                       className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold disabled:opacity-50"
                     >
-                      +1 Yr
+                      1 Yr
                     </button>
+
+                    {ev.reason === 'pro_active' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          runUserAction(
+                            s.uid,
+                            () => adminApproveSubscriptionDays(s.uid, 30, 'Extended +30 Days', 'extend'),
+                            `Extended ${s.email} by +30 extra days.`,
+                            s,
+                          )
+                        }
+                        title="Add 30 extra days on top of remaining Pro days"
+                        className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold disabled:opacity-50"
+                      >
+                        +30d Add
+                      </button>
+                    )}
+
+                    {(s.plan === 'pro' || ev.reason === 'pro_active' || ev.reason === 'pro_expired') && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          runUserAction(
+                            s.uid,
+                            async () => {
+                              await adminRevertToTrialOrUnpaid(s.uid);
+                            },
+                            `Reverted ${s.email} back to ${s.trialStartedAtMs != null ? 'Trial / Expired' : 'Unpaid'}.`,
+                            s,
+                          )
+                        }
+                        title="Undo accidental Pro grant and return user to their 7-day trial or expired state"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        {s.trialStartedAtMs != null ? 'Back to Trial' : 'Revoke Pro'}
+                      </button>
+                    )}
 
                     {s.paymentRequest?.requestStatus === 'pending' && (
                       <button
@@ -511,6 +589,7 @@ export default function AdminBillingPage({
                                 'UTR payment not received yet. Please verify UTR and resubmit.',
                               ),
                             `Rejected UTR request for ${s.email}.`,
+                            s,
                           )
                         }
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium disabled:opacity-50"
@@ -533,6 +612,7 @@ export default function AdminBillingPage({
                           s.status === 'blocked'
                             ? `Unblocked ${s.email}.`
                             : `Blocked ${s.email}.`,
+                          s,
                         )
                       }
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium disabled:opacity-50 ${

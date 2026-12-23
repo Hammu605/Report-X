@@ -78,11 +78,25 @@ export default function Layout({
   topBanner,
   children,
 }: LayoutProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1220 : false,
+  );
   const [showHelp, setShowHelp] = useState(false);
   const [cloud, setCloud] = useState<CloudSyncSnapshot>(() => getCloudSyncSnapshot());
 
   useEffect(() => subscribeCloudSync(setCloud), []);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth < 1180) {
+        setCollapsed(true);
+      } else if (window.innerWidth >= 1340) {
+        setCollapsed(false);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const isActive = (id: AppRoute) => {
     if (id === 'patients' && (activeRoute === 'patient-detail' || activeRoute === 'fill-report')) {
@@ -123,16 +137,16 @@ export default function Layout({
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className="h-screen w-screen overflow-hidden flex bg-slate-50 text-slate-900">
       {/* Left Sidebar */}
       <aside
         className={`${
-          collapsed ? 'w-[68px]' : 'w-[228px]'
-        } bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 transition-all duration-150`}
+          collapsed ? 'w-[64px]' : 'w-[208px] xl:w-[228px]'
+        } h-full bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 transition-all duration-150 overflow-hidden`}
       >
-        <div>
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {/* Logo Header */}
-          <div className="h-14 px-4 flex items-center gap-2.5 border-b border-slate-100">
+          <div className="h-14 px-4 flex items-center gap-2.5 border-b border-slate-100 shrink-0">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-teal-600 flex items-center justify-center text-white font-extrabold text-sm shadow-sm shrink-0">
               RX
             </div>
@@ -144,7 +158,7 @@ export default function Layout({
             )}
           </div>
 
-          <nav className="p-2.5">
+          <nav className="p-2.5 flex-1 overflow-y-auto">
             {renderNavGroup(MAIN_NAV)}
             {renderNavGroup(CATALOGUE_NAV, 'Catalogue')}
             {renderNavGroup(MANAGEMENT_NAV, 'Management')}
@@ -152,7 +166,7 @@ export default function Layout({
         </div>
 
         {/* Bottom Settings, Admin & Collapse */}
-        <div className="p-2.5 border-t border-slate-100 space-y-0.5">
+        <div className="p-2.5 border-t border-slate-100 space-y-0.5 shrink-0">
           {subState.access.isAdmin && (
             <button
               onClick={() => onNavigate('admin-billing')}
@@ -192,45 +206,45 @@ export default function Layout({
       </aside>
 
       {/* Main Content Column */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {topBanner}
         {/* Topbar */}
-        <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 shrink-0">
+        <header className="h-14 bg-white border-b border-slate-200 px-3 xl:px-6 flex items-center justify-between gap-2 xl:gap-3 shrink-0 min-w-0">
           <button
             onClick={onOpenSearch}
-            className="w-full max-w-md flex items-center justify-between px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-sm text-slate-400 transition-colors"
+            className="flex-1 min-w-[140px] max-w-sm xl:max-w-md flex items-center justify-between px-2.5 xl:px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs xl:text-sm text-slate-400 transition-colors"
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="w-4 h-4 text-slate-400 shrink-0" />
               <span className="truncate">Search patient, invoice, mobile or test</span>
             </span>
-            <kbd className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-500 shrink-0">
+            <kbd className="hidden lg:inline-block text-[11px] font-medium px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-500 shrink-0">
               Ctrl+K
             </kbd>
           </button>
 
-          <div className="flex items-center gap-3 relative">
+          <div className="flex items-center gap-1.5 xl:gap-2.5 relative shrink-0">
             {subState.access.isAdmin ? (
               <button
                 type="button"
                 onClick={() => onNavigate('admin-billing')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 text-xs font-semibold"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 text-xs font-semibold whitespace-nowrap shrink-0"
               >
-                <ShieldCheck className="w-3.5 h-3.5" /> Admin
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> Admin
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onOpenUpgrade}
-                className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   subState.access.reason === 'trial_active'
                     ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
                     : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 {subState.access.reason === 'trial_active'
-                  ? `Trial: ${subState.access.daysRemaining}d left • Upgrade ₹${subState.billingConfig.monthlyPriceInr}`
+                  ? `Trial: ${subState.access.daysRemaining}d left • ₹${subState.billingConfig.monthlyPriceInr}`
                   : `Pro (${subState.access.daysRemaining}d)`}
               </button>
             )}
@@ -247,7 +261,7 @@ export default function Layout({
                       ? `Synced with ${cloud.user.email} — click to sync now`
                       : 'Connect Gmail for Multi-PC Cloud Sync'
               }
-              className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                 cloud.lastError
                   ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
                   : !cloud.online
@@ -258,13 +272,13 @@ export default function Layout({
               }`}
             >
               {cloud.syncing ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
               ) : cloud.user && cloud.online && !cloud.lastError ? (
-                <Cloud className="w-3.5 h-3.5" />
+                <Cloud className="w-3.5 h-3.5 shrink-0" />
               ) : (
-                <CloudOff className="w-3.5 h-3.5" />
+                <CloudOff className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="max-w-[140px] truncate">
+              <span className="max-w-[100px] xl:max-w-[140px] truncate">
                 {cloud.syncing
                   ? 'Syncing...'
                   : !cloud.online
@@ -277,15 +291,15 @@ export default function Layout({
 
             <button
               onClick={() => onNavigate('registration')}
-              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg shadow-sm transition-colors"
+              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs xl:text-sm font-medium px-3 xl:px-4 py-1.5 xl:py-2 rounded-lg shadow-sm whitespace-nowrap shrink-0 transition-colors"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>New registration</span>
             </button>
 
             <button
               onClick={() => setShowHelp((s) => !s)}
-              className="w-9 h-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50"
+              className="w-8 h-8 xl:w-9 xl:h-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 shrink-0"
               title="Keyboard Shortcuts"
             >
               <HelpCircle className="w-4 h-4" />
@@ -299,12 +313,12 @@ export default function Layout({
               </div>
             )}
 
-            <div className="flex items-center gap-2 pl-1">
-              <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold uppercase">
+            <div className="flex items-center gap-2 pl-0.5 shrink-0">
+              <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold uppercase shrink-0">
                 {(cloud.user?.displayName || cloud.user?.email || 'A').charAt(0)}
               </div>
               <div className="hidden sm:block leading-tight">
-                <div className="text-xs font-semibold text-slate-800 max-w-[120px] truncate">
+                <div className="text-xs font-semibold text-slate-800 max-w-[92px] xl:max-w-[120px] truncate">
                   {cloud.user?.displayName || 'Lab User'}
                 </div>
                 <div className="flex items-center gap-2 text-[10px] text-slate-500">
@@ -317,7 +331,7 @@ export default function Layout({
                         console.error('Sign out failed:', err);
                       })
                     }
-                    className="hover:text-rose-600 underline"
+                    className="hover:text-rose-600 underline whitespace-nowrap"
                   >
                     Sign out
                   </button>
@@ -328,7 +342,7 @@ export default function Layout({
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 lg:p-6">{children}</main>
       </div>
     </div>
   );

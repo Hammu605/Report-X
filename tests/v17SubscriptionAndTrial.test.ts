@@ -6,6 +6,8 @@ import { renderQrSvg } from '../src/shared/codes';
 import {
   ADMIN_EMAIL,
   buildUpiPaymentUri,
+  computeNextPaidUntilMs,
+  computeRevertedSubscriptionState,
   DEFAULT_BILLING_CONFIG,
   evaluateSubscriptionAccess,
   formatUtrClean,
@@ -191,5 +193,32 @@ describe('v1.7 Option B: 7-Day Server-Enforced Trial, Max 2 IDs/PC, Direct UPI Q
     expect(rules).toContain('isValidPaymentRequest');
     expect(rules).toContain('request.resource.data.email == resource.data.email');
     expect(rules).toContain('status == \'active\'');
+  });
+
+  it('prevents double-tap 60-day stacking in set mode and cleanly reverts accidental Pro grants back to Trial or Expired', () => {
+    const now = 1_750_000_000_000;
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    // 1) Double-tapping "30d" (set mode) keeps exact 30 days, NOT 60 days
+    const firstTap = computeNextPaidUntilMs(now, null, 30, 'set');
+    expect(firstTap).toBe(now + 30 * dayMs);
+    const accidentalSecondTap = computeNextPaidUntilMs(now + 5000, firstTap, 30, 'set');
+    expect(Math.round((accidentalSecondTap - (now + 5000)) / dayMs)).toBe(30);
+
+    // 2) Intentional "+30d Add" (extend mode) extends remaining Pro validity
+    const extended = computeNextPaidUntilMs(now + 5000, firstTap, 30, 'extend');
+    expect(extended).toBe(firstTap + 30 * dayMs);
+
+    // 3) Revert accidental Pro grant while still within 7-day trial -> goes back to active Trial
+    const withinTrial = computeRevertedSubscriptionState({ trialStartedAtMs: now - 2 * dayMs }, now);
+    expect(withinTrial).toEqual({ plan: 'trial', status: 'active', paidUntilMs: null });
+
+    // 4) Revert accidental Pro grant after 7-day trial elapsed -> goes back to expired Trial (never resets free days!)
+    const afterTrial = computeRevertedSubscriptionState({ trialStartedAtMs: now - 10 * dayMs }, now);
+    expect(afterTrial).toEqual({ plan: 'trial', status: 'expired', paidUntilMs: null });
+
+    // 5) Revert accidental Pro grant for 3rd account with no trial -> goes back to unpaid/expired
+    const noTrial = computeRevertedSubscriptionState({ trialStartedAtMs: null }, now);
+    expect(noTrial).toEqual({ plan: 'unpaid', status: 'expired', paidUntilMs: null });
   });
 });

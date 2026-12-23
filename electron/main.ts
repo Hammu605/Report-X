@@ -320,8 +320,8 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: Math.min(1366, area.width),
     height: Math.min(820, area.height),
-    minWidth: 960,
-    minHeight: 600,
+    minWidth: Math.min(860, area.width),
+    minHeight: Math.min(560, area.height),
     show: false,
     title: 'Report-X — Pathology Lab Management',
     backgroundColor: '#f8fafc',

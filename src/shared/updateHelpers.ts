@@ -204,3 +204,89 @@ export function buildWindowsUpdaterCmdScript(pid: number, isPortableExe: boolean
   lines.push(':cleanup', 'del /Q "%~f0" >NUL 2>&1');
   return `${lines.join('\r\n')}\r\n`;
 }
+
+/**
+ * Builds a Windows GUI-subsystem VBScript (`wscript.exe //B //Nologo`) self-update & restart
+ * helper. Unlike `cmd.exe` + `tasklist | findstr`, `wscript.exe` NEVER triggers Windows 11's
+ * visible Windows Terminal popup or hangs on console pipes.
+ */
+export function buildWindowsUpdaterVbsScript(pid: number, isPortableExe: boolean): string {
+  const safePid = Math.max(1, Math.floor(Number(pid) || 1));
+  const lines: string[] = [
+    'On Error Resume Next',
+    'Set sh = CreateObject("WScript.Shell")',
+    'Set fso = CreateObject("Scripting.FileSystemObject")',
+    'Set env = sh.Environment("PROCESS")',
+    'dl = env("RX_DL")',
+    'exePath = env("RX_EXE")',
+    'targetPath = env("RX_TARGET")',
+    'logPath = env("RX_LOG")',
+    'Sub WriteLog(msg)',
+    '  On Error Resume Next',
+    '  If logPath <> "" Then',
+    '    Set ts = fso.OpenTextFile(logPath, 8, True)',
+    '    ts.WriteLine "[" & Now & "] " & msg',
+    '    ts.Close',
+    '  End If',
+    'End Sub',
+    'WriteLog "Starting Report-X silent updater (GUI host)"',
+    'Set wmi = GetObject("winmgmts:\\\\.\\root\\cimv2")',
+    'If Err.Number = 0 And IsObject(wmi) Then',
+    '  For i = 1 To 25',
+    `    Set procs = wmi.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE ProcessId=${safePid}")`,
+    '    If Err.Number <> 0 Or procs.Count = 0 Then Exit For',
+    '    WScript.Sleep 700',
+    '  Next',
+    'Else',
+    '  Err.Clear',
+    '  WScript.Sleep 2200',
+    'End If',
+    'WScript.Sleep 800',
+  ];
+
+  if (isPortableExe) {
+    lines.push(
+      'copied = False',
+      'For t = 1 To 15',
+      '  Err.Clear',
+      '  fso.CopyFile dl, targetPath, True',
+      '  If Err.Number = 0 Then',
+      '    copied = True',
+      '    Exit For',
+      '  End If',
+      '  WScript.Sleep 800',
+      'Next',
+      'If copied Then',
+      '  WriteLog "Portable EXE replaced"',
+      '  sh.Run """" & targetPath & """", 1, False',
+      '  fso.DeleteFile dl, True',
+      'Else',
+      '  WriteLog "Target locked, launching downloaded Portable EXE directly"',
+      '  sh.Run """" & dl & """", 1, False',
+      'End If',
+    );
+  } else {
+    lines.push(
+      'WriteLog "Running silent Setup installer"',
+      'Err.Clear',
+      'rc = sh.Run("""" & dl & """ /S", 0, True)',
+      'If Err.Number = 0 And rc = 0 Then',
+      '  WriteLog "Silent Setup completed, launching app"',
+      '  localExe = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%\\Programs\\Report-X\\Report-X.exe")',
+      '  If exePath <> "" And fso.FileExists(exePath) Then',
+      '    sh.Run """" & exePath & """", 1, False',
+      '  ElseIf fso.FileExists(localExe) Then',
+      '    sh.Run """" & localExe & """", 1, False',
+      '  Else',
+      '    sh.Run """" & dl & """", 1, False',
+      '  End If',
+      'Else',
+      '  WriteLog "Silent Setup returned non-zero (" & rc & "), launching interactive installer"',
+      '  sh.Run """" & dl & """", 1, False',
+      'End If',
+    );
+  }
+
+  lines.push('fso.DeleteFile WScript.ScriptFullName, True');
+  return `${lines.join('\r\n')}\r\n`;
+}

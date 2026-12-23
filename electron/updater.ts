@@ -6,7 +6,7 @@ import https from 'node:https';
 import path from 'node:path';
 import type { UpdateCheckResult, UpdateProgressEvent } from '../src/shared/types';
 import {
-  buildWindowsUpdaterCmdScript,
+  buildWindowsUpdaterVbsScript,
   compareSemver,
   isAllowedRedirectUrl,
   isAllowedRepoAssetUrl,
@@ -524,8 +524,8 @@ export async function downloadAndInstallUpdate(
       message: `Saved to Downloads\\Report-X-Updates\\${safeName} — installing & restarting...`,
     });
 
-    const scriptPath = path.join(scriptTempDir, `apply-update-${Date.now()}.cmd`);
-    const scriptBody = buildWindowsUpdaterCmdScript(process.pid, isPortableExe);
+    const scriptPath = path.join(scriptTempDir, `apply-update-${Date.now()}.vbs`);
+    const scriptBody = buildWindowsUpdaterVbsScript(process.pid, isPortableExe);
     fs.writeFileSync(scriptPath, scriptBody, 'utf8');
 
     const targetExePath = isPortableExe
@@ -533,7 +533,7 @@ export async function downloadAndInstallUpdate(
       : process.execPath;
 
     const spawned = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
-      const child = spawn('cmd.exe', ['/d', '/c', scriptPath], {
+      const child = spawn('wscript.exe', ['//B', '//Nologo', scriptPath], {
         detached: true,
         stdio: 'ignore',
         windowsHide: true,

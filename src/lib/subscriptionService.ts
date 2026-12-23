@@ -13,6 +13,8 @@ import {
 } from 'firebase/firestore';
 import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 import {
+  computeNextPaidUntilMs,
+  computeRevertedSubscriptionState,
   DEFAULT_BILLING_CONFIG,
   evaluateSubscriptionAccess,
   formatUtrClean,
@@ -576,6 +578,7 @@ export async function adminApproveSubscriptionDays(
   targetUid: string,
   durationDays: number,
   adminReply = 'Approved',
+  mode: 'set' | 'extend' = 'set',
 ): Promise<void> {
   if (!Number.isFinite(durationDays) || durationDays < 1 || durationDays > 3650) {
     throw new Error('Duration must be between 1 and 3650 days.');
@@ -590,8 +593,7 @@ export async function adminApproveSubscriptionDays(
       throw new Error('Subscription document no longer exists.');
     }
     const cur = parseSubscriptionDoc(targetUid, snap.data() as Record<string, unknown>);
-    const baseMs = Math.max(serverNowMs, cur.paidUntilMs ?? 0);
-    const nextPaidUntilMs = baseMs + Math.round(durationDays) * 24 * 60 * 60 * 1000;
+    const nextPaidUntilMs = computeNextPaidUntilMs(serverNowMs, cur.paidUntilMs, durationDays, mode);
 
     const patch: Record<string, unknown> = {
       plan: 'pro',
@@ -610,6 +612,60 @@ export async function adminApproveSubscriptionDays(
     }
     tx.update(subRef, patch);
   });
+}
+
+/**
+ * Reverts an accidental Pro approval back to the user's original 7-day trial window
+ * (or expired status if their trial has already ended). Keeps `trialStartedAt` untouched.
+ */
+export async function adminRevertToTrialOrUnpaid(targetUid: string): Promise<'trial_active' | 'expired'> {
+  const { db } = getFirebaseServices();
+  const serverNowMs = (await fetchVerifiedServerNowMs()) ?? Date.now();
+  const subRef = doc(db, 'subscriptions', targetUid);
+  let outcome: 'trial_active' | 'expired' = 'expired';
+
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(subRef);
+    if (!snap.exists()) {
+      throw new Error('Subscription document no longer exists.');
+    }
+    const cur = parseSubscriptionDoc(targetUid, snap.data() as Record<string, unknown>);
+    const reverted = computeRevertedSubscriptionState(cur, serverNowMs);
+    outcome = reverted.plan === 'trial' && reverted.status === 'active' ? 'trial_active' : 'expired';
+
+    const patch: Record<string, unknown> = {
+      plan: reverted.plan,
+      status: reverted.status,
+      paidUntil: null,
+      updatedAtIso: new Date(serverNowMs).toISOString(),
+    };
+
+    if (cur.paymentRequest?.requestStatus === 'approved') {
+      patch.paymentRequest = {
+        ...cur.paymentRequest,
+        requestStatus: 'pending',
+        adminReply: 'Reverted by Admin',
+        reviewedAtIso: new Date(serverNowMs).toISOString(),
+      };
+    }
+    tx.update(subRef, patch);
+  });
+  return outcome;
+}
+
+/** Restores an exact subscription snapshot (plan, status, paidUntil, paymentRequest) for 1-click Undo. */
+export async function adminRestoreSubscriptionSnapshot(snapshot: SubscriptionRecord): Promise<void> {
+  const { db } = getFirebaseServices();
+  const patch: Record<string, unknown> = {
+    plan: snapshot.plan,
+    status: snapshot.status,
+    paidUntil: snapshot.paidUntilMs != null ? Timestamp.fromMillis(snapshot.paidUntilMs) : null,
+    updatedAtIso: new Date().toISOString(),
+  };
+  if (snapshot.paymentRequest !== undefined) {
+    patch.paymentRequest = snapshot.paymentRequest;
+  }
+  await updateDoc(doc(db, 'subscriptions', snapshot.uid), patch);
 }
 
 export async function adminRejectPaymentRequest(

@@ -151,6 +151,45 @@ export function evaluateSubscriptionAccess(
 }
 
 /**
+ * Computes next `paidUntilMs` either by setting a fixed duration from `serverNowMs` (`'set'`,
+ * preventing accidental double-tap stacking like 30+30=60d) or by extending on top of existing
+ * active days (`'extend'`) for early renewals.
+ */
+export function computeNextPaidUntilMs(
+  serverNowMs: number,
+  currentPaidUntilMs: number | null | undefined,
+  durationDays: number,
+  mode: 'set' | 'extend' = 'set',
+): number {
+  const days = Math.max(1, Math.round(durationDays));
+  const baseMs = mode === 'extend' ? Math.max(serverNowMs, currentPaidUntilMs ?? 0) : serverNowMs;
+  return baseMs + days * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * Reverts a Pro account cleanly back to its original 7-day trial (if still active) or expired
+ * state while keeping `trialStartedAt` untouched so free trial time can never be reset/abused.
+ */
+export function computeRevertedSubscriptionState(
+  record: Pick<SubscriptionRecord, 'trialStartedAtMs'>,
+  serverNowMs: number,
+): { plan: 'trial' | 'unpaid'; status: 'active' | 'expired'; paidUntilMs: null } {
+  if (record.trialStartedAtMs != null) {
+    const stillInTrial = serverNowMs < record.trialStartedAtMs + TRIAL_DURATION_MS;
+    return {
+      plan: 'trial',
+      status: stillInTrial ? 'active' : 'expired',
+      paidUntilMs: null,
+    };
+  }
+  return {
+    plan: 'unpaid',
+    status: 'expired',
+    paidUntilMs: null,
+  };
+}
+
+/**
  * Generates an encoded NPCI UPI deep link (`upi://pay?...`) guaranteed <= 78 UTF-8 bytes
  * so Version 4-L QR SVG rendering never overflows or throws. Returns `null` if invalid/oversized.
  */

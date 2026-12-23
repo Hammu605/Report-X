@@ -9,6 +9,7 @@ import { createLabApiBridge, labApi, registerMutationHook } from '../src/lib/api
 import { buildReceiptPrintHtml } from '../src/shared/printTemplates';
 import {
   buildWindowsUpdaterCmdScript,
+  buildWindowsUpdaterVbsScript,
   compareSemver,
   isAllowedRedirectUrl,
   isAllowedRepoAssetUrl,
@@ -126,6 +127,15 @@ describe('v1.6 Blank-Screen ContextBridge Proxy Fix, Hardened Auto-Updater & Mul
     expect(portableCmd).toContain('copy /Y "%RX_DL%" "%RX_TARGET%"');
     expect(portableCmd).toContain('start "" "%RX_TARGET%"');
     expect(portableCmd).toContain('start "" "%RX_DL%"');
+
+    const setupVbs = buildWindowsUpdaterVbsScript(4321, false);
+    expect(setupVbs).toContain('ProcessId=4321');
+    expect(setupVbs).toContain(' /S", 0, True');
+    expect(setupVbs).not.toContain('findstr');
+
+    const portableVbs = buildWindowsUpdaterVbsScript(9876, true);
+    expect(portableVbs).toContain('fso.CopyFile dl, targetPath, True');
+    expect(portableVbs).not.toContain('findstr');
   });
 
   it('isolates local SQLite DB per signed-in Gmail UID, claims legacy DB once, and blocks access when signed out', async () => {
