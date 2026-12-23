@@ -125,6 +125,11 @@ export interface LabSettings {
   qrIncludeHeader?: boolean;
   qrShowSignature?: boolean;
   qrShowWatermark?: boolean;
+  qrShowBarcode?: boolean;
+  qrShowPatientQr?: boolean;
+  qrShowTimes?: boolean;
+  qrShowTestMethod?: boolean;
+  qrShowFooter?: boolean;
   paymentUpiId?: string;
   paymentUpiName?: string;
   bankName?: string;
@@ -466,6 +471,8 @@ export interface ReportPrintOptions {
   letterhead: boolean;
   showSignature: boolean;
   showWatermark?: boolean;
+  compactDigital?: boolean;
+  hideFooter?: boolean;
   layout: PrintLayoutMode;
   includePending?: boolean;
   singleTestId?: string;

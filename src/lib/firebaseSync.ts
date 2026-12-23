@@ -26,7 +26,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { FIREBASE_CONFIG, RECENT_HISTORY_MAX_ITEMS } from '../shared/firebaseConfig';
-import { buildReportPrintHtml } from '../shared/printTemplates';
+import { buildQrPortalReportHtml } from '../shared/printTemplates';
 import type {
   LabSettings,
   Patient,
@@ -79,6 +79,7 @@ let activeSyncState: { epoch: number; promise: Promise<void> } | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let periodicTimer: ReturnType<typeof setInterval> | null = null;
 let authReadyTimeout: ReturnType<typeof setTimeout> | null = null;
+let profileSyncedUid: string | null = null;
 
 function isEpochActive(epoch: number, uid?: string): boolean {
   if (authEpoch !== epoch) return false;
@@ -310,10 +311,11 @@ export function initCloudSync(): void {
 
   if (periodicTimer) clearInterval(periodicTimer);
   periodicTimer = setInterval(() => {
-    if (snapshot.user && !snapshot.syncing && (typeof navigator === 'undefined' || navigator.onLine)) {
+    const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    if (visible && snapshot.user && !snapshot.syncing && (typeof navigator === 'undefined' || navigator.onLine)) {
       syncNow('periodic').catch(() => undefined);
     }
-  }, 45_000);
+  }, 300_000);
 }
 
 export function scheduleBackgroundSync(): void {
@@ -576,36 +578,53 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
         .getRuntimeInfo()
         .catch(() => ({ isPortable: false, dataDir: '', version: '1.7.0' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
-      trackWrite('profile', () =>
-        setDoc(
-          doc(db, 'users', uid, 'meta', 'profile'),
-          stripUndefined({
-            uid,
-            email: currentUser.email || '',
-            displayName: currentUser.displayName || '',
-            photoURL: currentUser.photoURL || '',
-            labName: activeSettings.labName || 'Report-X Pathology Lab',
-            appVersion: runtimeMeta.version,
-            isPortable: runtimeMeta.isPortable,
-            lastLoginAt: new Date().toISOString(),
-            lastSyncedAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-            collectionsGuide: {
-              patients: 'Patient master records (name, mobile, age, gender, UID)',
-              visits: 'Patient visits, tests ordered, entered results, bills & QR tokens',
-              testGroups: 'Test catalogue parameters, units & normal reference ranges',
-              testPackages: 'Health checkup packages',
-              categories: 'Department headings (Biochemistry, Hematology, etc.)',
-              referers: 'Referring doctors & labs',
-              qcControls_and_qcEntries: 'Internal QC targets & daily Levey-Jennings entries',
-              meta_settings: 'Lab header/footer, paper margins & watermark design',
-              meta_recentHistory: 'Quick-fill dropdown history (max 10 per field)',
-              publicReports: 'Top-level patient QR report view opened on phone scan',
-            },
-          }),
-          { merge: true },
-        ),
-      );
+      const hasAnyDirtyPayload =
+        Boolean(dirty.settings) ||
+        dirty.categories.length > 0 ||
+        dirty.referers.length > 0 ||
+        dirty.testGroups.length > 0 ||
+        dirty.testPackages.length > 0 ||
+        dirty.patients.length > 0 ||
+        dirty.visits.length > 0 ||
+        dirty.qcControls.length > 0 ||
+        dirty.qcEntries.length > 0;
+      if (hasAnyDirtyPayload || profileSyncedUid !== uid) {
+        trackWrite(
+          'profile',
+          () =>
+            setDoc(
+              doc(db, 'users', uid, 'meta', 'profile'),
+              stripUndefined({
+                uid,
+                email: currentUser.email || '',
+                displayName: currentUser.displayName || '',
+                photoURL: currentUser.photoURL || '',
+                labName: activeSettings.labName || 'Report-X Pathology Lab',
+                appVersion: runtimeMeta.version,
+                isPortable: runtimeMeta.isPortable,
+                lastLoginAt: new Date().toISOString(),
+                lastSyncedAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                collectionsGuide: {
+                  patients: 'Patient master records (name, mobile, age, gender, UID)',
+                  visits: 'Patient visits, tests ordered, entered results, bills & QR tokens',
+                  testGroups: 'Test catalogue parameters, units & normal reference ranges',
+                  testPackages: 'Health checkup packages',
+                  categories: 'Department headings (Biochemistry, Hematology, etc.)',
+                  referers: 'Referring doctors & labs',
+                  qcControls_and_qcEntries: 'Internal QC targets & daily Levey-Jennings entries',
+                  meta_settings: 'Lab header/footer, paper margins & watermark design',
+                  meta_recentHistory: 'Quick-fill dropdown history (max 10 per field)',
+                  publicReports: 'Top-level patient QR report view opened on phone scan',
+                },
+              }),
+              { merge: true },
+            ),
+          () => {
+            profileSyncedUid = uid;
+          },
+        );
+      }
       dirty.visits.forEach((v, idx) => {
         const visitPayload = stripUndefined(v);
         trackWrite(
@@ -716,23 +735,10 @@ async function publishVisitPublicReportInternal(
   const detail = await labApi.getPatientDetail(visitId);
   if (!detail.reportToken || detail.reportToken.length < 20) return;
 
-  const masterWmOn =
-    settings.watermarkMode !== undefined
-      ? settings.watermarkMode !== 'off'
-      : Boolean(settings.watermarkEnabled);
-  const renderHtml = (s: LabSettings) =>
-    buildReportPrintHtml(detail, s, {
-      letterhead: s.qrIncludeHeader !== false,
-      showSignature: Boolean(s.qrShowSignature),
-      showWatermark: Boolean(s.qrShowWatermark) && masterWmOn,
-      layout: detail.printMode,
-      includePending: true,
-    });
-
-  let printableHtml = renderHtml(settings);
+  let printableHtml = buildQrPortalReportHtml(detail, settings);
   if (utf8ByteLength(printableHtml) > FIRESTORE_SAFE_DOC_BYTES - 20_000) {
     // Strip heavy full-page letterhead/banner images on oversized web snapshots so QR upload stays under 1 MiB
-    printableHtml = renderHtml({
+    printableHtml = buildQrPortalReportHtml(detail, {
       ...settings,
       fullPageImageDataUrl: '',
       bannerDataUrl: '',

@@ -337,14 +337,14 @@ function renderReportSections(
   const signatureHtml = options.showSignature ? renderSignatureBlock(settings, options.letterhead) : '';
 
   const footerText = (settings.footerText ?? '').trim() || `${settings.labName} — End of Report`;
-  const footerHtml =
-    options.letterhead && !cfg.hasFullPageLetterhead
-      ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
+  const allowBottomFooter = !options.hideFooter && (options.letterhead || Boolean(options.compactDigital)) && !cfg.hasFullPageLetterhead;
+  const footerHtml = allowBottomFooter
+    ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
          <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
          <span>${esc(footerText)}</span>
          ${settings.showPageNumbers !== false ? `<span>${options.layout === 'separate' ? 'Page 1 of 1' : 'Report'}</span>` : ''}
        </div>`
-      : '';
+    : '';
 
   const topSpacerRow = cfg.hasFullPageLetterhead
     ? `<tr class="lh-print-spacer"><td style="height: ${cfg.marginTopMm}mm;padding:0;border:0;"></td></tr>`
@@ -355,7 +355,7 @@ function renderReportSections(
   const endMarkerHtml =
     '<div style="text-align:center;font-size:10px;font-weight:700;letter-spacing:1px;color:#475569;margin-top:12px;break-after:avoid;page-break-after:avoid;">*** End Of Report ***</div>';
 
-  const anchorBottomCorner = options.letterhead && !cfg.hasFullPageLetterhead;
+  const anchorBottomCorner = (options.letterhead || Boolean(options.compactDigital)) && !cfg.hasFullPageLetterhead;
   const wrapBlockLayout = (tableInner: string, bottomInner: string, pageBreakStyle: string, draftHtml: string) => {
     if (anchorBottomCorner) {
       return `
@@ -383,7 +383,7 @@ function renderReportSections(
             const draftHtml = buildDraftOverlayHtml(settings, !vt.approved, showWm);
             const metaBox = renderPatientMetaBox(detail, settings, vt.sampleCollectedAt, vt.completedAt);
             const pageFooter =
-              options.letterhead && !cfg.hasFullPageLetterhead && settings.showPageNumbers !== false
+              allowBottomFooter && settings.showPageNumbers !== false
                 ? `<div style="margin-top:10px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
                      <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
                      <span>${esc(footerText)}</span>
@@ -502,10 +502,45 @@ export function buildReportPrintHtml(
   settings: LabSettings,
   options: ReportPrintOptions,
 ): string {
-  const cfg = resolvePageConfig(settings, options.letterhead);
+  const cfg = resolvePageConfig(settings, options.letterhead, Boolean(options.compactDigital));
   const { html } = renderReportSections(detail, settings, options, cfg, false);
   const watermarksHtml = buildWatermarksHtml(settings, options.showWatermark !== false);
   return wrapReportDocument(`${detail.patientSnapshot.fullName} - Lab Report`, cfg, watermarksHtml, html);
+}
+
+/**
+ * Renders the digital QR-scan PDF report honoring all dedicated QR settings
+ * without leaving physical pre-printed stationery gaps even when header is turned off.
+ */
+export function buildQrPortalReportHtml(detail: VisitDetail, settings: LabSettings): string {
+  const qrWmOn = Boolean(settings.qrShowWatermark);
+  const effectiveSettings: LabSettings = {
+    ...settings,
+    showQrCode: settings.qrShowPatientQr !== false,
+    showBarcode: settings.qrShowBarcode !== false,
+    showCollectedReportedTimes: settings.qrShowTimes !== false,
+    showTestMethod:
+      settings.qrShowTestMethod !== undefined ? Boolean(settings.qrShowTestMethod) : settings.showTestMethod,
+    watermarkEnabled: qrWmOn,
+    watermarkMode: qrWmOn
+      ? settings.watermarkMode && settings.watermarkMode !== 'off'
+        ? settings.watermarkMode
+        : (settings.watermarkText ?? '').trim() || !settings.watermarkDataUrl
+          ? 'text'
+          : 'image'
+      : 'off',
+    watermarkText: (settings.watermarkText ?? '').trim() || settings.labName,
+  };
+
+  return buildReportPrintHtml(detail, effectiveSettings, {
+    letterhead: settings.qrIncludeHeader !== false,
+    compactDigital: true,
+    showSignature: Boolean(settings.qrShowSignature),
+    showWatermark: qrWmOn,
+    hideFooter: settings.qrShowFooter === false,
+    layout: detail.printMode,
+    includePending: true,
+  });
 }
 
 export function buildBatchReportPrintHtml(
@@ -513,7 +548,7 @@ export function buildBatchReportPrintHtml(
   settings: LabSettings,
   options: ReportPrintOptions,
 ): string {
-  const cfg = resolvePageConfig(settings, options.letterhead);
+  const cfg = resolvePageConfig(settings, options.letterhead, Boolean(options.compactDigital));
   let renderedAny = false;
   const combined = details
     .map((detail) => {

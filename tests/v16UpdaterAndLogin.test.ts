@@ -240,8 +240,8 @@ describe('v1.6 Blank-Screen ContextBridge Proxy Fix, Hardened Auto-Updater & Mul
         { ...settings, showQrCode: true, paymentUpiId: 'labowner@okicici' },
         'a4',
       );
-      expect(receiptHtml).toContain('Scan to Pay');
-      expect(receiptHtml).toContain('labowner@okicici');
+      expect(receiptHtml).toContain('UPI: labowner@okicici');
+      expect(receiptHtml).not.toContain('Scan to Pay');
       expect(receiptHtml).not.toContain(`/?t=${newToken}`);
       expect(receiptHtml).toContain('<svg');
 

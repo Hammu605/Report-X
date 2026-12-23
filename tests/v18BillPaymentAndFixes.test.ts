@@ -6,7 +6,7 @@ import { LabRepository } from '../electron/db/repositories';
 import { SqliteStore } from '../electron/db/sqliteStore';
 import { renderQrSvg } from '../src/shared/codes';
 import { AUTH_PORTAL_BASE_URL, QR_PORTAL_BASE_URL } from '../src/shared/firebaseConfig';
-import { buildReceiptPrintHtml, buildReportPrintHtml } from '../src/shared/printTemplates';
+import { buildQrPortalReportHtml, buildReceiptPrintHtml, buildReportPrintHtml } from '../src/shared/printTemplates';
 import { resolvePageConfig } from '../src/shared/templates/helpers';
 
 describe('v1.7.2 Bill UPI Payment QR + Bank IFSC, Refer-By Isolation, Clamped Blank Margin & Camera Portal', () => {
@@ -72,15 +72,34 @@ describe('v1.7.2 Bill UPI Payment QR + Bank IFSC, Refer-By Isolation, Clamped Bl
       const stationeryCfg = resolvePageConfig(updated, false);
       expect(stationeryCfg.marginTopMm).toBe(36);
 
-      // 3) Bill prints UPI Payment QR (not report PDF QR), Bank/IFSC details & all accepted modes
+      // 3) Bill prints bare UPI Payment QR (NO "Scan to Pay ₹...", keeps UPI:, barcode in top panel), Bank/IFSC & all modes
       const receiptHtml = buildReceiptPrintHtml(visit, updated, 'a5');
-      expect(receiptHtml).toContain('Scan to Pay');
-      expect(receiptHtml).toContain('citylab@okicici');
+      expect(receiptHtml).not.toContain('Scan to Pay');
+      expect(receiptHtml).toContain('UPI: citylab@okicici');
       expect(receiptHtml).toContain('HDFC0001234');
       expect(receiptHtml).toContain('50200012345678');
       expect(receiptHtml).toContain('Net Banking / NEFT / IMPS');
       expect(receiptHtml).toContain('Paid (Net Banking)');
       expect(receiptHtml).not.toContain(`/?t=${visit.reportToken}`);
+
+      // 4) QR Portal PDF honors qrShowWatermark independently + headerless omits 36mm gap + all QR feature toggles work
+      const qrSettings = repo.updateSettings({
+        watermarkMode: 'off',
+        watermarkText: 'CONFIDENTIAL QR',
+        qrIncludeHeader: false,
+        qrShowSignature: true,
+        qrShowWatermark: true,
+        qrShowBarcode: false,
+        qrShowPatientQr: false,
+        qrShowTimes: false,
+        qrShowTestMethod: true,
+        qrShowFooter: false,
+      });
+      const qrHtml = buildQrPortalReportHtml(visit, qrSettings);
+      expect(qrHtml).toContain('CONFIDENTIAL QR'); // Works even when master watermarkMode === 'off'
+      expect(qrHtml).not.toContain('margin: 36mm'); // Headerless digital PDF NEVER leaves 36mm stationery gap!
+      expect(qrHtml).not.toContain('Collected on');
+      expect(qrHtml).not.toContain('End of Report');
     } finally {
       store.close();
       fs.rmSync(dir, { recursive: true, force: true });

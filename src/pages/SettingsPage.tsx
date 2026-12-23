@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Cloud,
@@ -30,6 +30,8 @@ import {
 import { AUTH_PORTAL_BASE_URL, QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 import { DEFAULT_ACCEPTED_PAYMENT_METHODS } from '../shared/subscriptionHelpers';
 import { formatDateTimeShort } from '../lib/format';
+import { getSamplePreviewVisit } from '../lib/pageSetupPreview';
+import { buildQrPortalReportHtml, buildReceiptPrintHtml } from '../shared/printTemplates';
 import type {
   AuditLogEntry,
   LabSettings,
@@ -80,6 +82,18 @@ export default function SettingsPage({
   const [manualTokenOpen, setManualTokenOpen] = useState(false);
   const [manualToken, setManualToken] = useState('');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const qrPreviewHtml = useMemo(
+    () => (settings ? buildQrPortalReportHtml(getSamplePreviewVisit(false), settings) : ''),
+    [settings],
+  );
+  const billPreviewHtml = useMemo(
+    () =>
+      settings
+        ? buildReceiptPrintHtml(getSamplePreviewVisit(false), settings, settings.receiptFormatDefault)
+        : '',
+    [settings],
+  );
 
   useEffect(() => subscribeCloudSync(setCloud), []);
 
@@ -149,12 +163,9 @@ export default function SettingsPage({
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-10">
+    <div className="max-w-6xl mx-auto space-y-5 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
-          <p className="text-xs text-slate-500">Lab profile, letterhead, doctor signature, printer defaults, and local backup</p>
-        </div>
+        <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
         <button
           onClick={handleSave}
           disabled={saving}
@@ -177,22 +188,23 @@ export default function SettingsPage({
         </div>
       )}
 
-      {/* Gmail Login, Cloud Firestore Sync & QR Patient Portal */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
+      {/* Gmail Login & Cloud Sync */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${cloud.user ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>
               {cloud.user ? <Cloud className="w-5 h-5" /> : <CloudOff className="w-5 h-5" />}
             </div>
             <div>
-              <h2 className="font-semibold text-slate-900 text-sm">
-                Gmail Cloud Sync &amp; QR Patient Portal
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {cloud.user
-                  ? `Connected as ${cloud.user.email} • Test Groups, Parameters, Page Setup, Billing & Reports sync automatically across PCs.`
-                  : 'Running locally. Sign in with Gmail to sync your setup, edited parameters, and scannable QR PDF reports across multiple PCs.'}
-              </p>
+              <h2 className="font-semibold text-slate-900 text-sm">Cloud Sync &amp; Gmail Account</h2>
+              <div className="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-2">
+                <span className={`font-medium ${cloud.user ? 'text-emerald-700' : 'text-slate-500'}`}>
+                  {cloud.user ? cloud.user.email : 'Local mode (Not signed in)'}
+                </span>
+                {cloud.lastSyncedAt && !cloud.lastError && (
+                  <span className="text-slate-400">• Synced {formatDateTimeShort(cloud.lastSyncedAt)}</span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -231,7 +243,7 @@ export default function SettingsPage({
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm"
                 >
                   <Cloud className="w-4 h-4" />
-                  {cloud.syncing ? 'Connecting...' : 'Sign in with Google (Gmail)'}
+                  {cloud.syncing ? 'Connecting...' : 'Sign in with Google'}
                 </button>
                 <button
                   type="button"
@@ -245,25 +257,15 @@ export default function SettingsPage({
           </div>
         </div>
 
-        {(cloud.lastSyncedAt || cloud.lastSummary || cloud.lastError) && (
-          <div className={`px-3 py-2 rounded-lg text-xs border ${cloud.lastError ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
-            {cloud.lastError ? (
-              <span>Sync issue: {cloud.lastError}</span>
-            ) : (
-              <span>
-                {cloud.lastSummary || 'Ready'}
-                {cloud.lastSyncedAt ? ` • Last synced: ${formatDateTimeShort(cloud.lastSyncedAt)}` : ''}
-              </span>
-            )}
+        {cloud.lastError && (
+          <div className="px-3 py-2 rounded-lg text-xs border bg-rose-50 border-rose-200 text-rose-700">
+            Sync issue: {cloud.lastError}
           </div>
         )}
 
         {manualTokenOpen && !cloud.user && (
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-            <div className="text-[11px] text-slate-600">
-              If your firewall blocks local browser redirect, copy the token shown on{' '}
-              <span className="font-mono text-blue-700">{AUTH_PORTAL_BASE_URL}/auth.html</span> and paste it below:
-            </div>
+            <div className="text-[11px] text-slate-600 font-mono">{AUTH_PORTAL_BASE_URL}/auth.html</div>
             <div className="flex gap-2">
               <input
                 value={manualToken}
@@ -289,14 +291,6 @@ export default function SettingsPage({
             </div>
           </div>
         )}
-
-        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span className="inline-flex items-center gap-1.5">
-            <QrCode className="w-3.5 h-3.5 text-blue-600" />
-            QR Patient Report Portal: <strong className="text-slate-700 font-mono">{QR_PORTAL_BASE_URL}</strong>
-          </span>
-          <span>Privacy Lock: Public listing disabled • Random 24-char secret token per visit</span>
-        </div>
       </div>
 
       {/* Lab Profile */}
@@ -580,156 +574,220 @@ export default function SettingsPage({
         </div>
       </div>
 
-      {/* QR Scanner Output Settings */}
+      {/* QR Code Report Settings + Live Report Preview */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-        <div className="flex items-start gap-2.5">
-          <QrCode className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
-          <div>
-            <h2 className="font-semibold text-slate-900 text-sm">
-              QR Code Scan Report Settings (Phone / Online Portal)
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Control what patients see when they scan the report or receipt QR code on their phone.
-            </p>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <QrCode className="w-4 h-4 text-blue-600 shrink-0" />
+            <h2 className="font-semibold text-slate-900 text-sm">QR Report PDF Settings &amp; Live Preview</h2>
           </div>
+          <span className="text-xs font-mono text-slate-500">{QR_PORTAL_BASE_URL}</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">QR Header Mode</label>
-            <select
-              value={settings.qrIncludeHeader === false ? 'without_header' : 'with_header'}
-              onChange={(e) => update('qrIncludeHeader', e.target.value === 'with_header')}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-            >
-              <option value="with_header">With Header (Blank Page • Starts at Top, No Gap)</option>
-              <option value="without_header">Without Header (Leaves Pre-Printed Top Gap)</option>
-            </select>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-6 space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Header Display</label>
+              <select
+                value={settings.qrIncludeHeader === false ? 'without_header' : 'with_header'}
+                onChange={(e) => update('qrIncludeHeader', e.target.value === 'with_header')}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+              >
+                <option value="with_header">With Lab Header</option>
+                <option value="without_header">Without Header (No Top Gap)</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.qrShowSignature)}
+                  onChange={(e) => update('qrShowSignature', e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Show Signature / D.M.L.T</span>
+              </label>
+
+              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.qrShowWatermark)}
+                  onChange={(e) => update('qrShowWatermark', e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Show Watermark on QR PDF</span>
+              </label>
+
+              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.qrShowBarcode !== false}
+                  onChange={(e) => update('qrShowBarcode', e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Show UID Barcode</span>
+              </label>
+
+              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.qrShowPatientQr !== false}
+                  onChange={(e) => update('qrShowPatientQr', e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Show QR Code inside PDF</span>
+              </label>
+
+              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.qrShowTimes !== false}
+                  onChange={(e) => update('qrShowTimes', e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Show Collected / Reported Times</span>
+              </label>
+
+              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.qrShowTestMethod !== undefined ? Boolean(settings.qrShowTestMethod) : Boolean(settings.showTestMethod)}
+                  onChange={(e) => update('qrShowTestMethod', e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Show Test Method</span>
+              </label>
+
+              <label className="sm:col-span-2 flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.qrShowFooter !== false}
+                  onChange={(e) => update('qrShowFooter', e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Show Footer &amp; Page Numbers</span>
+              </label>
+            </div>
           </div>
 
-          <label className="flex items-center gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(settings.qrShowSignature)}
-              onChange={(e) => update('qrShowSignature', e.target.checked)}
-              className="rounded border-slate-300"
-            />
-            <span>Show Signature / D.M.L.T on QR Scan</span>
-          </label>
-
-          <label className="flex items-center gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(settings.qrShowWatermark) && (settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled)}
-              disabled={!(settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled)}
-              onChange={(e) => update('qrShowWatermark', e.target.checked)}
-              className="rounded border-slate-300 disabled:opacity-50"
-            />
-          <span>
-            Show Watermark on QR Scan
-            {!(settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled) &&
-              ' (Turned OFF in Page Setup)'}
-          </span>
-        </label>
+          <div className="lg:col-span-6">
+            <div className="text-xs font-semibold text-slate-600 mb-1.5">Live QR Scan PDF Preview</div>
+            <div className="border border-slate-200 rounded-xl bg-slate-100 p-2 overflow-hidden">
+              <iframe
+                title="Live QR Report Preview"
+                srcDoc={qrPreviewHtml}
+                className="w-full h-[360px] bg-white rounded-lg border border-slate-200"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Lab Payment QR & Bank Details (Printed on Patient Bills) */}
+      {/* Lab Payment QR, Bank & IFSC Details + Live Bill Preview */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-        <div className="flex items-start gap-2.5">
-          <QrCode className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
-          <div>
-            <h2 className="font-semibold text-slate-900 text-sm">
-              Lab Payment QR, Bank &amp; IFSC Details (Shown on Patient Bills)
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Every bill / receipt automatically generates a payment QR for your Lab UPI ID with the exact bill or due amount, plus your bank IFSC details &amp; accepted payment methods.
-            </p>
-          </div>
+        <div className="flex items-center gap-2">
+          <QrCode className="w-4 h-4 text-emerald-600 shrink-0" />
+          <h2 className="font-semibold text-slate-900 text-sm">
+            Lab Bill Payment QR, Bank &amp; IFSC Details
+          </h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">
-              Lab UPI ID (GPay / PhonePe / Paytm)
-            </label>
-            <input
-              type="text"
-              value={settings.paymentUpiId ?? ''}
-              onChange={(e) => update('paymentUpiId', e.target.value)}
-              placeholder="e.g. yourlab@okicici or 9876543210@ybl"
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono"
-            />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Lab UPI ID (GPay / PhonePe / Paytm)
+              </label>
+              <input
+                type="text"
+                value={settings.paymentUpiId ?? ''}
+                onChange={(e) => update('paymentUpiId', e.target.value)}
+                placeholder="e.g. yourlab@okicici"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">UPI Payee Name</label>
+              <input
+                type="text"
+                value={settings.paymentUpiName ?? ''}
+                onChange={(e) => update('paymentUpiName', e.target.value)}
+                placeholder={settings.labName || 'Diagnostic Lab'}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Account Holder Name</label>
+              <input
+                type="text"
+                value={settings.bankAccountHolder ?? ''}
+                onChange={(e) => update('bankAccountHolder', e.target.value)}
+                placeholder="Account holder name"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Bank Name</label>
+              <input
+                type="text"
+                value={settings.bankName ?? ''}
+                onChange={(e) => update('bankName', e.target.value)}
+                placeholder="e.g. HDFC Bank / SBI"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Bank Account Number</label>
+              <input
+                type="text"
+                value={settings.bankAccountNumber ?? ''}
+                onChange={(e) => update('bankAccountNumber', e.target.value)}
+                placeholder="e.g. 50100456789123"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">IFSC Code</label>
+              <input
+                type="text"
+                value={settings.bankIfsc ?? ''}
+                onChange={(e) => update('bankIfsc', e.target.value.toUpperCase())}
+                placeholder="e.g. HDFC0001234"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono uppercase"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Branch Name</label>
+              <input
+                type="text"
+                value={settings.bankBranch ?? ''}
+                onChange={(e) => update('bankBranch', e.target.value)}
+                placeholder="Main Branch"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Accepted Payment Modes</label>
+              <input
+                type="text"
+                value={settings.acceptedPaymentMethods ?? DEFAULT_ACCEPTED_PAYMENT_METHODS}
+                onChange={(e) => update('acceptedPaymentMethods', e.target.value)}
+                placeholder={DEFAULT_ACCEPTED_PAYMENT_METHODS}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              />
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">UPI Payee Name</label>
-            <input
-              type="text"
-              value={settings.paymentUpiName ?? ''}
-              onChange={(e) => update('paymentUpiName', e.target.value)}
-              placeholder={settings.labName || 'Diagnostic Lab Name'}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Bank Account Holder Name</label>
-            <input
-              type="text"
-              value={settings.bankAccountHolder ?? ''}
-              onChange={(e) => update('bankAccountHolder', e.target.value)}
-              placeholder="Account holder name"
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Bank Name</label>
-            <input
-              type="text"
-              value={settings.bankName ?? ''}
-              onChange={(e) => update('bankName', e.target.value)}
-              placeholder="e.g. HDFC Bank / SBI"
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Bank Account Number</label>
-            <input
-              type="text"
-              value={settings.bankAccountNumber ?? ''}
-              onChange={(e) => update('bankAccountNumber', e.target.value)}
-              placeholder="e.g. 50100456789123"
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">IFSC Code</label>
-            <input
-              type="text"
-              value={settings.bankIfsc ?? ''}
-              onChange={(e) => update('bankIfsc', e.target.value.toUpperCase())}
-              placeholder="e.g. HDFC0001234"
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono uppercase"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Branch Name</label>
-            <input
-              type="text"
-              value={settings.bankBranch ?? ''}
-              onChange={(e) => update('bankBranch', e.target.value)}
-              placeholder="e.g. Main Market Branch"
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-slate-600 mb-1">Accepted Payment Methods (Printed on Bill)</label>
-            <input
-              type="text"
-              value={settings.acceptedPaymentMethods ?? DEFAULT_ACCEPTED_PAYMENT_METHODS}
-              onChange={(e) => update('acceptedPaymentMethods', e.target.value)}
-              placeholder={DEFAULT_ACCEPTED_PAYMENT_METHODS}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-            />
+
+          <div className="lg:col-span-6">
+            <div className="text-xs font-semibold text-slate-600 mb-1.5">Live Bill / Receipt QR Preview ({settings.receiptFormatDefault.toUpperCase()})</div>
+            <div className="border border-slate-200 rounded-xl bg-slate-100 p-2 overflow-hidden">
+              <iframe
+                title="Live Bill Receipt Preview"
+                srcDoc={billPreviewHtml}
+                className="w-full h-[360px] bg-white rounded-lg border border-slate-200"
+              />
+            </div>
           </div>
         </div>
       </div>

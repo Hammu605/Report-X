@@ -111,12 +111,15 @@ export function buildReceiptPrintHtml(
   }
 
   const qrHtml = qrSvgHtml
-    ? `<div style="display:inline-flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;">
+    ? `<div style="display:inline-flex;flex-direction:column;align-items:center;gap:3px;">
          ${qrSvgHtml}
-         <span style="font-size:0.78em;color:#0f172a;font-weight:800;">Scan to Pay ${esc(formatMoney(payQrAmount))}${detail.balance > 0 ? ' (Due)' : ' (Bill Total)'}</span>
-         <span style="font-size:0.7em;color:#475569;font-family:monospace;">UPI: ${esc((settings.paymentUpiId ?? '').trim())}</span>
+         <span style="font-size:0.74em;color:#475569;font-family:monospace;">UPI: ${esc((settings.paymentUpiId ?? '').trim())}</span>
        </div>`
     : '';
+  const billBarcodeSvg =
+    settings.showBarcode !== false
+      ? renderCode128Svg(detail.invoiceNo, { height: is58mm ? 18 : 22, showText: false, barWidth: is58mm ? 0.85 : 1.0 })
+      : '';
 
   const bankLines = [
     settings.bankAccountHolder?.trim() ? `A/C Holder: <strong>${esc(settings.bankAccountHolder.trim())}</strong>` : '',
@@ -151,7 +154,7 @@ export function buildReceiptPrintHtml(
 <body>
   ${headerSectionHtml}
 
-  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-bottom:8px;font-size:0.92em;">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:0.92em;">
     <div>
       <div><strong>Bill No:</strong> ${esc(detail.invoiceNo)}</div>
       <div><strong>UID:</strong> ${esc(p.uid)}</div>
@@ -162,6 +165,7 @@ export function buildReceiptPrintHtml(
       <div><strong>Ref By:</strong> ${esc(detail.refererName || 'SELF')}</div>
       ${gstin ? `<div><strong>GSTIN:</strong> ${esc(gstin)}</div>` : ''}
       ${stateName ? `<div><strong>Place of Supply:</strong> ${esc(stateName)}</div>` : ''}
+      ${billBarcodeSvg ? `<div style="margin-top:4px;">${billBarcodeSvg}</div>` : ''}
     </div>
   </div>
 
@@ -200,7 +204,6 @@ export function buildReceiptPrintHtml(
     ${qrHtml}
     ${bankBoxHtml}
     ${acceptedModesHtml}
-    ${renderCode128Svg(detail.invoiceNo, { height: 24, showText: false, barWidth: 1.0 })}
     <div style="font-size:0.8em;color:#64748b;">Thank you! Wishing you good health.</div>
   </div>
 </body>
