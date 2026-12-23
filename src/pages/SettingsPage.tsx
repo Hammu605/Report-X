@@ -27,7 +27,8 @@ import {
   syncNow,
   type CloudSyncSnapshot,
 } from '../lib/firebaseSync';
-import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
+import { AUTH_PORTAL_BASE_URL, QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
+import { DEFAULT_ACCEPTED_PAYMENT_METHODS } from '../shared/subscriptionHelpers';
 import { formatDateTimeShort } from '../lib/format';
 import type {
   AuditLogEntry,
@@ -261,7 +262,7 @@ export default function SettingsPage({
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
             <div className="text-[11px] text-slate-600">
               If your firewall blocks local browser redirect, copy the token shown on{' '}
-              <span className="font-mono text-blue-700">{QR_PORTAL_BASE_URL}/auth.html</span> and paste it below:
+              <span className="font-mono text-blue-700">{AUTH_PORTAL_BASE_URL}/auth.html</span> and paste it below:
             </div>
             <div className="flex gap-2">
               <input
@@ -624,12 +625,112 @@ export default function SettingsPage({
               onChange={(e) => update('qrShowWatermark', e.target.checked)}
               className="rounded border-slate-300 disabled:opacity-50"
             />
-            <span>
-              Show Watermark on QR Scan
-              {!(settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled) &&
-                ' (Turned OFF in Page Setup)'}
-            </span>
-          </label>
+          <span>
+            Show Watermark on QR Scan
+            {!(settings.watermarkMode !== undefined ? settings.watermarkMode !== 'off' : settings.watermarkEnabled) &&
+              ' (Turned OFF in Page Setup)'}
+          </span>
+        </label>
+        </div>
+      </div>
+
+      {/* Lab Payment QR & Bank Details (Printed on Patient Bills) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <div className="flex items-start gap-2.5">
+          <QrCode className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+          <div>
+            <h2 className="font-semibold text-slate-900 text-sm">
+              Lab Payment QR, Bank &amp; IFSC Details (Shown on Patient Bills)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Every bill / receipt automatically generates a payment QR for your Lab UPI ID with the exact bill or due amount, plus your bank IFSC details &amp; accepted payment methods.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Lab UPI ID (GPay / PhonePe / Paytm)
+            </label>
+            <input
+              type="text"
+              value={settings.paymentUpiId ?? ''}
+              onChange={(e) => update('paymentUpiId', e.target.value)}
+              placeholder="e.g. yourlab@okicici or 9876543210@ybl"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">UPI Payee Name</label>
+            <input
+              type="text"
+              value={settings.paymentUpiName ?? ''}
+              onChange={(e) => update('paymentUpiName', e.target.value)}
+              placeholder={settings.labName || 'Diagnostic Lab Name'}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Bank Account Holder Name</label>
+            <input
+              type="text"
+              value={settings.bankAccountHolder ?? ''}
+              onChange={(e) => update('bankAccountHolder', e.target.value)}
+              placeholder="Account holder name"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Bank Name</label>
+            <input
+              type="text"
+              value={settings.bankName ?? ''}
+              onChange={(e) => update('bankName', e.target.value)}
+              placeholder="e.g. HDFC Bank / SBI"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Bank Account Number</label>
+            <input
+              type="text"
+              value={settings.bankAccountNumber ?? ''}
+              onChange={(e) => update('bankAccountNumber', e.target.value)}
+              placeholder="e.g. 50100456789123"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">IFSC Code</label>
+            <input
+              type="text"
+              value={settings.bankIfsc ?? ''}
+              onChange={(e) => update('bankIfsc', e.target.value.toUpperCase())}
+              placeholder="e.g. HDFC0001234"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono uppercase"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Branch Name</label>
+            <input
+              type="text"
+              value={settings.bankBranch ?? ''}
+              onChange={(e) => update('bankBranch', e.target.value)}
+              placeholder="e.g. Main Market Branch"
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-600 mb-1">Accepted Payment Methods (Printed on Bill)</label>
+            <input
+              type="text"
+              value={settings.acceptedPaymentMethods ?? DEFAULT_ACCEPTED_PAYMENT_METHODS}
+              onChange={(e) => update('acceptedPaymentMethods', e.target.value)}
+              placeholder={DEFAULT_ACCEPTED_PAYMENT_METHODS}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
         </div>
       </div>
 

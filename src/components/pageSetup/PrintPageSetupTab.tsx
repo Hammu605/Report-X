@@ -140,7 +140,7 @@ export default function PrintPageSetupTab({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-slate-600">Header height (mm)</label>
+              <label className="block text-[11px] font-semibold text-slate-600">Header height (Pre-printed Gap mm)</label>
               <input
                 type="number"
                 min={0}
@@ -151,7 +151,7 @@ export default function PrintPageSetupTab({
               />
             </div>
             <div className="space-y-1">
-              <label className="block text-[11px] font-semibold text-slate-600">Footer height (mm)</label>
+              <label className="block text-[11px] font-semibold text-slate-600">Footer height (Pre-printed Gap mm)</label>
               <input
                 type="number"
                 min={0}
@@ -169,6 +169,28 @@ export default function PrintPageSetupTab({
                 max={120}
                 value={sideMm}
                 onChange={(e) => updateField('sidePaddingMm', clampMarginMm(Number(e.target.value)))}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-semibold text-slate-600">Blank Paper Top Margin (mm)</label>
+              <input
+                type="number"
+                min={4}
+                max={20}
+                value={Math.min(20, Math.max(4, Number(draft.marginTopMm ?? 8)))}
+                onChange={(e) => updateField('marginTopMm', Math.min(20, Math.max(4, Number(e.target.value) || 8)))}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-semibold text-slate-600">Blank Paper Bottom Margin (mm)</label>
+              <input
+                type="number"
+                min={4}
+                max={24}
+                value={Math.min(24, Math.max(4, Number(draft.marginBottomMm ?? 10)))}
+                onChange={(e) => updateField('marginBottomMm', Math.min(24, Math.max(4, Number(e.target.value) || 10)))}
                 className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
               />
             </div>

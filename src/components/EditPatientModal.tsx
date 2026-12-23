@@ -238,7 +238,6 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
                 setRefererId(id);
                 const ref = referers.find((r) => r.id === id);
                 setRefererInput(ref ? ref.name : 'SELF');
-                setDoctorName(ref ? ref.name : '');
               }}
               recentItems={recentReferers}
               placeholder="SELF or type Doctor / Lab..."

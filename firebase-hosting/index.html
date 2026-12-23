@@ -7,23 +7,29 @@
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f1f5f9; color: #0f172a; }
-    .topbar { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .topbar { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 20; }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
-    .logo { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; }
-    .actions { display: flex; align-items: center; gap: 8px; }
-    .btn { border: 0; border-radius: 8px; padding: 9px 15px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .logo { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .btn { border: 0; border-radius: 8px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
     .btn-primary { background: #1e4fc2; color: #ffffff; }
     .btn-primary:hover { background: #1e40af; }
     .btn-secondary { background: #f8fafc; color: #334155; border: 1px solid #cbd5e1; }
-    .wrap { max-width: 960px; margin: 20px auto; padding: 0 14px 36px; }
-    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); }
-    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .wrap { max-width: 960px; margin: 18px auto; padding: 0 12px 36px; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); }
+    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
     .meta label { display: block; font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600; margin-bottom: 2px; }
     .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #ecfdf5; color: #047857; }
     .badge.pending { background: #fffbeb; color: #b45309; }
     iframe { width: 100%; min-height: 78vh; border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff; }
-    .center { text-align: center; padding: 48px 20px; }
-    .muted { color: #64748b; font-size: 14px; }
+    .center { text-align: center; padding: 24px 12px; max-width: 520px; margin: 0 auto; }
+    .muted { color: #64748b; font-size: 13.5px; line-height: 1.5; }
+    .scanner-box { margin-top: 18px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px; background: #f8fafc; }
+    video { width: 100%; max-height: 340px; border-radius: 10px; background: #0f172a; object-fit: cover; display: block; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; }
+    .input { flex: 1; min-width: 210px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; }
+    .err { margin-top: 10px; font-size: 12.5px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 12px; }
     @media print { .topbar, .meta, .hide-print { display: none !important; } .wrap { margin: 0; padding: 0; max-width: none; } .card { border: 0; box-shadow: none; padding: 0; } iframe { border: 0; } }
   </style>
 </head>
@@ -37,6 +43,7 @@
       </div>
     </div>
     <div class="actions" id="actionBar" style="display:none;">
+      <button class="btn btn-secondary" id="scanAnotherBtn" type="button">Scan QR Code</button>
       <button class="btn btn-primary" id="downloadBtn" type="button">Download PDF / Print</button>
     </div>
   </header>
@@ -58,6 +65,7 @@
   <script>
     (function () {
       const PROJECT_ID = 'report-x-77e45';
+      const SESSION_KEY = 'rx_last_report_token';
       const statusCard = document.getElementById('statusCard');
       const reportCard = document.getElementById('reportCard');
       const actionBar = document.getElementById('actionBar');
@@ -65,6 +73,10 @@
       const metaGrid = document.getElementById('metaGrid');
       const reportFrame = document.getElementById('reportFrame');
       const downloadBtn = document.getElementById('downloadBtn');
+      const scanAnotherBtn = document.getElementById('scanAnotherBtn');
+
+      let activeStream = null;
+      let scanTimer = null;
 
       function esc(v) {
         return String(v == null ? '' : v)
@@ -73,6 +85,29 @@
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
+      }
+
+      function stopCamera() {
+        if (scanTimer) {
+          clearTimeout(scanTimer);
+          scanTimer = null;
+        }
+        if (activeStream) {
+          activeStream.getTracks().forEach(function (t) { t.stop(); });
+          activeStream = null;
+        }
+      }
+
+      function extractToken(raw) {
+        const clean = String(raw || '').trim();
+        if (!clean) return '';
+        try {
+          const u = new URL(clean);
+          const t = (u.searchParams.get('t') || '').trim();
+          if (/^[A-Za-z0-9_-]{20,64}$/.test(t)) return t;
+        } catch (e) {}
+        if (/^[A-Za-z0-9_-]{20,64}$/.test(clean)) return clean;
+        return '';
       }
 
       function decodeFirestoreValue(val) {
@@ -93,73 +128,204 @@
         return null;
       }
 
-      function showMessage(title, subtitle) {
+      function showScannerView(title, subtitle, errorText) {
+        stopCamera();
         reportCard.style.display = 'none';
         actionBar.style.display = 'none';
         statusCard.style.display = 'block';
         statusCard.innerHTML =
           '<div class="center">' +
-          '<div style="font-size:18px;font-weight:700;margin-bottom:8px;">' + esc(title) + '</div>' +
+          '<div style="font-size:19px;font-weight:800;margin-bottom:6px;">' + esc(title) + '</div>' +
           '<div class="muted">' + esc(subtitle) + '</div>' +
+          '<div class="row">' +
+          '<button class="btn btn-primary" id="openCamBtn" type="button">Open Camera &amp; Scan QR</button>' +
+          '<label class="btn btn-secondary" style="cursor:pointer;">Scan QR Photo<input id="qrFileInput" type="file" accept="image/*" capture="environment" style="display:none;" /></label>' +
+          '</div>' +
+          '<div id="camArea" class="scanner-box" style="display:none;">' +
+          '<video id="qrVideo" autoplay playsinline muted></video>' +
+          '<div style="font-size:12px;color:#475569;margin-top:8px;">Point your phone camera steadily at the Report-X QR code</div>' +
+          '<div class="row"><button class="btn btn-secondary" id="closeCamBtn" type="button">Close Camera</button></div>' +
+          '</div>' +
+          '<form id="manualForm" class="row" style="margin-top:16px;">' +
+          '<input class="input" id="manualInput" placeholder="Paste Report QR link or code..." />' +
+          '<button class="btn btn-secondary" type="submit">Open Report</button>' +
+          '</form>' +
+          '<div id="scanErr" class="err" style="' + (errorText ? '' : 'display:none;') + '">' + esc(errorText || '') + '</div>' +
           '</div>';
+
+        const openCamBtn = document.getElementById('openCamBtn');
+        const closeCamBtn = document.getElementById('closeCamBtn');
+        const camArea = document.getElementById('camArea');
+        const qrVideo = document.getElementById('qrVideo');
+        const qrFileInput = document.getElementById('qrFileInput');
+        const manualForm = document.getElementById('manualForm');
+        const manualInput = document.getElementById('manualInput');
+        const scanErr = document.getElementById('scanErr');
+
+        function setScanError(msg) {
+          scanErr.textContent = msg;
+          scanErr.style.display = 'block';
+        }
+
+        openCamBtn.addEventListener('click', function () {
+          scanErr.style.display = 'none';
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setScanError('Live camera preview is not supported in this browser. Use "Scan QR Photo" or your phone Camera app.');
+            return;
+          }
+          if (!('BarcodeDetector' in window)) {
+            setScanError('Built-in browser QR reader unavailable here. Tap "Scan QR Photo" or use Google Lens / Camera app.');
+            return;
+          }
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+            .then(function (stream) {
+              activeStream = stream;
+              camArea.style.display = 'block';
+              qrVideo.srcObject = stream;
+              const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+              function tick() {
+                if (!activeStream) return;
+                detector.detect(qrVideo).then(function (codes) {
+                  if (codes && codes.length > 0) {
+                    const tok = extractToken(codes[0].rawValue);
+                    if (tok) {
+                      stopCamera();
+                      loadToken(tok);
+                      return;
+                    }
+                  }
+                  scanTimer = setTimeout(tick, 250);
+                }).catch(function () {
+                  scanTimer = setTimeout(tick, 400);
+                });
+              }
+              qrVideo.onloadedmetadata = function () { tick(); };
+            })
+            .catch(function () {
+              setScanError('Camera permission denied or unavailable. Allow camera access or use "Scan QR Photo".');
+            });
+        });
+
+        closeCamBtn.addEventListener('click', function () {
+          stopCamera();
+          camArea.style.display = 'none';
+        });
+
+        qrFileInput.addEventListener('change', function () {
+          const file = qrFileInput.files && qrFileInput.files[0];
+          if (!file) return;
+          if (!('BarcodeDetector' in window)) {
+            setScanError('Image QR reading unsupported in this browser. Please scan using your phone Camera app.');
+            return;
+          }
+          createImageBitmap(file).then(function (bmp) {
+            const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+            return detector.detect(bmp);
+          }).then(function (codes) {
+            const tok = codes && codes[0] ? extractToken(codes[0].rawValue) : '';
+            if (tok) loadToken(tok);
+            else setScanError('No valid Report-X QR code found in the photo.');
+          }).catch(function () {
+            setScanError('Could not read QR from image. Try clearer lighting or phone Camera app.');
+          });
+        });
+
+        manualForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const tok = extractToken(manualInput.value);
+          if (!tok) {
+            setScanError('Please enter a valid Report-X QR link or report token.');
+            return;
+          }
+          loadToken(tok);
+        });
       }
 
-      const params = new URLSearchParams(window.location.search);
-      const token = (params.get('t') || '').trim();
-      if (params.has('t') && window.history && window.history.replaceState) {
-        window.history.replaceState(null, '', window.location.pathname);
+      function loadToken(token) {
+        stopCamera();
+        try { sessionStorage.setItem(SESSION_KEY, token); } catch (e) {}
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, '', window.location.pathname + '?t=' + encodeURIComponent(token));
+        }
+        statusCard.style.display = 'block';
+        reportCard.style.display = 'none';
+        actionBar.style.display = 'none';
+        statusCard.innerHTML =
+          '<div class="center">' +
+          '<div style="font-size:18px;font-weight:700;margin-bottom:6px;">Loading Report...</div>' +
+          '<div class="muted">Please wait while we verify your QR report link.</div>' +
+          '</div>';
+
+        const endpoint =
+          'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID +
+          '/databases/(default)/documents/publicReports/' + encodeURIComponent(token);
+
+        fetch(endpoint)
+          .then(function (res) {
+            if (res.status === 404 || res.status === 403) {
+              throw new Error('Report not found or not synced yet. Please ask your lab to click Sync Now.');
+            }
+            if (!res.ok) throw new Error('Unable to load report (' + res.status + ').');
+            return res.json();
+          })
+          .then(function (doc) {
+            const fields = doc.fields || {};
+            const data = {};
+            Object.keys(fields).forEach(function (k) { data[k] = decodeFirestoreValue(fields[k]); });
+
+            if (data.labName) labSubtitle.textContent = data.labName;
+            const isCompleted = data.status === 'completed';
+            metaGrid.innerHTML =
+              '<div><label>Patient</label><strong>' + esc(data.patientName || '-') + '</strong> (' + esc(data.ageGender || '') + ')</div>' +
+              '<div><label>UID / Invoice</label><strong>' + esc(data.uid || '-') + '</strong> • ' + esc(data.invoiceNo || '-') + '</div>' +
+              '<div><label>Referred By</label>' + esc(data.refererName || 'SELF') + '</div>' +
+              '<div><label>Report Status</label><span class="badge ' + (isCompleted ? '' : 'pending') + '">' +
+              esc(isCompleted ? 'Completed' : 'In Progress') + '</span></div>';
+
+            reportFrame.srcdoc = data.printableHtml || '<p style="padding:20px;font-family:sans-serif;">Report HTML unavailable.</p>';
+            statusCard.style.display = 'none';
+            reportCard.style.display = 'block';
+            actionBar.style.display = 'flex';
+          })
+          .catch(function (err) {
+            try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+            showScannerView('Report Unavailable', 'You can scan another QR code below:', err && err.message ? err.message : 'Could not fetch report.');
+          });
       }
-      if (!token || token.length < 20 || !/^[A-Za-z0-9_-]+$/.test(token)) {
-        showMessage(
+
+      downloadBtn.addEventListener('click', function () {
+        try {
+          reportFrame.contentWindow.focus();
+          reportFrame.contentWindow.print();
+        } catch (err) {
+          window.print();
+        }
+      });
+
+      scanAnotherBtn.addEventListener('click', function () {
+        try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+        showScannerView(
           'Scan Your Lab Report QR Code',
-          'Open your phone camera and scan the QR code printed on your Report-X bill or report to view and download your PDF.'
+          'Tap Open Camera below to scan a Report-X QR code directly, or scan using your phone camera.'
+        );
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      let initialToken = (params.get('t') || '').trim();
+      if (!initialToken) {
+        try { initialToken = (sessionStorage.getItem(SESSION_KEY) || '').trim(); } catch (e) {}
+      }
+      if (!initialToken || initialToken.length < 20 || !/^[A-Za-z0-9_-]+$/.test(initialToken)) {
+        showScannerView(
+          'Scan Your Lab Report QR Code',
+          'Tap Open Camera below to scan your Report-X lab report QR code and download your PDF.'
         );
         return;
       }
-
-      const endpoint =
-        'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID +
-        '/databases/(default)/documents/publicReports/' + encodeURIComponent(token);
-
-      fetch(endpoint)
-        .then(function (res) {
-          if (res.status === 404 || res.status === 403) {
-            throw new Error('Report not found or not synced yet. Please ask your lab to click Sync Now.');
-          }
-          if (!res.ok) throw new Error('Unable to load report (' + res.status + ').');
-          return res.json();
-        })
-        .then(function (doc) {
-          const fields = doc.fields || {};
-          const data = {};
-          Object.keys(fields).forEach(function (k) { data[k] = decodeFirestoreValue(fields[k]); });
-
-          if (data.labName) labSubtitle.textContent = data.labName;
-          const isCompleted = data.status === 'completed';
-          metaGrid.innerHTML =
-            '<div><label>Patient</label><strong>' + esc(data.patientName || '-') + '</strong> (' + esc(data.ageGender || '') + ')</div>' +
-            '<div><label>UID / Invoice</label><strong>' + esc(data.uid || '-') + '</strong> • ' + esc(data.invoiceNo || '-') + '</div>' +
-            '<div><label>Referred By</label>' + esc(data.refererName || 'SELF') + '</div>' +
-            '<div><label>Report Status</label><span class="badge ' + (isCompleted ? '' : 'pending') + '">' +
-            esc(isCompleted ? 'Completed' : 'In Progress') + '</span></div>';
-
-          reportFrame.srcdoc = data.printableHtml || '<p style="padding:20px;font-family:sans-serif;">Report HTML unavailable.</p>';
-          statusCard.style.display = 'none';
-          reportCard.style.display = 'block';
-          actionBar.style.display = 'flex';
-
-          downloadBtn.addEventListener('click', function () {
-            try {
-              reportFrame.contentWindow.focus();
-              reportFrame.contentWindow.print();
-            } catch (err) {
-              window.print();
-            }
-          });
-        })
-        .catch(function (err) {
-          showMessage('Report Unavailable', err && err.message ? err.message : 'Could not fetch report.');
-        });
+      loadToken(initialToken);
     })();
   </script>
 </body>

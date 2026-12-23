@@ -1,5 +1,5 @@
 import { renderCode128Svg, renderQrSvg } from '../codes';
-import { QR_PORTAL_BASE_URL } from '../firebaseConfig';
+import { buildGenericUpiUri, DEFAULT_ACCEPTED_PAYMENT_METHODS } from '../subscriptionHelpers';
 import type { LabSettings, ReceiptFormat, VisitDetail } from '../types';
 import { esc, formatDateTime, formatMoney, parseInvoiceHeader } from './helpers';
 
@@ -91,10 +91,51 @@ export function buildReceiptPrintHtml(
       </div>
     `;
 
-  const showQr = settings.showQrCode !== false && Boolean(detail.reportToken && detail.reportToken.length >= 20);
-  const qrHtml = showQr
-    ? `<div style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;">${renderQrSvg(`${QR_PORTAL_BASE_URL}/?t=${detail.reportToken}`, is58mm ? 58 : 72)}<span style="font-size:0.72em;color:#475569;font-weight:600;">Scan for Report</span></div>`
+  const payQrAmount = detail.balance > 0 ? detail.balance : detail.total;
+  const upiUri =
+    settings.showQrCode !== false && (settings.paymentUpiId ?? '').trim() && payQrAmount > 0
+      ? buildGenericUpiUri({
+          upiId: settings.paymentUpiId ?? '',
+          payeeName: (settings.paymentUpiName ?? '').trim() || settings.labName,
+          amountInr: payQrAmount,
+          transactionNote: detail.invoiceNo,
+        })
+      : null;
+  let qrSvgHtml = '';
+  if (upiUri) {
+    try {
+      qrSvgHtml = renderQrSvg(upiUri, is58mm ? 64 : 82);
+    } catch {
+      qrSvgHtml = '';
+    }
+  }
+
+  const qrHtml = qrSvgHtml
+    ? `<div style="display:inline-flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;">
+         ${qrSvgHtml}
+         <span style="font-size:0.78em;color:#0f172a;font-weight:800;">Scan to Pay ${esc(formatMoney(payQrAmount))}${detail.balance > 0 ? ' (Due)' : ' (Bill Total)'}</span>
+         <span style="font-size:0.7em;color:#475569;font-family:monospace;">UPI: ${esc((settings.paymentUpiId ?? '').trim())}</span>
+       </div>`
     : '';
+
+  const bankLines = [
+    settings.bankAccountHolder?.trim() ? `A/C Holder: <strong>${esc(settings.bankAccountHolder.trim())}</strong>` : '',
+    settings.bankName?.trim() ? `Bank: <strong>${esc(settings.bankName.trim())}</strong>` : '',
+    settings.bankAccountNumber?.trim() ? `A/C No: <strong style="font-family:monospace;">${esc(settings.bankAccountNumber.trim())}</strong>` : '',
+    settings.bankIfsc?.trim() ? `IFSC: <strong style="font-family:monospace;">${esc(settings.bankIfsc.trim())}</strong>` : '',
+    settings.bankBranch?.trim() ? `Branch: ${esc(settings.bankBranch.trim())}` : '',
+  ].filter(Boolean);
+
+  const bankBoxHtml =
+    bankLines.length > 0
+      ? `<div style="margin-top:8px;padding:6px 8px;border:1px dashed #cbd5e1;border-radius:6px;background:#f8fafc;text-align:left;font-size:0.8em;color:#334155;line-height:1.45;width:100%;">
+           <div style="font-weight:700;color:#0f172a;margin-bottom:2px;">Bank Transfer / NEFT / IMPS Details</div>
+           <div>${bankLines.join(' • ')}</div>
+         </div>`
+      : '';
+
+  const acceptedModesText = (settings.acceptedPaymentMethods ?? '').trim() || DEFAULT_ACCEPTED_PAYMENT_METHODS;
+  const acceptedModesHtml = `<div style="font-size:0.74em;color:#475569;margin-top:4px;"><strong>Accepted Modes:</strong> ${esc(acceptedModesText)}</div>`;
 
   return `<!doctype html>
 <html>
@@ -157,6 +198,8 @@ export function buildReceiptPrintHtml(
 
   <div style="text-align:center;margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:6px;">
     ${qrHtml}
+    ${bankBoxHtml}
+    ${acceptedModesHtml}
     ${renderCode128Svg(detail.invoiceNo, { height: 24, showText: false, barWidth: 1.0 })}
     <div style="font-size:0.8em;color:#64748b;">Thank you! Wishing you good health.</div>
   </div>

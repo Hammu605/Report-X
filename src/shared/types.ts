@@ -1,7 +1,14 @@
 export type Gender = 'Male' | 'Female' | 'Other';
 export type RangeGender = 'Any' | 'Male' | 'Female' | 'Other';
 export type AgeUnit = 'Years' | 'Months' | 'Days';
-export type PaymentMode = 'Cash' | 'UPI' | 'Card' | 'Other';
+export type PaymentMode =
+  | 'Cash'
+  | 'UPI'
+  | 'Card'
+  | 'Net Banking'
+  | 'Bank Transfer'
+  | 'Cheque'
+  | 'Other';
 export type ReceiptFormat = 'a4' | 'a5' | '80mm' | '58mm';
 export type PrintLayoutMode = 'separate' | 'back_to_back';
 export type ResultFlag = 'normal' | 'low' | 'high';
@@ -118,6 +125,14 @@ export interface LabSettings {
   qrIncludeHeader?: boolean;
   qrShowSignature?: boolean;
   qrShowWatermark?: boolean;
+  paymentUpiId?: string;
+  paymentUpiName?: string;
+  bankName?: string;
+  bankAccountHolder?: string;
+  bankAccountNumber?: string;
+  bankIfsc?: string;
+  bankBranch?: string;
+  acceptedPaymentMethods?: string;
   receiptFormatDefault: ReceiptFormat;
   barcodeWidthMm: number;
   barcodeHeightMm: number;

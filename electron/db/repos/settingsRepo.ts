@@ -92,6 +92,17 @@ export class SettingsRepo {
       qrIncludeHeader: Number(row.qr_include_header ?? 1) === 1,
       qrShowSignature: Number(row.qr_show_signature ?? 0) === 1,
       qrShowWatermark: Number(row.qr_show_watermark ?? 0) === 1,
+      paymentUpiId: String(row.payment_upi_id ?? ''),
+      paymentUpiName: String(row.payment_upi_name ?? ''),
+      bankName: String(row.bank_name ?? ''),
+      bankAccountHolder: String(row.bank_account_holder ?? ''),
+      bankAccountNumber: String(row.bank_account_number ?? ''),
+      bankIfsc: String(row.bank_ifsc ?? ''),
+      bankBranch: String(row.bank_branch ?? ''),
+      acceptedPaymentMethods: String(
+        row.accepted_payment_methods ??
+          'Cash, UPI (GPay / PhonePe / Paytm), Card, Net Banking / NEFT / IMPS, Cheque',
+      ),
       updatedAt: String(row.updated_at ?? ''),
     };
   }
@@ -137,6 +148,8 @@ export class SettingsRepo {
         signatories_json = ?, invoice_header_json = ?,
         tax_enabled = ?, tax_mode = ?, gst_percent = ?, gstin = ?, state_name = ?,
         qr_include_header = ?, qr_show_signature = ?, qr_show_watermark = ?,
+        payment_upi_id = ?, payment_upi_name = ?, bank_name = ?, bank_account_holder = ?,
+        bank_account_number = ?, bank_ifsc = ?, bank_branch = ?, accepted_payment_methods = ?,
         updated_at = ?, sync_dirty = 1
       WHERE id = ?`,
       [
@@ -220,6 +233,15 @@ export class SettingsRepo {
         merged.qrIncludeHeader === false ? 0 : 1,
         merged.qrShowSignature ? 1 : 0,
         merged.qrShowWatermark ? 1 : 0,
+        (merged.paymentUpiId ?? '').trim(),
+        (merged.paymentUpiName ?? '').trim(),
+        (merged.bankName ?? '').trim(),
+        (merged.bankAccountHolder ?? '').trim(),
+        (merged.bankAccountNumber ?? '').trim(),
+        (merged.bankIfsc ?? '').trim().toUpperCase(),
+        (merged.bankBranch ?? '').trim(),
+        (merged.acceptedPaymentMethods ??
+          'Cash, UPI (GPay / PhonePe / Paytm), Card, Net Banking / NEFT / IMPS, Cheque').trim(),
         merged.updatedAt,
         merged.id,
       ],

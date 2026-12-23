@@ -207,7 +207,7 @@ export class PatientsVisitsRepo {
       const reportToken = generateReportToken();
       const effectiveTaxMode = settings.taxEnabled && settings.taxMode ? settings.taxMode : 'exempt';
       const effectiveTaxPct = settings.taxEnabled ? Math.max(0, Number(settings.gstPercent) || 0) : 0;
-      const doctorName = (input.doctorName ?? (refererName !== 'SELF' ? refererName : '')).trim();
+      const doctorName = (input.doctorName ?? '').trim();
       const collectionSlot = (input.collectionSlot ?? '').trim();
       const collectionAddress = (input.collectionAddress ?? input.patient.address ?? '').trim();
       this.store.run(

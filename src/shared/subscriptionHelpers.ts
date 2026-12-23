@@ -4,6 +4,7 @@ import type {
   SubscriptionPlanOption,
   SubscriptionRecord,
 } from './subscriptionTypes';
+import type { PaymentMode } from './types';
 
 export const ADMIN_EMAIL = 'harman56605@gmail.com';
 export const TRIAL_DURATION_DAYS = 7;
@@ -12,6 +13,17 @@ export const MAX_TRIAL_ACCOUNTS_PER_DEVICE = 2;
 export const DEFAULT_MONTHLY_PRICE_INR = 350;
 export const DEFAULT_PRICE_90_DAYS_INR = 1260;
 export const DEFAULT_PRICE_365_DAYS_INR = 4999;
+export const PAYMENT_MODE_OPTIONS: readonly PaymentMode[] = [
+  'Cash',
+  'UPI',
+  'Card',
+  'Net Banking',
+  'Bank Transfer',
+  'Cheque',
+  'Other',
+];
+export const DEFAULT_ACCEPTED_PAYMENT_METHODS =
+  'Cash, UPI (GPay / PhonePe / Paytm), Card, Net Banking / NEFT / IMPS, Cheque';
 
 const UPI_ID_REGEX = /^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/;
 const UTR_REGEX = /^[A-Z0-9-]{8,36}$/;
@@ -193,22 +205,22 @@ export function computeRevertedSubscriptionState(
  * Generates an encoded NPCI UPI deep link (`upi://pay?...`) guaranteed <= 78 UTF-8 bytes
  * so Version 4-L QR SVG rendering never overflows or throws. Returns `null` if invalid/oversized.
  */
-export function buildUpiPaymentUri(
-  cfg: BillingConfig,
-  userEmail?: string | null,
-  amountOverrideInr?: number,
-): string | null {
-  const pa = cfg.upiId.trim();
+export function buildGenericUpiUri(params: {
+  upiId: string;
+  payeeName?: string;
+  amountInr: number;
+  transactionNote?: string | null;
+}): string | null {
+  const pa = params.upiId.trim();
   if (!isValidUpiId(pa)) return null;
-  const amount = Math.max(
-    1,
-    Math.round(Number(amountOverrideInr ?? cfg.monthlyPriceInr) || DEFAULT_MONTHLY_PRICE_INR),
-  );
-  const rawName = (cfg.payeeName || 'Report-X').replace(/[^A-Za-z0-9 ._-]/g, '').trim() || 'Report-X';
+  const rawAmt = Math.max(0.01, Math.round((Number(params.amountInr) || 0) * 100) / 100);
+  if (!Number.isFinite(rawAmt) || rawAmt <= 0) return null;
+  const amountStr = Number.isInteger(rawAmt) ? String(rawAmt) : rawAmt.toFixed(2).replace(/\.?0+$/, '');
+  const rawName = (params.payeeName || 'Report-X').replace(/[^A-Za-z0-9 ._-]/g, '').trim() || 'Report-X';
   const enc = new TextEncoder();
 
   const buildUri = (pn: string, tn?: string) => {
-    const base = `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amount}&cu=INR`;
+    const base = `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amountStr}&cu=INR`;
     return tn ? `${base}&tn=${encodeURIComponent(tn)}` : base;
   };
 
@@ -216,17 +228,35 @@ export function buildUpiPaymentUri(
   if (enc.encode(uri).length > 78) {
     uri = buildUri('ReportX');
   }
-  if (userEmail && enc.encode(uri).length <= 78) {
-    const cleanUser = userEmail.split('@')[0].replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12);
-    if (cleanUser) {
-      const withNote = `${uri}&tn=RX-${cleanUser}`;
-      if (enc.encode(withNote).length <= 78) {
-        uri = withNote;
-      }
+  const cleanNote = (params.transactionNote || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 14);
+  if (cleanNote && enc.encode(uri).length <= 78) {
+    const withNote = `${uri}&tn=${cleanNote}`;
+    if (enc.encode(withNote).length <= 78) {
+      uri = withNote;
     }
   }
   if (enc.encode(uri).length <= 78) return uri;
 
-  const minimal = `upi://pay?pa=${encodeURIComponent(pa)}&am=${amount}&cu=INR`;
+  const minimal = `upi://pay?pa=${encodeURIComponent(pa)}&am=${amountStr}&cu=INR`;
   return enc.encode(minimal).length <= 78 ? minimal : null;
+}
+
+export function buildUpiPaymentUri(
+  cfg: BillingConfig,
+  userEmail?: string | null,
+  amountOverrideInr?: number,
+): string | null {
+  const amount = Math.max(
+    1,
+    Math.round(Number(amountOverrideInr ?? cfg.monthlyPriceInr) || DEFAULT_MONTHLY_PRICE_INR),
+  );
+  const cleanUser = userEmail
+    ? `RX-${userEmail.split('@')[0].replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12)}`
+    : undefined;
+  return buildGenericUpiUri({
+    upiId: cfg.upiId,
+    payeeName: cfg.payeeName || 'Report-X',
+    amountInr: amount,
+    transactionNote: cleanUser,
+  });
 }

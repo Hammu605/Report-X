@@ -106,6 +106,14 @@ CREATE TABLE IF NOT EXISTS settings (
   gst_percent REAL NOT NULL DEFAULT 0,
   gstin TEXT NOT NULL DEFAULT '',
   state_name TEXT NOT NULL DEFAULT '',
+  payment_upi_id TEXT NOT NULL DEFAULT '',
+  payment_upi_name TEXT NOT NULL DEFAULT '',
+  bank_name TEXT NOT NULL DEFAULT '',
+  bank_account_holder TEXT NOT NULL DEFAULT '',
+  bank_account_number TEXT NOT NULL DEFAULT '',
+  bank_ifsc TEXT NOT NULL DEFAULT '',
+  bank_branch TEXT NOT NULL DEFAULT '',
+  accepted_payment_methods TEXT NOT NULL DEFAULT 'Cash, UPI (GPay / PhonePe / Paytm), Card, Net Banking / NEFT / IMPS, Cheque',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT,
@@ -609,6 +617,20 @@ export class SqliteStore {
     this.ensureColumn('settings', 'qr_include_header', 'INTEGER NOT NULL DEFAULT 1');
     this.ensureColumn('settings', 'qr_show_signature', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('settings', 'qr_show_watermark', 'INTEGER NOT NULL DEFAULT 0');
+
+    // v1.7.2 Per-lab bill payment QR & bank transfer details
+    this.ensureColumn('settings', 'payment_upi_id', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'payment_upi_name', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'bank_name', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'bank_account_holder', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'bank_account_number', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'bank_ifsc', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('settings', 'bank_branch', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn(
+      'settings',
+      'accepted_payment_methods',
+      "TEXT NOT NULL DEFAULT 'Cash, UPI (GPay / PhonePe / Paytm), Card, Net Banking / NEFT / IMPS, Cheque'",
+    );
 
     // test_categories & test_groups
     this.ensureColumn('test_categories', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');

@@ -28,6 +28,7 @@ import { formatCurrencyINR, formatDateShort, formatDateTimeShort } from '../lib/
 import { sanitizeFilename } from '../shared/calculations';
 import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 import { buildReportPrintHtml } from '../shared/printTemplates';
+import { PAYMENT_MODE_OPTIONS } from '../shared/subscriptionHelpers';
 import type {
   AuditLogEntry,
   LabSettings,
@@ -796,10 +797,9 @@ export default function PatientDetailPage({
               onChange={(e) => setPayMode(e.target.value as PaymentMode)}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
             >
-              <option value="Cash">Cash</option>
-              <option value="UPI">UPI</option>
-              <option value="Card">Card</option>
-              <option value="Other">Other</option>
+              {PAYMENT_MODE_OPTIONS.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
             </select>
             <input
               value={payNote}

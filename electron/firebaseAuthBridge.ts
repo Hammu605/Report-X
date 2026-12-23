@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { shell } from 'electron';
-import { QR_PORTAL_BASE_URL } from '../src/shared/firebaseConfig';
+import { AUTH_PORTAL_BASE_URL } from '../src/shared/firebaseConfig';
 import type { GoogleAuthBridgeResult } from '../src/shared/types';
 
 function escapeHtml(raw: string): string {
@@ -158,7 +158,7 @@ export function signInWithGoogleDesktop(timeoutMs = 180_000): Promise<GoogleAuth
         reject(new Error('Could not bind local Google Auth callback port.'));
         return;
       }
-      const authUrl = `${QR_PORTAL_BASE_URL}/auth.html?port=${addr.port}&state=${expectedState}`;
+      const authUrl = `${AUTH_PORTAL_BASE_URL}/auth.html?port=${addr.port}&state=${expectedState}`;
       shell.openExternal(authUrl).catch((err) => {
         if (!settled) {
           settled = true;

@@ -5,7 +5,7 @@ import {
   signInWithGoogleIdToken,
   type CloudSyncSnapshot,
 } from '../lib/firebaseSync';
-import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
+import { AUTH_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 
 interface LoginGateScreenProps {
   cloud: CloudSyncSnapshot;
@@ -128,7 +128,7 @@ export default function LoginGateScreen({ cloud, version }: LoginGateScreenProps
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
               <div className="text-[11px] text-slate-600 leading-relaxed">
                 Open{' '}
-                <span className="font-mono text-blue-700">{QR_PORTAL_BASE_URL}/auth.html</span>{' '}
+                <span className="font-mono text-blue-700">{AUTH_PORTAL_BASE_URL}/auth.html</span>{' '}
                 in any browser, sign in with Gmail, and paste the token here:
               </div>
               <input

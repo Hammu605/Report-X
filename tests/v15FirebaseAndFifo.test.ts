@@ -172,11 +172,11 @@ describe('v1.5 Referred By Max-10 FIFO, Scannable QR Token & Multi-PC Cloud Sync
 
     expect(html).toContain('<svg');
     expect(visit.reportToken).toMatch(/^[A-Za-z0-9_-]{24,}$/);
-    expect(QR_PORTAL_BASE_URL).toBe('https://report-x-77e45.web.app');
+    expect(QR_PORTAL_BASE_URL).toBe('https://report-x-lab.web.app');
 
-    // Verify Version 4-L QR encodes all 58 bytes (zero silent truncation!) and respects quiet=4 (41x41 viewBox)
+    // Verify Version 4-L QR encodes all 56+ bytes (zero silent truncation!) and respects quiet=4 (41x41 viewBox)
     const fullUrl = `${QR_PORTAL_BASE_URL}/?t=${visit.reportToken}`;
-    expect(fullUrl.length).toBeGreaterThanOrEqual(58);
+    expect(fullUrl.length).toBeGreaterThanOrEqual(56);
     const qrSvg = renderQrSvg(fullUrl, 82);
     expect(qrSvg).toContain('viewBox="0 0 41 41"');
     expect(decodeQrV4LPayloadFromSvg(qrSvg)).toBe(fullUrl);

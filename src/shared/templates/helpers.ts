@@ -154,12 +154,12 @@ export function resolvePageConfig(settings: LabSettings, letterhead: boolean): R
     ? useUnifiedMargins
       ? Math.max(0, Number(settings.headerHeightMm) || 0)
       : (settings.letterheadTopMarginMm ?? 36)
-    : Math.max(4, Number(settings.marginTopMm ?? 8));
+    : Math.min(20, Math.max(4, Number(settings.marginTopMm ?? 8)));
   const marginBottomMm = useStationeryGap
     ? useUnifiedMargins
       ? Math.max(0, Number(settings.footerHeightMm) || 0)
       : (settings.letterheadBottomMarginMm ?? 22)
-    : Math.max(4, Number(settings.marginBottomMm ?? 10));
+    : Math.min(24, Math.max(4, Number(settings.marginBottomMm ?? 10)));
   const sidePad = Math.max(0, Number(settings.sidePaddingMm) || 0);
   const marginLeftMm = useUnifiedMargins
     ? sidePad

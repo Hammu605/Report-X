@@ -5,6 +5,7 @@ import { labApi } from '../lib/api';
 import { clampVisitDiscount } from '../lib/clinicalHelpers';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR, toLocalDateTimeInputValue } from '../lib/format';
+import { PAYMENT_MODE_OPTIONS } from '../shared/subscriptionHelpers';
 import { calculateVisitTotals } from '../shared/calculations';
 import type {
   AgeUnit,
@@ -425,11 +426,6 @@ export default function RegistrationPage({
                     const matched = referers.find((r) => r.name.toLowerCase() === txt.trim().toLowerCase());
                     setRefererId(matched ? matched.id : '');
                     setRefererInput(txt);
-                    if (txt.trim().toUpperCase() === 'SELF') {
-                      setDoctorName('');
-                    } else if (matched) {
-                      setDoctorName(matched.name);
-                    }
                   }}
                   defaultOption={{ label: 'SELF', value: 'SELF' }}
                   extraOptions={referers.map((r) => ({ label: r.name, value: r.id, subLabel: r.clinic }))}
@@ -437,7 +433,6 @@ export default function RegistrationPage({
                     setRefererId(id);
                     const found = referers.find((r) => r.id === id);
                     setRefererInput(found ? found.name : 'SELF');
-                    setDoctorName(found ? found.name : '');
                   }}
                   recentItems={recentReferers}
                   recentHeading="Recent Referrals (Max 10)"
@@ -633,10 +628,9 @@ export default function RegistrationPage({
                       }
                       className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                     >
-                      <option value="Cash">Cash</option>
-                      <option value="UPI">UPI</option>
-                      <option value="Card">Card</option>
-                      <option value="Other">Other</option>
+                      {PAYMENT_MODE_OPTIONS.map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
                     </select>
                     <input
                       type="number"
