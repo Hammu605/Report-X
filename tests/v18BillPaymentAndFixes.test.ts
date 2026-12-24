@@ -100,6 +100,39 @@ describe('v1.7.2 Bill UPI Payment QR + Bank IFSC, Refer-By Isolation, Clamped Bl
       expect(qrHtml).not.toContain('margin: 36mm'); // Headerless digital PDF NEVER leaves 36mm stationery gap!
       expect(qrHtml).not.toContain('Collected on');
       expect(qrHtml).not.toContain('End of Report');
+
+      // 5) Uploaded Top Header Banner + Left Doctor + Right D.M.L.T. + Two-sided Bottom Legal Footer
+      const styledSettings = repo.updateSettings({
+        bannerDataUrl: 'data:image/png;base64,TOP_BANNER_IMG',
+        doctorName: 'Dr. Manoj Garg',
+        doctorQualification: 'MBBS, M.S. (Regd. No. KMC45011)',
+        dualSignatureEnabled: true,
+        techName: 'D.M.L.T.',
+        footerText: 'This Report is Not Valid for Medico Legal Purpose.',
+        footerRightText: 'All Subject To Tohana Jurisdiction only.',
+        qrShowSignature: true,
+        qrShowTechSignature: true,
+        qrShowFooter: true,
+      });
+      const blankLetterheadHtml = buildReportPrintHtml(visit, styledSettings, {
+        layout: 'separate',
+        letterhead: true,
+        showSignature: true,
+      });
+      expect(blankLetterheadHtml).toContain('TOP_BANNER_IMG');
+      expect(blankLetterheadHtml).toContain('Dr. Manoj Garg');
+      expect(blankLetterheadHtml).toContain('D.M.L.T.');
+      expect(blankLetterheadHtml).toContain('This Report is Not Valid for Medico Legal Purpose.');
+      expect(blankLetterheadHtml).toContain('All Subject To Tohana Jurisdiction only.');
+
+      // Independent QR Doctor / D.M.L.T. toggles
+      const qrTechOnlyHtml = buildQrPortalReportHtml(visit, {
+        ...styledSettings,
+        qrShowSignature: false,
+        qrShowTechSignature: true,
+      });
+      expect(qrTechOnlyHtml).not.toContain('Dr. Manoj Garg');
+      expect(qrTechOnlyHtml).toContain('D.M.L.T.');
     } finally {
       store.close();
       fs.rmSync(dir, { recursive: true, force: true });

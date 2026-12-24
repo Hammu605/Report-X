@@ -18,6 +18,7 @@ import {
   TestTube2,
   Trash2,
   Unlock,
+  X,
 } from 'lucide-react';
 import EditPatientModal from '../components/EditPatientModal';
 import PrintPreviewModal, { type PreviewKind } from '../components/PrintPreviewModal';
@@ -767,7 +768,17 @@ export default function PatientDetailPage({
       {payModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-sm rounded-xl border border-slate-200 shadow-xl p-5 space-y-3">
-            <h3 className="font-semibold text-slate-900">Record Payment / Refund</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-slate-900">Record Payment / Refund</h3>
+              <button
+                type="button"
+                onClick={() => setPayModal(false)}
+                aria-label="Close"
+                className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             {payError && (
               <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{payError}</div>
             )}
@@ -827,7 +838,14 @@ export default function PatientDetailPage({
                   <button onClick={() => setAddTab('packages')} className={`px-2 py-0.5 rounded ${addTab === 'packages' ? 'bg-white shadow-sm font-medium' : ''}`}>Packages</button>
                 </div>
               </div>
-              <button onClick={() => setAddTestModal(false)} className="text-xs text-slate-500">Close</button>
+              <button
+                type="button"
+                onClick={() => setAddTestModal(false)}
+                aria-label="Close"
+                className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
               {addTab === 'groups' &&
@@ -886,7 +904,17 @@ export default function PatientDetailPage({
       {deleteConfirmOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-sm rounded-xl border border-slate-200 shadow-xl p-5 space-y-3">
-            <h3 className="font-bold text-slate-900">Delete Visit {detail.invoiceNo}?</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-slate-900">Delete Visit {detail.invoiceNo}?</h3>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(false)}
+                aria-label="Close"
+                className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <p className="text-xs text-slate-600">
               Soft-deletes this visit, billing items, and results from dashboards and queues. Audit history is preserved.
             </p>

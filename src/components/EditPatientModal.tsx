@@ -138,14 +138,17 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-xl rounded-2xl border border-slate-200 shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between">
+      <div className="bg-white w-full max-w-xl rounded-2xl border border-slate-200 shadow-xl flex flex-col max-h-[90vh] overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
           <div>
             <h3 className="font-bold text-slate-900">Edit Patient & Visit Details</h3>
             <p className="text-xs text-slate-500">UID #{detail.patientSnapshot.uid} • Changing Age/Gender updates ranges on unapproved tests</p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100">
+            <X className="w-5 h-5" />
+          </button>
         </div>
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
 
         {error && (
           <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>
@@ -343,6 +346,7 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
           >
             {saving ? 'Saving...' : 'Save Changes'}
           </button>
+        </div>
         </div>
       </div>
     </div>

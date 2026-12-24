@@ -11,6 +11,7 @@ import {
   Receipt,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import CustomizeColumnsModal, {
   type ColumnOption,
@@ -392,7 +393,17 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
       {deleteTarget && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-sm rounded-xl border border-slate-200 shadow-xl p-5 space-y-3">
-            <h3 className="font-bold text-slate-900">Delete Visit?</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-slate-900">Delete Visit?</h3>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                aria-label="Close"
+                className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <p className="text-xs text-slate-600">
               Soft-delete visit <strong>{deleteTarget.invoiceNo}</strong> for{' '}
               <strong>{deleteTarget.fullName}</strong>? This excludes its billing & reports from dashboards and queues.

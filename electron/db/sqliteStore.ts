@@ -615,13 +615,15 @@ export class SqliteStore {
 
     // v1.7 QR Scanner display preferences
     this.ensureColumn('settings', 'qr_include_header', 'INTEGER NOT NULL DEFAULT 1');
-    this.ensureColumn('settings', 'qr_show_signature', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('settings', 'qr_show_signature', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'qr_show_tech_signature', 'INTEGER NOT NULL DEFAULT 1');
     this.ensureColumn('settings', 'qr_show_watermark', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('settings', 'qr_show_barcode', 'INTEGER NOT NULL DEFAULT 1');
     this.ensureColumn('settings', 'qr_show_patient_qr', 'INTEGER NOT NULL DEFAULT 1');
     this.ensureColumn('settings', 'qr_show_times', 'INTEGER NOT NULL DEFAULT 1');
     this.ensureColumn('settings', 'qr_show_test_method', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('settings', 'qr_show_footer', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'footer_right_text', "TEXT NOT NULL DEFAULT ''");
 
     // v1.7.2 Per-lab bill payment QR & bank transfer details
     this.ensureColumn('settings', 'payment_upi_id', "TEXT NOT NULL DEFAULT ''");

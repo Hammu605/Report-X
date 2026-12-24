@@ -23,13 +23,16 @@ function renderLetterheadHeader(settings: LabSettings, accentColor: string): str
     ? `<img src="${esc(settings.logoDataUrl)}" alt="Lab Logo" style="height:56px;max-width:120px;object-fit:contain;" />`
     : `<div style="width:48px;height:48px;border-radius:10px;background:${accentColor};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;">RX</div>`;
 
-  if (style === 'custom_banner' && settings.bannerDataUrl) {
-    return `
-      <div style="margin-bottom:10px;border-bottom:2px solid ${accentColor};padding-bottom:6px;">
-        <img src="${esc(settings.bannerDataUrl)}" alt="${esc(settings.labName)}" style="width:100%;max-height:110px;object-fit:contain;display:block;" />
-        ${settings.nablNumber ? `<div style="text-align:right;font-size:10px;font-weight:700;color:${accentColor};margin-top:3px;">NABL / Reg No: ${esc(settings.nablNumber)}</div>` : ''}
-      </div>
-    `;
+  if (settings.bannerDataUrl || style === 'custom_banner') {
+    if (settings.bannerDataUrl) {
+      return `
+        <div style="margin-bottom:10px;">
+          <img src="${esc(settings.bannerDataUrl)}" alt="${esc(settings.labName)}" style="width:100%;max-height:115px;object-fit:contain;display:block;" />
+          ${settings.nablNumber ? `<div style="text-align:right;font-size:10px;font-weight:700;color:${accentColor};margin-top:2px;">NABL / Reg No: ${esc(settings.nablNumber)}</div>` : ''}
+          <div style="border-top:2.5px solid ${accentColor};border-bottom:1px solid ${accentColor};height:4px;margin-top:5px;"></div>
+        </div>
+      `;
+    }
   }
 
   if (style === 'centered') {
@@ -68,21 +71,24 @@ function renderLetterheadHeader(settings: LabSettings, accentColor: string): str
   }
 
   return `
-    <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:2.5px solid ${accentColor};margin-bottom:10px;">
-      <div style="display:flex;align-items:center;gap:12px;">
-        ${logoHtml}
-        <div>
-          <div style="font-size:22px;font-weight:800;color:${accentColor};letter-spacing:-0.3px;line-height:1.1;">${esc(settings.labName)}</div>
-          ${settings.tagline ? `<div style="font-size:10px;font-weight:600;color:#475569;margin-top:3px;letter-spacing:0.6px;text-transform:uppercase;">${esc(settings.tagline)}</div>` : ''}
-          ${nablLine}
+    <div style="padding-bottom:7px;margin-bottom:10px;border-bottom:1px solid ${accentColor};box-shadow:0 -3px 0 0 ${accentColor} inset;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:7px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          ${logoHtml}
+          <div>
+            <div style="font-size:22px;font-weight:800;color:${accentColor};letter-spacing:-0.3px;line-height:1.1;">${esc(settings.labName)}</div>
+            ${settings.tagline ? `<div style="font-size:10px;font-weight:600;color:#334155;margin-top:3px;letter-spacing:0.6px;text-transform:uppercase;">${esc(settings.tagline)}</div>` : ''}
+            ${nablLine}
+          </div>
+        </div>
+        <div style="text-align:right;font-size:11px;color:#1e293b;line-height:1.45;max-width:250px;">
+          ${settings.address ? `<div><strong>Addr:</strong> ${esc(settings.address)}</div>` : ''}
+          ${settings.phones ? `<div><strong>Ph:</strong> ${esc(settings.phones)}</div>` : ''}
+          ${settings.email ? `<div><strong>Email:</strong> ${esc(settings.email)}</div>` : ''}
+          ${settings.website ? `<div><strong>Web:</strong> ${esc(settings.website)}</div>` : ''}
         </div>
       </div>
-      <div style="text-align:right;font-size:11px;color:#334155;line-height:1.45;max-width:250px;">
-        ${settings.address ? `<div><strong>Addr:</strong> ${esc(settings.address)}</div>` : ''}
-        ${settings.phones ? `<div><strong>Ph:</strong> ${esc(settings.phones)}</div>` : ''}
-        ${settings.email ? `<div><strong>Email:</strong> ${esc(settings.email)}</div>` : ''}
-        ${settings.website ? `<div><strong>Web:</strong> ${esc(settings.website)}</div>` : ''}
-      </div>
+      <div style="border-top:2.5px solid ${accentColor};height:2px;"></div>
     </div>
   `;
 }
@@ -253,14 +259,25 @@ function renderSingleSignature(
   `;
 }
 
-function renderSignatureBlock(settings: LabSettings, letterhead: boolean): string {
+function renderSignatureBlock(
+  settings: LabSettings,
+  letterhead: boolean,
+  options?: Pick<ReportPrintOptions, 'showSignature' | 'showDoctorSignature' | 'showTechSignature'>,
+): string {
+  const showDoctor = options?.showDoctorSignature !== undefined ? options.showDoctorSignature : Boolean(options?.showSignature);
+  const showTech = options?.showTechSignature !== undefined ? options.showTechSignature : Boolean(options?.showSignature);
+  if (!showDoctor && !showTech) return '';
+
   const showImage = letterhead ? settings.signatureOnLetterhead !== false : settings.signatureOnPlain !== false;
   const showNameTitle = letterhead ? settings.doctorNameOnLetterhead !== false : settings.doctorNameOnPlain !== false;
   if (!showImage && !showNameTitle) return '';
 
+  const sigMargin = 'margin-top:20px;padding-top:8px;break-inside:avoid;page-break-inside:avoid;';
+
   const signatories = parseSignatories(settings.signatoriesJson);
-  if (signatories.length > 0) {
-    const cells = signatories
+  if (signatories.length > 0 && (showDoctor || showTech)) {
+    const filtered = signatories.filter((_, idx) => (idx === 0 ? showDoctor : showTech));
+    const cells = filtered
       .map((sig) =>
         renderSingleSignature(
           sig.title || settings.doctorName || 'Authorized Signatory',
@@ -273,38 +290,47 @@ function renderSignatureBlock(settings: LabSettings, letterhead: boolean): strin
       .filter(Boolean);
     if (cells.length === 0) return '';
     return `
-      <div style="display:flex;justify-content:${cells.length === 1 ? 'flex-end' : 'space-between'};align-items:flex-end;gap:16px;margin-top:22px;padding-top:8px;break-inside:avoid;page-break-inside:avoid;">
+      <div style="display:flex;justify-content:${cells.length === 1 ? 'flex-end' : 'space-between'};align-items:flex-end;gap:16px;${sigMargin}">
         ${cells.join('')}
       </div>
     `;
   }
 
-  const primary = renderSingleSignature(
-    settings.doctorName || 'Authorized Signatory',
-    settings.doctorQualification || '',
-    settings.signatureDataUrl || '',
-    showImage,
-    showNameTitle,
-  );
+  const primary = showDoctor
+    ? renderSingleSignature(
+        settings.doctorName || 'Authorized Signatory',
+        settings.doctorQualification || '',
+        settings.signatureDataUrl || '',
+        showImage,
+        showNameTitle,
+      )
+    : '';
 
-  const sigMargin = 'margin-top:22px;padding-top:8px;break-inside:avoid;page-break-inside:avoid;';
-
-  if (settings.dualSignatureEnabled) {
+  const techEnabled = Boolean(settings.dualSignatureEnabled) || options?.showTechSignature === true;
+  if (techEnabled && showTech) {
     const secondary = renderSingleSignature(
-      settings.techName || 'Lab Technician',
+      settings.techName || 'D.M.L.T.',
       settings.techQualification || '',
       settings.techSignatureDataUrl || '',
       showImage,
       showNameTitle,
     );
+    if (primary && secondary) {
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;${sigMargin}">
+          ${primary}
+          ${secondary}
+        </div>
+      `;
+    }
     return `
-      <div style="display:flex;justify-content:space-between;align-items:flex-end;${sigMargin}">
-        ${secondary}
-        ${primary}
+      <div style="display:flex;justify-content:flex-end;${sigMargin}">
+        ${primary || secondary}
       </div>
     `;
   }
 
+  if (!primary) return '';
   return `
     <div style="display:flex;justify-content:flex-end;${sigMargin}">
       ${primary}
@@ -334,16 +360,23 @@ function renderReportSections(
   const showTestMethod = settings.showTestMethod !== false;
   const headerHtml =
     options.letterhead && !cfg.hasFullPageLetterhead ? renderLetterheadHeader(settings, cfg.accentColor) : '';
-  const signatureHtml = options.showSignature ? renderSignatureBlock(settings, options.letterhead) : '';
+  const signatureHtml =
+    options.showSignature || options.showDoctorSignature || options.showTechSignature
+      ? renderSignatureBlock(settings, options.letterhead, options)
+      : '';
 
   const footerText = (settings.footerText ?? '').trim() || `${settings.labName} — End of Report`;
+  const footerRightText = (settings.footerRightText ?? '').trim();
   const allowBottomFooter = !options.hideFooter && (options.letterhead || Boolean(options.compactDigital)) && !cfg.hasFullPageLetterhead;
+  const renderFooterBar = (pageLabel: string) =>
+    `<div style="margin-top:10px;border-top:1px solid #475569;padding-top:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9.5px;color:#334155;">
+       <span>${esc(footerText)}</span>
+       <span style="text-align:right;">${footerRightText ? esc(footerRightText) : ''}${
+         settings.showPageNumbers !== false ? `${footerRightText ? ' • ' : ''}${esc(pageLabel)}` : ''
+       }</span>
+     </div>`;
   const footerHtml = allowBottomFooter
-    ? `<div style="margin-top:14px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
-         <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
-         <span>${esc(footerText)}</span>
-         ${settings.showPageNumbers !== false ? `<span>${options.layout === 'separate' ? 'Page 1 of 1' : 'Report'}</span>` : ''}
-       </div>`
+    ? renderFooterBar(options.layout === 'separate' ? 'Page 1 of 1' : `Invoice: ${detail.invoiceNo}`)
     : '';
 
   const topSpacerRow = cfg.hasFullPageLetterhead
@@ -384,11 +417,7 @@ function renderReportSections(
             const metaBox = renderPatientMetaBox(detail, settings, vt.sampleCollectedAt, vt.completedAt);
             const pageFooter =
               allowBottomFooter && settings.showPageNumbers !== false
-                ? `<div style="margin-top:10px;border-top:1px solid #cbd5e1;padding-top:6px;display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:#64748b;">
-                     <span>Invoice: ${esc(detail.invoiceNo)} • UID: ${esc(detail.patientSnapshot.uid)}</span>
-                     <span>${esc(footerText)}</span>
-                     <span>Page ${idx + 1} of ${tests.length}</span>
-                   </div>`
+                ? renderFooterBar(`Page ${idx + 1} of ${tests.length}`)
                 : footerHtml;
             const tableInner = `
               <table class="rx-visit-table" style="width:100%;border-collapse:collapse;position:relative;z-index:1;">
@@ -532,10 +561,14 @@ export function buildQrPortalReportHtml(detail: VisitDetail, settings: LabSettin
     watermarkText: (settings.watermarkText ?? '').trim() || settings.labName,
   };
 
+  const showDoc = settings.qrShowSignature !== false;
+  const showTech = settings.qrShowTechSignature !== false;
   return buildReportPrintHtml(detail, effectiveSettings, {
     letterhead: settings.qrIncludeHeader !== false,
     compactDigital: true,
-    showSignature: Boolean(settings.qrShowSignature),
+    showSignature: showDoc || showTech,
+    showDoctorSignature: showDoc,
+    showTechSignature: showTech,
     showWatermark: qrWmOn,
     hideFooter: settings.qrShowFooter === false,
     layout: detail.printMode,

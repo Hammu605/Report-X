@@ -238,10 +238,12 @@ describe('v1.7 Blank-Paper Margins, Bottom Signature, QR Settings, Past/Future D
       const savedSettings = repo.updateSettings({
         qrIncludeHeader: false,
         qrShowSignature: false,
+        qrShowTechSignature: false,
         qrShowWatermark: true,
       });
       expect(savedSettings.qrIncludeHeader).toBe(false);
       expect(savedSettings.qrShowSignature).toBe(false);
+      expect(savedSettings.qrShowTechSignature).toBe(false);
       expect(savedSettings.qrShowWatermark).toBe(true);
       expect(repo.getSettings().qrIncludeHeader).toBe(false);
 

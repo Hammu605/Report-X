@@ -72,7 +72,7 @@ export default function PrintPreviewModal({
   useEffect(() => {
     setActiveSettings(settings);
     setLetterhead(settings.letterheadDefault);
-    setShowSignature(settings.showSignatureDefault);
+    setShowSignature(settings.letterheadDefault ? settings.showSignatureDefault : false);
     setShowWatermark(isMasterWatermarkEnabled(settings));
     setReceiptFormat(settings.receiptFormatDefault);
   }, [settings]);
@@ -216,13 +216,19 @@ export default function PrintPreviewModal({
               <>
                 <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
                   <button
-                    onClick={() => setLetterhead(false)}
+                    onClick={() => {
+                      setLetterhead(false);
+                      setShowSignature(false);
+                    }}
                     className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${!letterhead ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
                   >
                     Without Letterhead
                   </button>
                   <button
-                    onClick={() => setLetterhead(true)}
+                    onClick={() => {
+                      setLetterhead(true);
+                      setShowSignature(activeSettings.showSignatureDefault);
+                    }}
                     className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${letterhead ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
                   >
                     With Letterhead

@@ -405,8 +405,133 @@ export default function SettingsPage({
             )}
             <div className="grid grid-cols-2 gap-2 pt-1">
               <input value={settings.doctorName} onChange={(e) => update('doctorName', e.target.value)} placeholder="Doctor Name" className="px-2.5 py-1.5 border border-slate-200 rounded text-xs" />
-              <input value={settings.doctorQualification} onChange={(e) => update('doctorQualification', e.target.value)} placeholder="Qualification" className="px-2.5 py-1.5 border border-slate-200 rounded text-xs" />
+              <input value={settings.doctorQualification} onChange={(e) => update('doctorQualification', e.target.value)} placeholder="Qualification / Regd No." className="px-2.5 py-1.5 border border-slate-200 rounded text-xs" />
             </div>
+          </div>
+        </div>
+
+        {/* Custom Top Header Banner Image (Blank Paper / With Letterhead) + D.M.L.T. / Technician + Bottom Legal Footer */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <div className="p-3.5 border border-slate-200 rounded-xl space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-semibold text-slate-800 block">Top Header Banner Image (With Letterhead)</span>
+                <span className="text-[11px] text-slate-600">
+                  Size: <strong>190mm × 28mm</strong> • <strong>2244 × 330 px</strong> (300 DPI) or <strong>1500 × 220 px</strong>
+                </span>
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = await labApi.pickImageDataUrl();
+                    if (url) update('bannerDataUrl', url);
+                  }}
+                  className="text-xs text-blue-700 font-semibold inline-flex items-center gap-1"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" /> Upload
+                </button>
+                {settings.bannerDataUrl && (
+                  <button type="button" onClick={() => update('bannerDataUrl', '')} className="text-xs text-rose-600 font-medium">
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+            {settings.bannerDataUrl ? (
+              <img src={settings.bannerDataUrl} alt="Top Letterhead Banner" className="w-full h-14 object-contain bg-slate-50 rounded border border-slate-200" />
+            ) : (
+              <div className="h-14 flex items-center text-xs text-slate-500">
+                Optional: upload a ready-made top header design image instead of text header
+              </div>
+            )}
+          </div>
+
+          <div className="p-3.5 border border-slate-200 rounded-xl space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.dualSignatureEnabled}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setSettings((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            dualSignatureEnabled: checked,
+                            techName: checked && !prev.techName.trim() ? 'D.M.L.T.' : prev.techName,
+                          }
+                        : prev,
+                    );
+                  }}
+                />
+                Second Signatory (D.M.L.T. / Technician)
+              </label>
+              <div className="flex gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = await labApi.pickImageDataUrl();
+                    if (url) update('techSignatureDataUrl', url);
+                  }}
+                  className="text-xs text-blue-700 font-semibold inline-flex items-center gap-1"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" /> Upload
+                </button>
+                {settings.techSignatureDataUrl && (
+                  <button type="button" onClick={() => update('techSignatureDataUrl', '')} className="text-xs text-rose-600 font-medium">
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+            {settings.techSignatureDataUrl ? (
+              <img src={settings.techSignatureDataUrl} alt="D.M.L.T. Signature" className="h-10 object-contain" />
+            ) : (
+              <div className="h-10 flex items-center text-xs text-slate-500">
+                Leave blank for manual pen sign space above D.M.L.T.
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={settings.techName}
+                onChange={(e) => update('techName', e.target.value)}
+                placeholder="D.M.L.T."
+                className="px-2.5 py-1.5 border border-slate-200 rounded text-xs"
+              />
+              <input
+                value={settings.techQualification}
+                onChange={(e) => update('techQualification', e.target.value)}
+                placeholder="Sub-title (optional)"
+                className="px-2.5 py-1.5 border border-slate-200 rounded text-xs"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Report Bottom Line Left (Blank Paper / With Letterhead)
+            </label>
+            <input
+              value={settings.footerText}
+              onChange={(e) => update('footerText', e.target.value)}
+              placeholder="e.g. This Report is Not Valid for Medico Legal Purpose."
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Report Bottom Line Right (Jurisdiction / Note)
+            </label>
+            <input
+              value={settings.footerRightText ?? ''}
+              onChange={(e) => update('footerRightText', e.target.value)}
+              placeholder="e.g. All Subject To Tohana Jurisdiction only."
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
           </div>
         </div>
       </div>
@@ -414,29 +539,31 @@ export default function SettingsPage({
       {/* Print, Letterhead & Thermal Defaults */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
         <h2 className="font-semibold text-slate-900 text-sm">Printing, Letterhead & Barcode Defaults</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-700 p-3 border border-slate-200 rounded-lg">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+          <label className="h-full min-h-[72px] flex items-center gap-2.5 text-xs font-semibold text-slate-800 px-3.5 py-3 border border-slate-200 rounded-xl bg-slate-50/70 cursor-pointer">
             <input
               type="checkbox"
               checked={settings.letterheadDefault}
               onChange={(e) => update('letterheadDefault', e.target.checked)}
+              className="rounded border-slate-300"
             />
             Default: With Letterhead
           </label>
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-700 p-3 border border-slate-200 rounded-lg">
+          <label className="h-full min-h-[72px] flex items-center gap-2.5 text-xs font-semibold text-slate-800 px-3.5 py-3 border border-slate-200 rounded-xl bg-slate-50/70 cursor-pointer">
             <input
               type="checkbox"
               checked={settings.showSignatureDefault}
               onChange={(e) => update('showSignatureDefault', e.target.checked)}
+              className="rounded border-slate-300"
             />
             Default: Print Doctor Signature
           </label>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Default Bill / Receipt Format</label>
+          <div className="h-full min-h-[72px] flex flex-col justify-center px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50/70">
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Default Bill / Receipt Format</label>
             <select
               value={settings.receiptFormatDefault}
               onChange={(e) => update('receiptFormatDefault', e.target.value as ReceiptFormat)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+              className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm bg-white"
             >
               <option value="a4">A4 Full Page</option>
               <option value="a5">A5 Half Page</option>
@@ -446,35 +573,35 @@ export default function SettingsPage({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Barcode Sticker Width (mm)</label>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+          <div className="h-full min-h-[72px] flex flex-col justify-center px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50/70">
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Barcode Sticker Width (mm)</label>
             <input
               type="number"
               value={settings.barcodeWidthMm}
               onChange={(e) => update('barcodeWidthMm', Number(e.target.value) || 50)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm bg-white"
             />
           </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Barcode Sticker Height (mm)</label>
+          <div className="h-full min-h-[72px] flex flex-col justify-center px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50/70">
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Barcode Sticker Height (mm)</label>
             <input
               type="number"
               value={settings.barcodeHeightMm}
               onChange={(e) => update('barcodeHeightMm', Number(e.target.value) || 25)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+              className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm bg-white"
             />
           </div>
-          <div className="flex items-center justify-between gap-2 p-3 border border-blue-100 bg-blue-50/70 rounded-xl">
-            <div className="text-xs text-slate-700 flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>A4 letterhead, header/footer margins, signatories & invoice header</span>
+          <div className="h-full min-h-[72px] flex items-center justify-between gap-2 px-3.5 py-3 border border-blue-200 bg-blue-50/80 rounded-xl">
+            <div className="text-xs text-slate-800 flex items-center gap-2 font-medium">
+              <Sliders className="w-4 h-4 text-blue-700 shrink-0" />
+              <span>Page Setup &amp; Margins</span>
             </div>
             {onOpenPageSetup && (
               <button
                 type="button"
                 onClick={onOpenPageSetup}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap shrink-0"
               >
                 Open Page Setup <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -602,11 +729,21 @@ export default function SettingsPage({
               <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={Boolean(settings.qrShowSignature)}
+                  checked={settings.qrShowSignature !== false}
                   onChange={(e) => update('qrShowSignature', e.target.checked)}
                   className="rounded border-slate-300"
                 />
-                <span>Show Signature / D.M.L.T</span>
+                <span>Show Doctor Signature</span>
+              </label>
+
+              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.qrShowTechSignature !== false}
+                  onChange={(e) => update('qrShowTechSignature', e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Show D.M.L.T. / Technician</span>
               </label>
 
               <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer">

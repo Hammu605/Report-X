@@ -60,6 +60,7 @@ export interface LabSettings {
   website: string;
   nablNumber: string;
   footerText: string;
+  footerRightText?: string;
   logoDataUrl: string;
   bannerDataUrl: string;
   watermarkDataUrl: string;
@@ -124,6 +125,7 @@ export interface LabSettings {
   stateName?: string;
   qrIncludeHeader?: boolean;
   qrShowSignature?: boolean;
+  qrShowTechSignature?: boolean;
   qrShowWatermark?: boolean;
   qrShowBarcode?: boolean;
   qrShowPatientQr?: boolean;
@@ -470,6 +472,8 @@ export interface BookingRow {
 export interface ReportPrintOptions {
   letterhead: boolean;
   showSignature: boolean;
+  showDoctorSignature?: boolean;
+  showTechSignature?: boolean;
   showWatermark?: boolean;
   compactDigital?: boolean;
   hideFooter?: boolean;

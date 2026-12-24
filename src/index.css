@@ -7,3 +7,32 @@ body {
   background-color: #f8fafc;
   color: #0f172a;
 }
+
+/* Boost contrast for faint gray text, icons, and input borders on white backgrounds across all monitors */
+.text-slate-400 {
+  color: rgb(71 85 105) !important;
+}
+
+.text-slate-500 {
+  color: rgb(51 65 85) !important;
+}
+
+.text-slate-600 {
+  color: rgb(30 41 59) !important;
+}
+
+.border-slate-200 {
+  border-color: rgb(203 213 225);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+input,
+select,
+textarea {
+  color: #0f172a;
+}
