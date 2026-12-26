@@ -33,7 +33,7 @@ const SAMPLE_VARS: Record<string, string> = {
   invoiceNo: 'INV-1001',
   labName: 'Krishna Computerized Laboratory',
   tests: 'CBC, Lipid Profile',
-  reportUrl: 'https://report-x-77e45.web.app/?t=sampleToken123',
+  reportUrl: 'https://report-x-lab.web.app/?t=sampleToken123',
   total: '₹850.00',
   paid: '₹850.00',
   balance: '₹0.00',

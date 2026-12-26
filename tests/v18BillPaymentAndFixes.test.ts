@@ -141,7 +141,7 @@ describe('v1.7.2 Bill UPI Payment QR + Bank IFSC, Refer-By Isolation, Clamped Bl
 
   it('uses branded report-x-lab.web.app for QR portal and ships in-page QR camera scanner + reload recovery', () => {
     expect(QR_PORTAL_BASE_URL).toBe('https://report-x-lab.web.app');
-    expect(AUTH_PORTAL_BASE_URL).toBe('https://report-x-77e45.web.app');
+    expect(AUTH_PORTAL_BASE_URL).toBe('https://report-x-lab.web.app');
 
     const portalHtml = fs.readFileSync(path.resolve(__dirname, '../firebase-hosting/index.html'), 'utf8');
     expect(portalHtml).toContain('Open Camera &amp; Scan QR');

@@ -8,5 +8,5 @@ export const FIREBASE_CONFIG = {
 } as const;
 
 export const QR_PORTAL_BASE_URL = 'https://report-x-lab.web.app';
-export const AUTH_PORTAL_BASE_URL = 'https://report-x-77e45.web.app';
+export const AUTH_PORTAL_BASE_URL = 'https://report-x-lab.web.app';
 export const RECENT_HISTORY_MAX_ITEMS = 10;

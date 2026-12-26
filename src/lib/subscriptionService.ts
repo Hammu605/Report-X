@@ -178,7 +178,7 @@ export async function fetchVerifiedServerNowMs(): Promise<number | null> {
   }
 
   try {
-    const res = await fetch(`${QR_PORTAL_BASE_URL}/auth.html?ping=${Date.now()}`, {
+    const res = await fetch(`${QR_PORTAL_BASE_URL}/auth?ping=${Date.now()}`, {
       method: 'HEAD',
       cache: 'no-store',
     });

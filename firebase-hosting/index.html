@@ -2,48 +2,65 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Report-X — Verified Patient Lab Report</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f1f5f9; color: #0f172a; }
-    .topbar { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 20; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
-    .logo { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f1f5f9; color: #0f172a; -webkit-text-size-adjust: 100%; }
+    .topbar { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 20; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; min-width: 0; }
+    .brand-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
     .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .btn { border: 0; border-radius: 8px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .btn { border: 0; border-radius: 9px; padding: 9px 14px; min-height: 40px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
     .btn-primary { background: #1e4fc2; color: #ffffff; }
     .btn-primary:hover { background: #1e40af; }
     .btn-secondary { background: #f8fafc; color: #334155; border: 1px solid #cbd5e1; }
     .btn-secondary:hover { background: #e2e8f0; }
-    .wrap { max-width: 960px; margin: 18px auto; padding: 0 12px 36px; }
-    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); }
-    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
-    .meta label { display: block; font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600; margin-bottom: 2px; }
+    .btn-sm { padding: 6px 10px; min-height: 32px; font-size: 11.5px; }
+    .wrap { max-width: 960px; margin: 14px auto; padding: 0 10px 36px; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); }
+    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+    .meta label { display: block; font-size: 10.5px; text-transform: uppercase; color: #64748b; font-weight: 700; margin-bottom: 2px; }
     .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #ecfdf5; color: #047857; }
     .badge.pending { background: #fffbeb; color: #b45309; }
-    iframe { width: 100%; min-height: 78vh; border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff; }
-    .center { text-align: center; padding: 24px 12px; max-width: 520px; margin: 0 auto; }
+    .frame-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .frame-viewport { width: 100%; overflow-x: auto; border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff; -webkit-overflow-scrolling: touch; }
+    .frame-scaler { position: relative; width: 100%; overflow: hidden; }
+    iframe { width: 100%; min-height: 74vh; border: 0; background: #ffffff; display: block; transform-origin: top left; }
+    .center { text-align: center; padding: 20px 8px; max-width: 520px; margin: 0 auto; }
     .muted { color: #64748b; font-size: 13.5px; line-height: 1.5; }
-    .scanner-box { margin-top: 18px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px; background: #f8fafc; }
-    video { width: 100%; max-height: 340px; border-radius: 10px; background: #0f172a; object-fit: cover; display: block; }
+    .scanner-box { margin-top: 16px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; background: #f8fafc; }
+    video { width: 100%; max-height: 320px; border-radius: 10px; background: #0f172a; object-fit: cover; display: block; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; }
-    .input { flex: 1; min-width: 210px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; }
+    .input { flex: 1; min-width: 200px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 14px; min-height: 42px; }
     .err { margin-top: 10px; font-size: 12.5px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 12px; }
-    @media print { .topbar, .meta, .hide-print { display: none !important; } .wrap { margin: 0; padding: 0; max-width: none; } .card { border: 0; box-shadow: none; padding: 0; } iframe { border: 0; } }
+    .footer-link { text-align: center; margin-top: 16px; font-size: 12px; color: #64748b; }
+    .footer-link a { color: #1e4fc2; font-weight: 600; text-decoration: none; }
+    @media (max-width: 640px) {
+      .topbar { padding: 10px 12px; }
+      .brand { width: 100%; justify-content: flex-start; }
+      .actions { width: 100%; }
+      .actions > .btn, #actionBar .btn { flex: 1; min-width: 130px; font-size: 12.5px; padding: 9px 10px; }
+      .card { padding: 12px; border-radius: 12px; }
+      .wrap { margin: 10px auto; padding: 0 8px 28px; }
+      .input { font-size: 16px; width: 100%; }
+      #manualForm { flex-direction: column; }
+      #manualForm .btn { width: 100%; }
+    }
+    @media print { .topbar, .meta, .hide-print, .frame-toolbar, .footer-link { display: none !important; } .wrap { margin: 0; padding: 0; max-width: none; } .card { border: 0; box-shadow: none; padding: 0; } .frame-viewport { border: 0; } }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <div class="logo">RX</div>
-      <div>
-        <div>Report-X Patient Portal</div>
-        <div id="labSubtitle" style="font-size:11px;font-weight:500;color:#64748b;">Verified Digital Laboratory Report</div>
+      <div style="min-width:0;">
+        <div class="brand-title">Report-X Patient Portal</div>
+        <div id="labSubtitle" style="font-size:11px;font-weight:500;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Verified Digital Laboratory Report</div>
       </div>
     </div>
-    <div class="actions" style="display:flex;align-items:center;gap:8px;">
-      <a class="btn btn-secondary" href="/partner.html" style="text-decoration:none;">Partner Portal &rarr;</a>
+    <div class="actions">
       <div class="actions" id="actionBar" style="display:none;">
         <button class="btn btn-secondary" id="scanAnotherBtn" type="button">Scan QR Code</button>
         <button class="btn btn-primary" id="downloadBtn" type="button">Download PDF / Print</button>
@@ -61,7 +78,19 @@
 
     <div class="card" id="reportCard" style="display:none;">
       <div class="meta" id="metaGrid"></div>
-      <iframe id="reportFrame" title="Laboratory Report" sandbox="allow-same-origin allow-modals"></iframe>
+      <div class="frame-toolbar hide-print">
+        <span style="font-size:11.5px;color:#64748b;font-weight:600;">Report Document Preview</span>
+        <button class="btn btn-secondary btn-sm" id="toggleZoomBtn" type="button">Zoom: Fit Screen</button>
+      </div>
+      <div class="frame-viewport" id="frameViewport">
+        <div class="frame-scaler" id="frameScaler">
+          <iframe id="reportFrame" title="Laboratory Report" sandbox="allow-same-origin allow-modals"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-link hide-print">
+      Diagnostic Partner / Doctor? <a href="/partner">Open Partner Portal &rarr;</a>
     </div>
   </main>
 
@@ -72,44 +101,84 @@
       const statusCard = document.getElementById('statusCard');
       const reportCard = document.getElementById('reportCard');
       const actionBar = document.getElementById('actionBar');
-      const labSubtitle = document.getElementById('labSubtitle');
       const metaGrid = document.getElementById('metaGrid');
       const reportFrame = document.getElementById('reportFrame');
+      const frameViewport = document.getElementById('frameViewport');
+      const frameScaler = document.getElementById('frameScaler');
+      const toggleZoomBtn = document.getElementById('toggleZoomBtn');
+      const labSubtitle = document.getElementById('labSubtitle');
       const downloadBtn = document.getElementById('downloadBtn');
       const scanAnotherBtn = document.getElementById('scanAnotherBtn');
 
       let activeStream = null;
       let scanTimer = null;
+      let fitMobile = true;
 
-      function esc(v) {
-        return String(v == null ? '' : v)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#39;');
+      function fitReportFrame() {
+        if (!reportCard || reportCard.style.display === 'none') return;
+        const viewW = frameViewport.clientWidth || window.innerWidth - 36;
+        const desktopW = 794;
+        if (fitMobile && viewW < desktopW) {
+          const scale = Math.max(0.35, viewW / desktopW);
+          reportFrame.style.width = desktopW + 'px';
+          reportFrame.style.transform = 'scale(' + scale + ')';
+          let docH = 1123;
+          try {
+            const d = reportFrame.contentDocument;
+            if (d && d.documentElement) {
+              docH = Math.max(700, d.documentElement.scrollHeight, d.body ? d.body.scrollHeight : 700);
+            }
+          } catch (_) {}
+          reportFrame.style.height = docH + 'px';
+          reportFrame.style.minHeight = docH + 'px';
+          frameScaler.style.height = Math.ceil(docH * scale) + 'px';
+        } else {
+          reportFrame.style.width = viewW < desktopW ? desktopW + 'px' : '100%';
+          reportFrame.style.transform = 'none';
+          reportFrame.style.height = '76vh';
+          reportFrame.style.minHeight = '76vh';
+          frameScaler.style.height = 'auto';
+        }
       }
 
+      toggleZoomBtn.addEventListener('click', function () {
+        fitMobile = !fitMobile;
+        toggleZoomBtn.textContent = fitMobile ? 'Zoom: Fit Screen' : 'Zoom: 100% Scroll';
+        fitReportFrame();
+      });
+
+      reportFrame.addEventListener('load', fitReportFrame);
+      window.addEventListener('resize', fitReportFrame);
+
       function stopCamera() {
-        if (scanTimer) {
-          clearTimeout(scanTimer);
-          scanTimer = null;
-        }
+        if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
         if (activeStream) {
-          activeStream.getTracks().forEach(function (t) { t.stop(); });
+          activeStream.getTracks().forEach(function (t) { try { t.stop(); } catch (_) {} });
           activeStream = null;
         }
       }
 
+      function esc(val) {
+        return String(val == null ? '' : val)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
       function extractToken(raw) {
-        const clean = String(raw || '').trim();
-        if (!clean) return '';
+        const s = String(raw || '').trim();
+        if (!s) return '';
         try {
-          const u = new URL(clean);
-          const t = (u.searchParams.get('t') || '').trim();
-          if (/^[A-Za-z0-9_-]{20,64}$/.test(t)) return t;
-        } catch (e) {}
-        if (/^[A-Za-z0-9_-]{20,64}$/.test(clean)) return clean;
+          if (/^https?:\/\//i.test(s)) {
+            const u = new URL(s);
+            const t = (u.searchParams.get('t') || '').trim();
+            if (t) return t;
+          }
+        } catch (_) {}
+        const m = s.match(/[?&]t=([A-Za-z0-9_-]{20,64})/);
+        if (m) return m[1];
+        if (/^[A-Za-z0-9_-]{24,64}$/.test(s)) return s;
         return '';
       }
 
@@ -119,8 +188,8 @@
         if ('integerValue' in val) return Number(val.integerValue);
         if ('doubleValue' in val) return Number(val.doubleValue);
         if ('booleanValue' in val) return Boolean(val.booleanValue);
-        if ('timestampValue' in val) return val.timestampValue;
         if ('nullValue' in val) return null;
+        if ('timestampValue' in val) return val.timestampValue;
         if ('arrayValue' in val) return (val.arrayValue.values || []).map(decodeFirestoreValue);
         if ('mapValue' in val) {
           const out = {};
@@ -289,6 +358,7 @@
             statusCard.style.display = 'none';
             reportCard.style.display = 'block';
             actionBar.style.display = 'flex';
+            fitReportFrame();
           })
           .catch(function (err) {
             try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}

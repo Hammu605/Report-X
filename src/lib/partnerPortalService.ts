@@ -74,7 +74,7 @@ export function derivePartnerCode(labUid: string, refererId: string): string {
 }
 
 export function getPartnerPortalUrl(partnerCode: string): string {
-  return `${AUTH_PORTAL_BASE_URL}/partner.html?code=${encodeURIComponent(partnerCode)}`;
+  return `${AUTH_PORTAL_BASE_URL}/partner?code=${encodeURIComponent(partnerCode)}`;
 }
 
 export async function sha256Hex(raw: string): Promise<string> {

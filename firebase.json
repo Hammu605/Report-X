@@ -4,7 +4,12 @@
   },
   "hosting": {
     "public": "firebase-hosting",
+    "cleanUrls": true,
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "rewrites": [
+      { "source": "/partner", "destination": "/partner.html" },
+      { "source": "/auth", "destination": "/auth.html" }
+    ],
     "headers": [
       {
         "source": "/auth.html",

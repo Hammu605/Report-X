@@ -449,7 +449,7 @@ export default function RefererEditorModal({
                   />
                 </div>
                 <div className="text-[11px] text-indigo-800">
-                  Partner logs in at <strong>{AUTH_PORTAL_BASE_URL}/partner.html</strong> using their Partner Code
+                  Partner logs in at <strong>{AUTH_PORTAL_BASE_URL}/partner</strong> using their Partner Code
                   {previewPartnerCode ? ` (${previewPartnerCode})` : ' (generated after saving)'} + this passcode.
                 </div>
               </div>

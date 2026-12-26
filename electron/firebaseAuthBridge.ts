@@ -158,7 +158,7 @@ export function signInWithGoogleDesktop(timeoutMs = 180_000): Promise<GoogleAuth
         reject(new Error('Could not bind local Google Auth callback port.'));
         return;
       }
-      const authUrl = `${AUTH_PORTAL_BASE_URL}/auth.html?port=${addr.port}&state=${expectedState}`;
+      const authUrl = `${AUTH_PORTAL_BASE_URL}/auth?port=${addr.port}&state=${expectedState}`;
       shell.openExternal(authUrl).catch((err) => {
         if (!settled) {
           settled = true;

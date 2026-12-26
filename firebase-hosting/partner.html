@@ -2,37 +2,54 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Report-X Partner Booking &amp; Report Portal</title>
   <style>
     :root { --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b; --primary: #2563eb; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
-    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); -webkit-text-size-adjust: 100%; }
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; position: sticky; top: 0; z-index: 20; }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
-    .logo { width: 32px; height: 32px; border-radius: 8px; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 13px; }
-    .wrap { max-width: 1120px; margin: 20px auto; padding: 0 16px 48px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); margin-bottom: 16px; }
-    .btn { border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 8px; padding: 8px 14px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+    .logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; display: grid; place-items: center; font-size: 13px; flex-shrink: 0; }
+    .wrap { max-width: 1120px; margin: 16px auto; padding: 0 12px 48px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); margin-bottom: 14px; }
+    .btn { border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 9px; padding: 9px 14px; min-height: 40px; font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
     .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
     .btn-primary:hover { background: #1d4ed8; }
     .btn:disabled { opacity: .55; cursor: not-allowed; }
-    .input, select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
+    .input, select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; min-height: 40px; font-size: 13.5px; font-family: inherit; background: #fff; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-    .nav-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-    .tab { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: #fff; font-size: 12px; font-weight: 600; color: #475569; cursor: pointer; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .nav-tabs { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; max-width: 100%; }
+    .nav-tabs::-webkit-scrollbar { display: none; }
+    .tab { padding: 8px 14px; min-height: 38px; white-space: nowrap; flex-shrink: 0; border-radius: 9px; border: 1px solid var(--border); background: #fff; font-size: 12.5px; font-weight: 600; color: #475569; cursor: pointer; }
     .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
     .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .pill-green { background: #dcfce7; color: #166534; }
     .pill-amber { background: #fef3c7; color: #92400e; }
     .pill-blue { background: #dbeafe; color: #1e40af; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #f1f5f9; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
     th { font-size: 11px; text-transform: uppercase; color: var(--muted); background: #f8fafc; }
-    .err { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 9px 12px; font-size: 12px; margin-bottom: 12px; }
-    .ok { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 9px 12px; font-size: 12px; margin-bottom: 12px; }
-    iframe { width: 100%; height: 74vh; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+    .err { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 9px; padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
+    .ok { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 9px; padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
+    .frame-viewport { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; -webkit-overflow-scrolling: touch; }
+    .frame-scaler { position: relative; width: 100%; overflow: hidden; }
+    iframe { width: 100%; min-height: 70vh; border: 0; background: #fff; display: block; transform-origin: top left; }
+    @media (max-width: 680px) {
+      .wrap { margin: 10px auto; padding: 0 8px 36px; }
+      .card { padding: 13px; border-radius: 12px; }
+      .input, select, textarea { font-size: 16px; }
+      .nav-tabs { width: 100%; }
+      .mobile-stack { flex-direction: column !important; align-items: stretch !important; }
+      .mobile-stack > * { width: 100% !important; max-width: none !important; }
+      table.resp-table thead { display: none; }
+      table.resp-table, table.resp-table tbody, table.resp-table tr, table.resp-table td { display: block; width: 100%; }
+      table.resp-table tr { border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: #fff; }
+      table.resp-table td { border-bottom: 1px solid #f1f5f9; padding: 6px 4px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; text-align: right; }
+      table.resp-table td:last-child { border-bottom: 0; }
+      table.resp-table td::before { content: attr(data-label); font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); text-align: left; flex-shrink: 0; }
+    }
   </style>
 </head>
 <body>
@@ -45,14 +62,13 @@
       </div>
     </div>
     <div id="topActions" style="display:flex;align-items:center;gap:8px;">
-      <a class="btn" href="/index.html">&larr; Patient QR Portal</a>
+      <a class="btn" href="/">&larr; Patient QR Portal</a>
       <button class="btn" id="logoutBtn" style="display:none;" type="button">Sign Out</button>
     </div>
   </header>
 
   <main class="wrap">
-    <!-- Login View -->
-    <div id="loginView" class="card" style="max-width:440px;margin:40px auto;">
+    <div id="loginView" class="card" style="max-width:440px;margin:28px auto;">
       <h2 style="margin:0 0 6px;font-size:19px;">Partner Sign In</h2>
       <p style="margin:0 0 16px;font-size:12.5px;color:var(--muted);">
         Enter the Partner Code and Access Passcode issued by your partner diagnostic laboratory.
@@ -67,13 +83,12 @@
           <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Portal Access Passcode *</label>
           <input class="input" id="passcodeInput" type="password" placeholder="Enter your passcode" required />
         </div>
-        <button class="btn btn-primary" type="submit" style="justify-content:center;padding:10px;">
+        <button class="btn btn-primary" type="submit" style="justify-content:center;padding:11px;">
           Sign In to Partner Portal
         </button>
       </form>
     </div>
 
-    <!-- Authenticated App View -->
     <div id="appView" style="display:none;">
       <div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
         <div>
@@ -92,7 +107,6 @@
       <div id="appErr" class="err" style="display:none;"></div>
       <div id="appOk" class="ok" style="display:none;"></div>
 
-      <!-- Tab: Dashboard -->
       <section id="tab-dashboard">
         <div class="grid-3">
           <div class="card">
@@ -110,7 +124,6 @@
         </div>
       </section>
 
-      <!-- Tab: Book a Test -->
       <section id="tab-book" style="display:none;">
         <div class="card">
           <h3 style="margin:0 0 12px;font-size:16px;">Book a Test &amp; Submit Sample Barcodes</h3>
@@ -148,7 +161,7 @@
             <div>
               <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Select Tests &amp; Assign Tube Barcodes</label>
               <input class="input" id="testFilter" placeholder="Search test code or name..." style="margin-bottom:8px;" />
-              <div id="catalogGrid" style="max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px;"></div>
+              <div id="catalogGrid" style="max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:6px;"></div>
             </div>
 
             <div id="selectedTestsWrap" style="display:none;">
@@ -156,23 +169,22 @@
               <div id="selectedBarcodesList" style="display:flex;flex-direction:column;gap:8px;"></div>
             </div>
 
-            <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);padding-top:12px;">
-              <div style="font-size:13px;font-weight:700;" id="bookingTotalLabel">Total Payable: &#8377;0.00</div>
+            <div class="mobile-stack" style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--border);padding-top:12px;">
+              <div style="font-size:14px;font-weight:700;" id="bookingTotalLabel">Total Payable: &#8377;0.00</div>
               <button class="btn btn-primary" type="submit" id="submitBookingBtn">Submit Partner Booking</button>
             </div>
           </form>
         </div>
       </section>
 
-      <!-- Tab: My Bookings & Reports -->
       <section id="tab-bookings" style="display:none;">
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
             <h3 style="margin:0;font-size:16px;">My Bookings &amp; Patient Reports</h3>
             <button class="btn" id="refreshBookingsBtn" type="button">Refresh</button>
           </div>
-          <div style="overflow:auto;">
-            <table>
+          <div>
+            <table class="resp-table">
               <thead>
                 <tr><th>Booking</th><th>Patient</th><th>Tests &amp; Barcodes</th><th>Status</th><th>Report Actions</th></tr>
               </thead>
@@ -182,9 +194,9 @@
         </div>
 
         <div class="card" id="reportViewerCard" style="display:none;">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+          <div class="mobile-stack" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
             <strong id="viewerTitle">Patient Report Viewer</strong>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <div class="mobile-stack" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
               <select id="lhModeSelect" style="width:auto;">
                 <option value="lab">Lab Letterhead</option>
                 <option value="partner">My Partner Letterhead</option>
@@ -195,18 +207,21 @@
               <button class="btn" id="closeViewerBtn" type="button">Close</button>
             </div>
           </div>
-          <iframe id="partnerReportFrame" title="Report Viewer"></iframe>
+          <div class="frame-viewport" id="partnerFrameViewport">
+            <div class="frame-scaler" id="partnerFrameScaler">
+              <iframe id="partnerReportFrame" title="Report Viewer"></iframe>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- Tab: Cost Estimation -->
       <section id="tab-estimate" style="display:none;">
         <div class="card">
           <h3 style="margin:0 0 8px;font-size:16px;">Partner Margin &amp; Cost Estimation</h3>
           <p style="margin:0 0 12px;font-size:12px;color:var(--muted);">Compare patient MRP vs your Partner Price and margin across all available tests.</p>
           <input class="input" id="estSearch" placeholder="Search catalogue tests..." style="margin-bottom:10px;" />
-          <div style="overflow:auto;max-height:420px;">
-            <table>
+          <div style="overflow:auto;max-height:480px;">
+            <table class="resp-table">
               <thead><tr><th>Code</th><th>Test Name</th><th>Category</th><th>MRP</th><th>Your Price</th><th>Margin</th></tr></thead>
               <tbody id="estBody"></tbody>
             </table>
@@ -228,6 +243,39 @@
           .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
       function money(n) { return '\u20B9' + (Number(n) || 0).toFixed(2); }
+
+      function fitPartnerViewerFrame() {
+        var card = el('reportViewerCard');
+        if (!card || card.style.display === 'none') return;
+        var vp = el('partnerFrameViewport');
+        var sc = el('partnerFrameScaler');
+        var fr = el('partnerReportFrame');
+        var viewW = vp.clientWidth || window.innerWidth - 36;
+        var desktopW = 794;
+        if (viewW < desktopW) {
+          var scale = Math.max(0.35, viewW / desktopW);
+          fr.style.width = desktopW + 'px';
+          fr.style.transform = 'scale(' + scale + ')';
+          var docH = 1123;
+          try {
+            var d = fr.contentDocument;
+            if (d && d.documentElement) {
+              docH = Math.max(700, d.documentElement.scrollHeight, d.body ? d.body.scrollHeight : 700);
+            }
+          } catch (_) {}
+          fr.style.height = docH + 'px';
+          fr.style.minHeight = docH + 'px';
+          sc.style.height = Math.ceil(docH * scale) + 'px';
+        } else {
+          fr.style.width = '100%';
+          fr.style.transform = 'none';
+          fr.style.height = '72vh';
+          fr.style.minHeight = '72vh';
+          sc.style.height = 'auto';
+        }
+      }
+      el('partnerReportFrame').addEventListener('load', fitPartnerViewerFrame);
+      window.addEventListener('resize', fitPartnerViewerFrame);
 
       function decodeVal(v) {
         if (!v || typeof v !== 'object') return null;
@@ -317,11 +365,11 @@
             ? '<button class="btn btn-primary" data-view-token="' + esc(b.reportToken) + '" data-patient="' + esc(b.patientName) + '">View / Print Report</button>'
             : '<span style="color:#94a3b8;font-size:11px;">Awaiting Lab Confirmation</span>';
           return '<tr>' +
-            '<td><strong>' + esc(b.bookingCode) + '</strong><div style="font-size:11px;color:#64748b;">' + esc((b.createdAtIso || '').slice(0, 10)) + '</div></td>' +
-            '<td><strong>' + esc(b.patientName) + '</strong><div style="font-size:11px;color:#64748b;">' + esc(b.age) + ' ' + esc(b.ageUnit) + ' / ' + esc(b.gender) + '</div></td>' +
-            '<td>' + itemsTxt + '</td>' +
-            '<td><span class="pill ' + pillClass + '">' + esc(b.status) + '</span>' + (b.uid ? '<div style="font-size:10px;color:#64748b;">#' + esc(b.uid) + '</div>' : '') + '</td>' +
-            '<td>' + reportAction + '</td>' +
+            '<td data-label="Booking"><strong>' + esc(b.bookingCode) + '</strong><div style="font-size:11px;color:#64748b;">' + esc((b.createdAtIso || '').slice(0, 10)) + '</div></td>' +
+            '<td data-label="Patient"><strong>' + esc(b.patientName) + '</strong><div style="font-size:11px;color:#64748b;">' + esc(b.age) + ' ' + esc(b.ageUnit) + ' / ' + esc(b.gender) + '</div></td>' +
+            '<td data-label="Tests">' + itemsTxt + '</td>' +
+            '<td data-label="Status"><span class="pill ' + pillClass + '">' + esc(b.status) + '</span>' + (b.uid ? '<div style="font-size:10px;color:#64748b;">#' + esc(b.uid) + '</div>' : '') + '</td>' +
+            '<td data-label="Report">' + reportAction + '</td>' +
           '</tr>';
         }).join('');
 
@@ -354,6 +402,7 @@
         lhSelect.innerHTML += '<option value="plain">No Letterhead</option>';
         applyViewerLetterhead('lab');
         el('reportViewerCard').style.display = 'block';
+        fitPartnerViewerFrame();
       }
 
       function applyViewerLetterhead(mode) {
@@ -380,12 +429,12 @@
         });
         el('catalogGrid').innerHTML = items.slice(0, 60).map(function (g) {
           var chosen = state.selected.some(function (s) { return s.id === g.id; });
-          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #f1f5f9;">' +
-            '<div><strong style="font-size:12px;">' + esc(g.code) + '</strong> — ' + esc(g.name) + ' <span style="font-size:11px;color:#64748b;">(' + esc(g.sampleType) + ')</span></div>' +
-            '<div style="display:flex;align-items:center;gap:8px;">' +
+          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #f1f5f9;gap:8px;">' +
+            '<div style="min-width:0;"><strong style="font-size:12px;">' + esc(g.code) + '</strong> — <span style="font-size:12.5px;">' + esc(g.name) + '</span> <span style="font-size:11px;color:#64748b;">(' + esc(g.sampleType) + ')</span></div>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
               '<span style="font-size:12px;font-weight:700;color:#1d4ed8;">' + money(g.effectivePrice) + '</span>' +
               (g.effectivePrice < g.mrp ? '<span style="font-size:10px;text-decoration:line-through;color:#94a3b8;">' + money(g.mrp) + '</span>' : '') +
-              '<button type="button" class="btn" data-toggle-id="' + esc(g.id) + '">' + (chosen ? 'Remove' : 'Add') + '</button>' +
+              '<button type="button" class="btn" style="padding:6px 10px;min-height:34px;" data-toggle-id="' + esc(g.id) + '">' + (chosen ? 'Remove' : 'Add') + '</button>' +
             '</div>' +
           '</div>';
         }).join('');
@@ -415,8 +464,8 @@
         }
         wrap.style.display = 'block';
         list.innerHTML = state.selected.map(function (s, idx) {
-          return '<div style="display:flex;gap:8px;align-items:center;">' +
-            '<span style="flex:1;font-size:12px;font-weight:600;">' + esc(s.name) + ' (' + esc(s.sampleType) + ')</span>' +
+          return '<div class="mobile-stack" style="display:flex;gap:8px;align-items:center;">' +
+            '<span style="flex:1;font-size:12.5px;font-weight:600;">' + esc(s.name) + ' (' + esc(s.sampleType) + ')</span>' +
             '<input class="input" style="max-width:240px;" data-bc-idx="' + idx + '" value="' + esc(s.sampleBarcode) + '" placeholder="Tube Barcode *" required />' +
           '</div>';
         }).join('');
@@ -439,7 +488,7 @@
         el('estBody').innerHTML = rows.slice(0, 120).map(function (g) {
           var margin = Math.max(0, (g.mrp || 0) - (g.effectivePrice || 0));
           var pct = g.mrp > 0 ? Math.round((margin / g.mrp) * 100) : 0;
-          return '<tr><td><code>' + esc(g.code) + '</code></td><td><strong>' + esc(g.name) + '</strong></td><td>' + esc(g.category) + '</td><td>' + money(g.mrp) + '</td><td style="font-weight:700;color:#1d4ed8;">' + money(g.effectivePrice) + '</td><td style="color:#15803d;font-weight:700;">' + money(margin) + ' (' + pct + '%)</td></tr>';
+          return '<tr><td data-label="Code"><code>' + esc(g.code) + '</code></td><td data-label="Test"><strong>' + esc(g.name) + '</strong></td><td data-label="Category">' + esc(g.category) + '</td><td data-label="MRP">' + money(g.mrp) + '</td><td data-label="Your Price" style="font-weight:700;color:#1d4ed8;">' + money(g.effectivePrice) + '</td><td data-label="Margin" style="color:#15803d;font-weight:700;">' + money(margin) + ' (' + pct + '%)</td></tr>';
         }).join('');
       }
 

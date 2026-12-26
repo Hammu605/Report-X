@@ -90,7 +90,7 @@ export function fetchTrustedServerTimeMs(): Promise<number | null> {
       req.end();
     });
 
-  return probeUrl('https://report-x-77e45.web.app/auth.html').then((ms) =>
+  return probeUrl('https://report-x-lab.web.app/auth').then((ms) =>
     ms != null ? ms : probeUrl('https://www.google.com/generate_204'),
   );
 }
