@@ -41,6 +41,7 @@ import type {
   LabSettings,
   PaymentMode,
   PrintLayoutMode,
+  Referer,
   TestGroup,
   TestPackage,
   VisitDetail,
@@ -51,6 +52,7 @@ interface PatientDetailPageProps {
   onBack: () => void;
   onFillReport: (visitId: string) => void;
   onOpenVisit: (visitId: string) => void;
+  initialPreviewKind?: PreviewKind | null;
 }
 
 export default function PatientDetailPage({
@@ -58,17 +60,25 @@ export default function PatientDetailPage({
   onBack,
   onFillReport,
   onOpenVisit,
+  initialPreviewKind = null,
 }: PatientDetailPageProps) {
   const [detail, setDetail] = useState<VisitDetail | null>(null);
   const [settings, setSettings] = useState<LabSettings | null>(null);
   const [groups, setGroups] = useState<TestGroup[]>([]);
   const [packages, setPackages] = useState<TestPackage[]>([]);
+  const [referers, setReferers] = useState<Referer[]>([]);
   const [moreDetails, setMoreDetails] = useState(false);
   const [expandedTests, setExpandedTests] = useState<Record<string, boolean>>({});
   const [orderMenuId, setOrderMenuId] = useState<string | null>(null);
   const [saveDefaultLayout, setSaveDefaultLayout] = useState(false);
 
-  const [previewKind, setPreviewKind] = useState<PreviewKind | null>(null);
+  const [previewKind, setPreviewKind] = useState<PreviewKind | null>(initialPreviewKind);
+
+  useEffect(() => {
+    if (initialPreviewKind) {
+      setPreviewKind(initialPreviewKind);
+    }
+  }, [initialPreviewKind, visitId]);
   const [singleTestId, setSingleTestId] = useState<string | undefined>(undefined);
 
   const [payModal, setPayModal] = useState(false);
@@ -89,17 +99,19 @@ export default function PatientDetailPage({
 
   const load = async () => {
     try {
-      const [d, s, g, pkgs, logs] = await Promise.all([
+      const [d, s, g, pkgs, refs, logs] = await Promise.all([
         labApi.getPatientDetail(visitId),
         labApi.getSettings(),
         labApi.listTestGroups(),
         labApi.listPackages(),
+        labApi.listReferers(),
         labApi.listAuditLogs({ entityId: visitId, limit: 25 }),
       ]);
       setDetail(d);
       setSettings(s);
       setGroups(g.filter((x) => x.active));
       setPackages(pkgs.filter((x) => x.active));
+      setReferers(refs);
       setAuditLogs(logs);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load visit');
@@ -172,11 +184,17 @@ export default function PatientDetailPage({
     setDetail(updated);
   };
 
+  const visitReferer = detail.refererId
+    ? referers.find((r) => r.id === detail.refererId) ?? null
+    : null;
+  const hideRefererName = visitReferer?.showNameInReport === false;
+
   const handleDownloadAll = async () => {
     const html = buildReportPrintHtml(detail, settings, {
       letterhead: settings.letterheadDefault,
       showSignature: settings.showSignatureDefault,
       layout: detail.printMode,
+      hideRefererName,
     });
     const res = await labApi.exportPdf(
       html,
@@ -190,10 +208,19 @@ export default function PatientDetailPage({
       letterhead: settings.letterheadDefault,
       showSignature: settings.showSignatureDefault,
       layout: detail.printMode,
+      hideRefererName,
     });
     const msg = buildWhatsAppReportMessage(
       { title: p.title, fullName: p.fullName, uid: p.uid, invoiceNo: detail.invoiceNo },
       settings.labName,
+      settings.shareTemplatesJson,
+      {
+        reportToken: detail.reportToken,
+        tests: detail.visitTests.map((vt) => vt.groupName).join(', '),
+        total: String(detail.total),
+        paid: String(detail.paidAmount),
+        balance: String(detail.balance),
+      },
     );
     const res = await labApi.shareWhatsApp(
       p.mobile,
@@ -1152,6 +1179,7 @@ export default function PatientDetailPage({
           kind={previewKind}
           detail={detail}
           settings={settings}
+          visitReferer={visitReferer}
           singleTestId={singleTestId}
           onVisitUpdated={(updated) => setDetail(updated)}
           onSettingsChange={(next) => setSettings(next)}

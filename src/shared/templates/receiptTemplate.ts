@@ -1,4 +1,5 @@
 import { renderCode128Svg, renderQrSvg } from '../codes';
+import { formatRupeesInWords } from '../partnerPricing';
 import { buildGenericUpiUri, DEFAULT_ACCEPTED_PAYMENT_METHODS } from '../subscriptionHelpers';
 import type { LabSettings, ReceiptFormat, VisitDetail } from '../types';
 import { esc, formatDateTime, formatMoney, parseInvoiceHeader } from './helpers';
@@ -68,14 +69,14 @@ export function buildReceiptPrintHtml(
       <div style="border-bottom:1.5px solid #0f172a;padding:${invoiceHeaderCfg.headerPaddingMm}mm;margin-bottom:8px;min-height:${invoiceHeaderCfg.headerHeightCm}cm;display:flex;flex-direction:${invoiceHeaderCfg.logoSide === 'right' ? 'row-reverse' : 'row'};align-items:center;justify-content:space-between;gap:10px;">
         ${
           invoiceHeaderCfg.logoImageDataUrl
-            ? `<img src="${esc(invoiceHeaderCfg.logoImageDataUrl)}" alt="Logo" style="max-height:64px;max-width:120px;object-fit:contain;" />`
+            ? `<img src="${esc(invoiceHeaderCfg.logoImageDataUrl)}" alt="Logo" style="max-height:${Math.round(Math.max(1.2, invoiceHeaderCfg.headerHeightCm) * 34)}px;max-width:190px;width:auto;object-fit:contain;" />`
             : ''
         }
         <div style="flex:1;">
           ${invoiceHeaderCfg.headerTexts
             .map(
               (line) =>
-                `<div style="font-size:${line.fontSizePx}px;font-weight:${line.bold ? 700 : 400};font-style:${line.italic ? 'italic' : 'normal'};text-decoration:${line.underline ? 'underline' : 'none'};text-align:${line.align};color:${esc(line.color)};line-height:1.35;">${esc(line.text)}</div>`,
+                `<div style="font-size:${line.fontSizePx}px;${line.fontFamily ? `font-family:${esc(line.fontFamily.replace(/['"]/g, ''))};` : ''}font-weight:${line.bold ? 700 : 400};font-style:${line.italic ? 'italic' : 'normal'};text-decoration:${line.underline ? 'underline' : 'none'};text-align:${line.align};color:${esc(line.color)};line-height:1.28;">${esc(line.text)}</div>`,
             )
             .join('')}
           <div style="margin-top:4px;font-weight:700;letter-spacing:0.6px;font-size:0.9em;text-align:center;">CASH RECEIPT / BILL (${format.toUpperCase()})</div>
@@ -195,6 +196,7 @@ export function buildReceiptPrintHtml(
     ${taxRowsHtml}
     <div style="display:flex;justify-content:space-between;font-weight:800;font-size:1.1em;"><span>Net Payable</span><span>${formatMoney(detail.total)}</span></div>
     ${paymentsRows}
+    ${detail.paidAmount > 0 ? `<div style="display:flex;justify-content:space-between;font-size:0.85em;color:#334155;"><span>Amount Paid (In Words)</span><span style="font-weight:600;text-align:right;">${esc(formatRupeesInWords(detail.paidAmount))}</span></div>` : ''}
     <div style="display:flex;justify-content:space-between;font-weight:700;color:${overpaid > 0 ? '#d97706' : detail.balance > 0 ? '#dc2626' : '#16a34a'};border-top:1px dashed #cbd5e1;padding-top:4px;">
       <span>${overpaid > 0 ? 'Refund Due to Patient' : 'Balance Due'}</span><span>${formatMoney(overpaid > 0 ? overpaid : detail.balance)}</span>
     </div>

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Phone, Plus, Receipt, Search, Trash2, User, X } from 'lucide-react';
+import { ArrowLeft, Phone, Plus, Printer, Receipt, RotateCcw, Search, Trash2, User, X } from 'lucide-react';
 import RecentComboboxInput from '../components/RecentComboboxInput';
 import { labApi } from '../lib/api';
 import { clampVisitDiscount } from '../lib/clinicalHelpers';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR, toLocalDateTimeInputValue } from '../lib/format';
+import { getRefererPricingConfig, resolvePartnerLinePrice } from '../shared/partnerPricing';
 import { PAYMENT_MODE_OPTIONS } from '../shared/subscriptionHelpers';
 import { calculateVisitTotals } from '../shared/calculations';
 import type {
@@ -20,7 +21,7 @@ import type {
 
 interface RegistrationPageProps {
   onBack: () => void;
-  onRegistered: (visitId: string) => void;
+  onRegistered: (visitId: string, opts?: { autoPrintReceipt?: boolean }) => void;
   initialHomeCollection?: boolean;
 }
 
@@ -32,6 +33,7 @@ interface SelectedLine {
   name: string;
   mrp: number;
   partnerPrice: number;
+  unitPriceOverride?: number;
   itemDiscount: number;
 }
 
@@ -161,16 +163,30 @@ export default function RegistrationPage({
     });
   };
 
+  const activeReferer = useMemo(
+    () => referers.find((r) => r.id === refererId) ?? null,
+    [referers, refererId],
+  );
+  const refererPricing = useMemo(() => getRefererPricingConfig(activeReferer), [activeReferer]);
+
   const totals = useMemo(() => {
-    const billingInputs = selectedLines.map((l) => ({
-      unitPrice: partnerPrice && l.partnerPrice > 0 ? l.partnerPrice : l.mrp,
-      itemDiscount: l.itemDiscount,
-    }));
+    const billingInputs = selectedLines.map((l) => {
+      const resolved = resolvePartnerLinePrice(
+        l.mrp,
+        l.partnerPrice,
+        partnerPrice,
+        refererPricing.discountPercent,
+      );
+      return {
+        unitPrice: l.unitPriceOverride !== undefined ? l.unitPriceOverride : resolved.unitPrice,
+        itemDiscount: l.itemDiscount,
+      };
+    });
     const taxConfig = settings?.taxEnabled
       ? { taxMode: settings.taxMode, taxPercent: settings.gstPercent }
       : undefined;
     return calculateVisitTotals(billingInputs, visitDiscount, payments, taxConfig);
-  }, [selectedLines, partnerPrice, visitDiscount, payments, settings]);
+  }, [selectedLines, partnerPrice, refererPricing.discountPercent, visitDiscount, payments, settings]);
 
   useEffect(() => {
     const clamped = clampVisitDiscount(visitDiscount, totals.subtotal, totals.itemDiscounts);
@@ -196,7 +212,45 @@ export default function RegistrationPage({
     return packages.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q));
   }, [packages, pickerSearch]);
 
-  const handleSubmit = async () => {
+  const resetForm = () => {
+    setExistingPatientId(undefined);
+    setLinkedPatientLabel('');
+    setTitle('Mr.');
+    setFullName('');
+    setAge('');
+    setAgeUnit('Years');
+    setGender('Male');
+    setMobile('');
+    setEmail('');
+    setRefererId('');
+    setRefererInput('SELF');
+    setDoctorName('');
+    setCareOf('');
+    setAddress('');
+    setPartnerPrice(false);
+    setSelectedLines([]);
+    setVisitDiscount(0);
+    setPayments([{ amount: 0, mode: 'Cash' }]);
+    setError(null);
+  };
+
+  const applyRefererSelection = (found: Referer | null, displayText: string) => {
+    setRefererId(found ? found.id : '');
+    setRefererInput(found ? found.name : displayText);
+    if (found) {
+      const cfg = getRefererPricingConfig(found);
+      setPartnerPrice(cfg.autoEnablePartnerPrice);
+      setSelectedLines((prev) => prev.map((x) => ({ ...x, unitPriceOverride: undefined })));
+      if (!doctorName.trim() || referers.some((r) => r.name === doctorName.trim())) {
+        setDoctorName(found.name);
+      }
+    } else if (!displayText.trim() || displayText.trim().toUpperCase() === 'SELF') {
+      setPartnerPrice(false);
+      setSelectedLines((prev) => prev.map((x) => ({ ...x, unitPriceOverride: undefined })));
+    }
+  };
+
+  const handleSubmit = async (autoPrintReceipt = false) => {
     setError(null);
     if (!fullName.trim()) {
       setError('Patient Full Name is required.');
@@ -243,12 +297,17 @@ export default function RegistrationPage({
         collectionSlot: collectionSlot.trim(),
         collectionAddress: (collectionAddress || address).trim(),
         visitDate: normalizedVisitDate,
-        items: selectedLines.map((l) => ({ kind: l.kind, id: l.id, itemDiscount: l.itemDiscount })),
+        items: selectedLines.map((l) => ({
+          kind: l.kind,
+          id: l.id,
+          itemDiscount: l.itemDiscount,
+          unitPriceOverride: l.unitPriceOverride,
+        })),
         visitDiscount,
         payments: payments.filter((p) => p.amount > 0),
       });
       scheduleBackgroundSync();
-      onRegistered(detail.id);
+      onRegistered(detail.id, { autoPrintReceipt });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Registration failed.');
     } finally {
@@ -423,32 +482,44 @@ export default function RegistrationPage({
                 <RecentComboboxInput
                   value={refererInput}
                   onChange={(txt) => {
-                    const matched = referers.find((r) => r.name.toLowerCase() === txt.trim().toLowerCase());
-                    setRefererId(matched ? matched.id : '');
-                    setRefererInput(txt);
+                    const matched = referers.find((r) => r.name.toLowerCase() === txt.trim().toLowerCase()) ?? null;
+                    applyRefererSelection(matched, txt);
                   }}
                   defaultOption={{ label: 'SELF', value: 'SELF' }}
-                  extraOptions={referers.map((r) => ({ label: r.name, value: r.id, subLabel: r.clinic }))}
+                  extraOptions={referers.map((r) => ({
+                    label: r.name,
+                    value: r.id,
+                    subLabel: [r.refererType || 'Doctor', r.clinic].filter(Boolean).join(' • '),
+                  }))}
                   onSelectExtra={(id) => {
-                    setRefererId(id);
-                    const found = referers.find((r) => r.id === id);
-                    setRefererInput(found ? found.name : 'SELF');
+                    const found = referers.find((r) => r.id === id) ?? null;
+                    applyRefererSelection(found, found?.name ?? 'SELF');
                   }}
                   recentItems={recentReferers}
                   recentHeading="Recent Referrals (Max 10)"
-                  placeholder="SELF or type Doctor / Lab name..."
+                  placeholder="SELF or type Doctor / Partner name..."
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 mb-3">
               <div className="sm:col-span-3 flex flex-col justify-end">
-                <label className="block text-xs font-medium text-slate-600 mb-1">Partner Price</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Partner Price
+                  {partnerPrice && refererPricing.discountPercent > 0 && (
+                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                      {refererPricing.discountPercent}% off
+                    </span>
+                  )}
+                </label>
                 <label className="inline-flex items-center gap-2 py-2 text-sm text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={partnerPrice}
-                    onChange={(e) => setPartnerPrice(e.target.checked)}
+                    onChange={(e) => {
+                      setPartnerPrice(e.target.checked);
+                      setSelectedLines((prev) => prev.map((x) => ({ ...x, unitPriceOverride: undefined })));
+                    }}
                     className="rounded border-slate-300"
                   />
                   {partnerPrice ? 'Yes' : 'No'}
@@ -536,7 +607,7 @@ export default function RegistrationPage({
                     <th className="pb-2 w-8">#</th>
                     <th className="pb-2">CODE</th>
                     <th className="pb-2">TEST / PACKAGE</th>
-                    <th className="pb-2 text-right">MRP</th>
+                    <th className="pb-2 text-right w-28">PRICE (₹)</th>
                     <th className="pb-2 text-right w-24">DISC (₹)</th>
                     <th className="pb-2 text-right">NET</th>
                     <th className="pb-2 text-right w-12">ACTION</th>
@@ -544,7 +615,13 @@ export default function RegistrationPage({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {selectedLines.map((line, idx) => {
-                    const price = partnerPrice && line.partnerPrice > 0 ? line.partnerPrice : line.mrp;
+                    const resolved = resolvePartnerLinePrice(
+                      line.mrp,
+                      line.partnerPrice,
+                      partnerPrice,
+                      refererPricing.discountPercent,
+                    );
+                    const price = line.unitPriceOverride !== undefined ? line.unitPriceOverride : resolved.unitPrice;
                     const net = Math.max(0, price - line.itemDiscount);
                     return (
                       <tr key={line.key}>
@@ -553,10 +630,38 @@ export default function RegistrationPage({
                         <td className="py-2.5 font-medium text-slate-800">
                           {line.name}
                           {line.kind === 'package' && (
-                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">PKG</span>
+                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">Package</span>
+                          )}
+                          {resolved.discountBadgeLabel && line.unitPriceOverride === undefined && (
+                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+                              {resolved.discountBadgeLabel}
+                            </span>
                           )}
                         </td>
-                        <td className="py-2.5 text-right text-slate-700">{formatCurrencyINR(price)}</td>
+                        <td className="py-2.5 text-right">
+                          <input
+                            type="number"
+                            min={0}
+                            step="1"
+                            value={price}
+                            onChange={(e) => {
+                              const nextPrice = Math.max(0, Number(e.target.value) || 0);
+                              setSelectedLines((prev) =>
+                                prev.map((x) =>
+                                  x.key === line.key
+                                    ? {
+                                        ...x,
+                                        unitPriceOverride: nextPrice,
+                                        itemDiscount: Math.min(x.itemDiscount, nextPrice),
+                                      }
+                                    : x,
+                                ),
+                              );
+                            }}
+                            className="w-24 px-2 py-1 border border-slate-200 rounded text-right text-xs font-medium bg-white"
+                            title="Editable unit price for this bill"
+                          />
+                        </td>
                         <td className="py-2.5 text-right">
                           <input
                             type="number"
@@ -700,14 +805,40 @@ export default function RegistrationPage({
               </div>
             </div>
 
-            <div className="mt-5 flex justify-end">
-              <button
-                onClick={handleSubmit}
-                disabled={submitting}
-                className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-medium px-6 py-2.5 rounded-lg text-sm shadow-sm"
-              >
-                {submitting ? 'Saving...' : 'Complete Registration'}
-              </button>
+            <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slate-600">
+                Tests: <strong>{selectedLines.length}</strong> • Total: <strong>{formatCurrencyINR(totals.total)}</strong> •{' '}
+                Balance:{' '}
+                <strong className={totals.balance > 0 ? 'text-rose-600' : 'text-emerald-600'}>
+                  {formatCurrencyINR(totals.balance)} ({totals.balance > 0 ? 'Unpaid' : 'Paid'})
+                </strong>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  disabled={submitting}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSubmit(true)}
+                  disabled={submitting}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 disabled:opacity-60 text-blue-700 font-semibold text-xs"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Save &amp; Print
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSubmit(false)}
+                  disabled={submitting}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold px-6 py-2.5 rounded-lg text-sm shadow-sm"
+                >
+                  {submitting ? 'Saving...' : 'Save Registration'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -751,7 +882,12 @@ export default function RegistrationPage({
             {pickerTab === 'groups' &&
               filteredGroups.map((g) => {
                 const chosen = selectedLines.some((l) => l.key === `group:${g.id}`);
-                const price = partnerPrice && g.partnerPrice > 0 ? g.partnerPrice : g.mrp;
+                const resolved = resolvePartnerLinePrice(
+                  g.mrp,
+                  g.partnerPrice,
+                  partnerPrice,
+                  refererPricing.discountPercent,
+                );
                 return (
                   <button
                     key={g.id}
@@ -766,7 +902,12 @@ export default function RegistrationPage({
                       <div className="text-xs font-semibold text-slate-800 truncate">{g.name}</div>
                       <div className="text-[11px] text-slate-400">{g.category}</div>
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 shrink-0">{formatCurrencyINR(price)}</span>
+                    <div className="text-right shrink-0">
+                      <div className="text-xs font-semibold text-slate-700">{formatCurrencyINR(resolved.unitPrice)}</div>
+                      {resolved.discountBadgeLabel && (
+                        <div className="text-[10px] text-emerald-600 font-semibold">{resolved.discountBadgeLabel}</div>
+                      )}
+                    </div>
                   </button>
                 );
               })}
@@ -774,7 +915,12 @@ export default function RegistrationPage({
             {pickerTab === 'packages' &&
               filteredPackages.map((p) => {
                 const chosen = selectedLines.some((l) => l.key === `package:${p.id}`);
-                const price = partnerPrice && p.partnerPrice > 0 ? p.partnerPrice : p.mrp;
+                const resolved = resolvePartnerLinePrice(
+                  p.mrp,
+                  p.partnerPrice,
+                  partnerPrice,
+                  refererPricing.discountPercent,
+                );
                 return (
                   <button
                     key={p.id}
@@ -789,7 +935,12 @@ export default function RegistrationPage({
                       <div className="text-xs font-semibold text-slate-800 truncate">{p.name}</div>
                       <div className="text-[11px] text-slate-400">{p.groupIds.length} tests included</div>
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 shrink-0">{formatCurrencyINR(price)}</span>
+                    <div className="text-right shrink-0">
+                      <div className="text-xs font-semibold text-slate-700">{formatCurrencyINR(resolved.unitPrice)}</div>
+                      {resolved.discountBadgeLabel && (
+                        <div className="text-[10px] text-emerald-600 font-semibold">{resolved.discountBadgeLabel}</div>
+                      )}
+                    </div>
                   </button>
                 );
               })}

@@ -11,18 +11,30 @@ import { getSamplePreviewVisit } from '../lib/pageSetupPreview';
 import { buildReportPrintHtml } from '../shared/printTemplates';
 import type { InvoiceHeaderConfig, LabSettings, PageSetupSignatory } from '../shared/types';
 
+export type SetupTab = 'print' | 'signature' | 'invoice' | 'watermark';
+
 interface PageSetupPageProps {
   embedded?: boolean;
+  initialTab?: SetupTab;
+  hideTabBar?: boolean;
   initialSettings?: LabSettings;
   onSaved?: (settings: LabSettings) => void;
 }
 
-type SetupTab = 'print' | 'signature' | 'invoice' | 'watermark';
-
-export default function PageSetupPage({ embedded = false, initialSettings, onSaved }: PageSetupPageProps) {
+export default function PageSetupPage({
+  embedded = false,
+  initialTab = 'print',
+  hideTabBar = false,
+  initialSettings,
+  onSaved,
+}: PageSetupPageProps) {
   const [savedBaseline, setSavedBaseline] = useState<LabSettings | null>(initialSettings ?? null);
   const [draft, setDraft] = useState<LabSettings | null>(initialSettings ?? null);
-  const [activeTab, setActiveTab] = useState<SetupTab>('print');
+  const [activeTab, setActiveTab] = useState<SetupTab>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [previewMode, setPreviewMode] = useState<'box' | 'sheet'>('box');
   const [previewPaper, setPreviewPaper] = useState<'letterhead' | 'plain'>('letterhead');
   const [saving, setSaving] = useState(false);
@@ -54,13 +66,12 @@ export default function PageSetupPage({ embedded = false, initialSettings, onSav
   const invoiceCfg = useMemo(() => (draft ? parseInvoiceState(draft) : null), [draft]);
 
   const setSignatories = (next: PageSetupSignatory[]) => {
-    const trimmed = next.slice(0, 3);
     setDraft((prev) => {
       if (!prev) return prev;
-      const first = trimmed[0];
+      const first = next[0];
       return {
         ...prev,
-        signatoriesJson: JSON.stringify(trimmed),
+        signatoriesJson: JSON.stringify(next),
         doctorName: first?.title ?? prev.doctorName,
         doctorQualification: first?.subTitle ?? prev.doctorQualification,
         signatureDataUrl: first?.signatureImageDataUrl ?? prev.signatureDataUrl,
@@ -208,36 +219,39 @@ export default function PageSetupPage({ embedded = false, initialSettings, onSav
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-slate-200">
-        {(
-          [
-            ['print', 'Print Page Setup'],
-            ['signature', 'Signature'],
-            ['invoice', 'Invoice'],
-            ['watermark', 'Watermark'],
-          ] as Array<[SetupTab, string]>
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setActiveTab(id)}
-            className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
-              activeTab === id
-                ? 'border-blue-600 text-blue-600 bg-blue-50/40'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {!hideTabBar && (
+        <div className="flex items-center gap-1 border-b border-slate-200">
+          {(
+            [
+              ['print', 'Print Page Setup'],
+              ['signature', 'Signature'],
+              ['invoice', 'Invoice'],
+              ['watermark', 'Watermark'],
+            ] as Array<[SetupTab, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+                activeTab === id
+                  ? 'border-blue-600 text-blue-600 bg-blue-50/40'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && (
         <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>
       )}
       {message && (
-        <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
-          {message}
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-emerald-600 text-white shadow-xl flex items-center gap-2 text-xs font-semibold animate-fade-in">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{message}</span>
         </div>
       )}
 
@@ -252,15 +266,29 @@ export default function PageSetupPage({ embedded = false, initialSettings, onSav
           liveSheetHtml={liveSheetHtml}
           updateField={updateField}
           onError={setError}
+          onSave={handleSave}
+          saving={saving}
         />
       )}
 
       {activeTab === 'signature' && (
-        <SignatureTab signatories={signatories} setSignatories={setSignatories} onError={setError} />
+        <SignatureTab
+          signatories={signatories}
+          setSignatories={setSignatories}
+          onError={setError}
+          onSave={handleSave}
+          saving={saving}
+        />
       )}
 
       {activeTab === 'invoice' && invoiceCfg && (
-        <InvoiceTab invoiceCfg={invoiceCfg} setInvoiceCfg={setInvoiceCfg} onError={setError} />
+        <InvoiceTab
+          invoiceCfg={invoiceCfg}
+          setInvoiceCfg={setInvoiceCfg}
+          onError={setError}
+          onSave={handleSave}
+          saving={saving}
+        />
       )}
 
       {activeTab === 'watermark' && (

@@ -204,5 +204,30 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }
+
+    // Partner Portal profiles synced by the Lab owner for Referers/Clinics/Collection Centers
+    match /partnerAccounts/{partnerCode} {
+      allow get: if true;
+      allow list: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);
+      allow create: if isSignedIn() && (isAdmin() || request.resource.data.labUid == request.auth.uid);
+      allow update: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);
+      allow delete: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);
+    }
+
+    // Partner Portal bookings + pre-collected sample tube barcodes submitted online for Lab Bookings Inbox
+    match /partnerBookings/{bookingId} {
+      allow get, list: if (isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid))
+        || (resource != null && resource.data.partnerCode is string && resource.data.partnerCode.size() >= 6);
+      allow create: if request.resource.data.partnerCode is string
+        && request.resource.data.labUid is string
+        && request.resource.data.status == 'pending'
+        && request.resource.data.patientName is string
+        && request.resource.data.items is list
+        && exists(/databases/$(database)/documents/partnerAccounts/$(request.resource.data.partnerCode))
+        && get(/databases/$(database)/documents/partnerAccounts/$(request.resource.data.partnerCode)).data.partnerBookingEnabled == true
+        && get(/databases/$(database)/documents/partnerAccounts/$(request.resource.data.partnerCode)).data.labUid == request.resource.data.labUid;
+      allow update: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);
+      allow delete: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);
+    }
   }
 }

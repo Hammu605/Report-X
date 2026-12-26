@@ -914,3 +914,43 @@ export interface GlobalTestCatalogueEntry {
   updatedAtIso: string;
   testGroup: SyncTestGroupBundle;
 }
+
+export interface PartnerBookingItem {
+  kind: 'group' | 'package';
+  id: string;
+  code: string;
+  name: string;
+  mrp: number;
+  effectivePrice: number;
+  sampleType: string;
+  sampleBarcode: string;
+}
+
+export interface PartnerBookingRecord {
+  id: string;
+  bookingCode: string;
+  labUid: string;
+  labName: string;
+  partnerCode: string;
+  refererId: string;
+  partnerName: string;
+  patientTitle: string;
+  patientName: string;
+  age: number;
+  ageUnit: AgeUnit;
+  gender: Gender;
+  mobile: string;
+  email: string;
+  address: string;
+  notes: string;
+  partnerPriceApplied: boolean;
+  items: PartnerBookingItem[];
+  sampleBarcodes: string[];
+  status: 'pending' | 'received' | 'confirmed' | 'cancelled';
+  visitId?: string;
+  invoiceNo?: string;
+  uid?: string;
+  reportToken?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}

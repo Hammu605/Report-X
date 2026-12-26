@@ -12,7 +12,15 @@ import {
   buildSampleStickerHtml,
   resolvePrintableTests,
 } from '../shared/printTemplates';
-import type { LabSettings, PrintLayoutMode, ReceiptFormat, VisitDetail, VisitTestDetail } from '../shared/types';
+import type {
+  LabSettings,
+  PrintLayoutMode,
+  ReceiptFormat,
+  Referer,
+  ReportLetterheadMode,
+  VisitDetail,
+  VisitTestDetail,
+} from '../shared/types';
 
 export type PreviewKind = 'report' | 'receipt' | 'sticker' | 'collection_slip' | 'batch';
 
@@ -22,6 +30,7 @@ interface PrintPreviewModalProps {
   kind: PreviewKind;
   detail: VisitDetail;
   settings: LabSettings;
+  visitReferer?: Referer | null;
   singleTestId?: string;
   stickerTests?: VisitTestDetail[];
   batchDetails?: VisitDetail[];
@@ -39,6 +48,7 @@ export default function PrintPreviewModal({
   kind,
   detail,
   settings,
+  visitReferer,
   singleTestId,
   stickerTests,
   batchDetails,
@@ -47,7 +57,10 @@ export default function PrintPreviewModal({
 }: PrintPreviewModalProps) {
   const [activeVisit, setActiveVisit] = useState<VisitDetail>(detail);
   const [activeSettings, setActiveSettings] = useState<LabSettings>(settings);
-  const [letterhead, setLetterhead] = useState(settings.letterheadDefault);
+  const [letterheadMode, setLetterheadMode] = useState<ReportLetterheadMode>(
+    settings.letterheadDefault ? 'lab' : 'plain',
+  );
+  const letterhead = letterheadMode !== 'plain';
   const [showSignature, setShowSignature] = useState(settings.showSignatureDefault);
   const [showWatermark, setShowWatermark] = useState(isMasterWatermarkEnabled(settings));
   const [layout, setLayout] = useState<PrintLayoutMode>(detail.printMode ?? 'separate');
@@ -71,11 +84,23 @@ export default function PrintPreviewModal({
 
   useEffect(() => {
     setActiveSettings(settings);
-    setLetterhead(settings.letterheadDefault);
+    setLetterheadMode(settings.letterheadDefault ? 'lab' : 'plain');
     setShowSignature(settings.letterheadDefault ? settings.showSignatureDefault : false);
     setShowWatermark(isMasterWatermarkEnabled(settings));
     setReceiptFormat(settings.receiptFormatDefault);
   }, [settings]);
+
+  const partnerPrintExtras = useMemo(
+    () => ({
+      letterheadMode,
+      customLetterheadDataUrl: visitReferer?.letterheadDataUrl,
+      customHeaderHeightMm: Math.round((visitReferer?.letterheadHeaderCm ?? 3.5) * 10),
+      customFooterHeightMm: Math.round((visitReferer?.letterheadFooterCm ?? 2.0) * 10),
+      hideRefererName: visitReferer?.showNameInReport === false,
+      showDepartmentHeader: activeSettings.showDepartmentHeader ?? true,
+    }),
+    [letterheadMode, visitReferer, activeSettings.showDepartmentHeader],
+  );
 
   const html = useMemo(() => {
     if (kind === 'receipt') {
@@ -95,6 +120,7 @@ export default function PrintPreviewModal({
         layout,
         perVisitLayout,
         includePending,
+        ...partnerPrintExtras,
       });
     }
     return buildReportPrintHtml(activeVisit, activeSettings, {
@@ -104,8 +130,9 @@ export default function PrintPreviewModal({
       layout,
       includePending,
       singleTestId,
+      ...partnerPrintExtras,
     });
-  }, [kind, activeVisit, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, showSignature, showWatermark, layout, perVisitLayout, includePending, singleTestId]);
+  }, [kind, activeVisit, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, showSignature, showWatermark, layout, perVisitLayout, includePending, singleTestId, partnerPrintExtras]);
 
   if (!open) return null;
 
@@ -214,26 +241,52 @@ export default function PrintPreviewModal({
           <div className="flex flex-wrap items-center gap-2">
             {(kind === 'report' || kind === 'batch') && (
               <>
-                <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
-                  <button
-                    onClick={() => {
-                      setLetterhead(false);
-                      setShowSignature(false);
-                    }}
-                    className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${!letterhead ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
-                  >
-                    Without Letterhead
-                  </button>
-                  <button
-                    onClick={() => {
-                      setLetterhead(true);
-                      setShowSignature(activeSettings.showSignatureDefault);
-                    }}
-                    className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${letterhead ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
-                  >
-                    With Letterhead
-                  </button>
-                </div>
+                {visitReferer?.letterheadEnabled ? (
+                  <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
+                    {(
+                      [
+                        ['plain', 'No Letterhead'],
+                        ['lab', 'Lab Letterhead'],
+                        ['partner', 'Partner Letterhead'],
+                        ['partner_blank', 'Partner Blank Margin'],
+                      ] as Array<[ReportLetterheadMode, string]>
+                    ).map(([m, label]) => (
+                      <button
+                        key={m}
+                        onClick={() => {
+                          setLetterheadMode(m);
+                          setShowSignature(m === 'plain' ? false : activeSettings.showSignatureDefault);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${
+                          letterheadMode === m ? 'bg-blue-600 text-white' : 'text-slate-600'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
+                    <button
+                      onClick={() => {
+                        setLetterheadMode('plain');
+                        setShowSignature(false);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${!letterhead ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
+                    >
+                      Without Letterhead
+                    </button>
+                    <button
+                      onClick={() => {
+                        setLetterheadMode('lab');
+                        setShowSignature(activeSettings.showSignatureDefault);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${letterhead ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
+                    >
+                      With Letterhead
+                    </button>
+                  </div>
+                )}
 
                 <button
                   onClick={() => setShowSignature((s) => !s)}

@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, ImagePlus, Plus, Trash2, ArrowUp, ArrowDown, Save, RefreshCw, X } from 'lucide-react';
 import { labApi } from '../../lib/api';
 import type { PageSetupSignatory } from '../../shared/types';
 
@@ -6,142 +6,240 @@ interface SignatureTabProps {
   signatories: PageSetupSignatory[];
   setSignatories: (next: PageSetupSignatory[]) => void;
   onError: (msg: string | null) => void;
+  onSave?: () => Promise<void> | void;
+  saving?: boolean;
 }
 
-export default function SignatureTab({ signatories, setSignatories, onError }: SignatureTabProps) {
+export default function SignatureTab({
+  signatories,
+  setSignatories,
+  onError,
+  onSave,
+  saving = false,
+}: SignatureTabProps) {
+  const handleUploadSig = async (idx: number) => {
+    onError(null);
+    const dataUrl = await labApi.pickImageDataUrl();
+    if (!dataUrl) return;
+    setSignatories(
+      signatories.map((item, i) => (i === idx ? { ...item, signatureImageDataUrl: dataUrl } : item)),
+    );
+  };
+
+  const handleMove = (idx: number, delta: -1 | 1) => {
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= signatories.length) return;
+    const copy = [...signatories];
+    [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
+    setSignatories(copy);
+  };
+
+  const updateSig = (idx: number, patch: Partial<PageSetupSignatory>) => {
+    setSignatories(signatories.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
+  };
+
+  const visibleSignatories = signatories.filter(
+    (s) => s.signatureImageDataUrl || s.title.trim() || s.subTitle.trim(),
+  );
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <div className="lg:col-span-7 space-y-4">
-        <div className="flex items-center justify-between">
+    <div className="space-y-5 max-w-4xl mx-auto">
+      {/* Top Action Header */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div>
-            <h2 className="text-sm font-bold text-slate-900">Signatories (up to 3)</h2>
-            <p className="text-[11px] text-slate-500">
-              Add pathologist, microbiologist, or technician signatures rendered left-to-right at report bottom.
+            <h2 className="text-base font-bold text-slate-900">Signatories ({signatories.length})</h2>
+            <p className="text-xs text-slate-500">
+              Add doctor, pathologist, or D.M.L.T. signatures shown at the bottom of printed reports
             </p>
           </div>
-          {signatories.length < 3 && (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setSignatories([...signatories, { signatureImageDataUrl: '', title: '', subTitle: '' }])}
-              className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium"
+              onClick={() =>
+                setSignatories([...signatories, { signatureImageDataUrl: '', title: '', subTitle: '' }])
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-700"
             >
-              <Plus className="w-3.5 h-3.5" /> Add Signatory
+              <Plus className="w-3.5 h-3.5" /> Add Signature
             </button>
-          )}
+            {onSave && (
+              <button
+                type="button"
+                onClick={onSave}
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-xs font-semibold text-white shadow-sm"
+              >
+                {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                Save Signatures
+              </button>
+            )}
+          </div>
         </div>
 
-        {signatories.map((sig, idx) => (
-          <div key={idx} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700">Signatory #{idx + 1}</span>
-              {signatories.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setSignatories(signatories.filter((_, i) => i !== idx))}
-                  className="text-rose-600 hover:underline text-xs inline-flex items-center gap-1"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Remove
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Doctor / Staff Title</label>
-                <input
-                  value={sig.title}
-                  onChange={(e) =>
-                    setSignatories(signatories.map((item, i) => (i === idx ? { ...item, title: e.target.value } : item)))
-                  }
-                  placeholder="Dr. A. Sharma"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Qualification / Sub-title</label>
-                <input
-                  value={sig.subTitle}
-                  onChange={(e) =>
-                    setSignatories(
-                      signatories.map((item, i) => (i === idx ? { ...item, subTitle: e.target.value } : item)),
-                    )
-                  }
-                  placeholder="MD Pathology"
-                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2 text-xs">
-              <div className="flex items-center gap-3">
-                {sig.signatureImageDataUrl ? (
-                  <img
-                    src={sig.signatureImageDataUrl}
-                    alt="Signature"
-                    className="h-9 object-contain border border-slate-100 rounded bg-slate-50 px-2"
-                  />
-                ) : (
-                  <span className="text-slate-400">No signature image</span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const url = await labApi.pickImageDataUrl();
-                      if (url) {
-                        setSignatories(
-                          signatories.map((item, i) =>
-                            i === idx ? { ...item, signatureImageDataUrl: url } : item,
-                          ),
-                        );
-                      }
-                    } catch (e) {
-                      onError(e instanceof Error ? e.message : 'Failed to pick signature image');
-                    }
-                  }}
-                  className="text-blue-600 font-medium"
-                >
-                  {sig.signatureImageDataUrl ? 'Change image' : 'Upload image'}
-                </button>
-                {sig.signatureImageDataUrl && (
+        {/* Signatory Cards Stack (Reportify Pro Video 08 3-col card layout) */}
+        <div className="space-y-3">
+          {signatories.map((sig, idx) => (
+            <div key={idx} className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold">
+                    {idx + 1}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-700">Signature {idx + 1}</span>
+                </div>
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() =>
-                      setSignatories(
-                        signatories.map((item, i) => (i === idx ? { ...item, signatureImageDataUrl: '' } : item)),
-                      )
-                    }
-                    className="text-rose-600"
+                    disabled={idx === 0}
+                    onClick={() => handleMove(idx, -1)}
+                    className="p-1.5 rounded border border-slate-200 bg-white text-slate-600 disabled:opacity-35 hover:bg-slate-100"
+                    title="Move left / up"
                   >
-                    Clear
+                    <ArrowUp className="w-3.5 h-3.5" />
                   </button>
-                )}
+                  <button
+                    type="button"
+                    disabled={idx === signatories.length - 1}
+                    onClick={() => handleMove(idx, 1)}
+                    className="p-1.5 rounded border border-slate-200 bg-white text-slate-600 disabled:opacity-35 hover:bg-slate-100"
+                    title="Move right / down"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                  {signatories.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setSignatories(signatories.filter((_, i) => i !== idx))}
+                      className="p-1.5 rounded border border-rose-200 bg-white text-rose-600 hover:bg-rose-50"
+                      title="Delete signatory"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
-        ))}
-      </div>
 
-      <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
-        <div className="text-xs font-bold text-slate-800">Signature Strip Preview</div>
-        <div className="border border-slate-200 rounded-lg p-6 bg-slate-50 flex justify-between items-end gap-4">
-          {signatories.map((sig, idx) => (
-            <div key={idx} className="text-center flex-1">
-              <div className="h-12 flex items-end justify-center mb-1">
-                {sig.signatureImageDataUrl ? (
-                  <img src={sig.signatureImageDataUrl} alt="" className="max-h-11 object-contain" />
-                ) : (
-                  <span className="text-[10px] text-slate-400 italic">Signature</span>
-                )}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                {/* Col 1: Signature Image Upload */}
+                <div className="md:col-span-3">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1.5">Signature Image</label>
+                  {sig.signatureImageDataUrl ? (
+                    <div className="border border-slate-200 rounded-lg bg-white p-2 flex flex-col items-center gap-2">
+                      <img
+                        src={sig.signatureImageDataUrl}
+                        alt={`Signature ${idx + 1}`}
+                        className="h-14 max-w-full object-contain"
+                      />
+                      <div className="flex items-center gap-1.5 w-full">
+                        <button
+                          type="button"
+                          onClick={() => handleUploadSig(idx)}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 border border-slate-200 rounded text-[11px] font-medium bg-slate-50 hover:bg-slate-100 text-slate-700"
+                        >
+                          <ImagePlus className="w-3 h-3" /> Change
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateSig(idx, { signatureImageDataUrl: '' })}
+                          className="px-2 py-1 border border-rose-200 rounded text-[11px] text-rose-600 hover:bg-rose-50"
+                          title="Clear signature image"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleUploadSig(idx)}
+                      className="w-full h-24 border-2 border-dashed border-slate-300 rounded-lg bg-white hover:bg-blue-50/40 hover:border-blue-300 flex flex-col items-center justify-center gap-1 text-slate-500 transition-colors"
+                    >
+                      <ImagePlus className="w-4 h-4 text-blue-600" />
+                      <span className="text-xs font-medium text-slate-700">Upload</span>
+                      <span className="text-[10px] text-slate-400">PNG / JPG</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Col 2: Title */}
+                <div className="md:col-span-4">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1.5">Title</label>
+                  <input
+                    value={sig.title}
+                    onChange={(e) => updateSig(idx, { title: e.target.value })}
+                    placeholder="e.g., Dr. Manoj Garg"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                  />
+                </div>
+
+                {/* Col 3: Multi-line Subtitle / Designation */}
+                <div className="md:col-span-5">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1.5">
+                    Subtitle / Designation
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={sig.subTitle}
+                    onChange={(e) => updateSig(idx, { subTitle: e.target.value })}
+                    placeholder={'e.g., MBBS, M.S.\n(Regd. No. KMC45011)'}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs bg-white resize-y leading-relaxed"
+                  />
+                </div>
               </div>
-              <div className="border-t border-slate-400 pt-1 text-xs font-bold text-slate-900">
-                {sig.title || 'Authorized Signatory'}
-              </div>
-              {sig.subTitle && <div className="text-[10px] text-slate-500">{sig.subTitle}</div>}
             </div>
           ))}
+        </div>
+
+        <div className="pt-1 flex justify-end">
+          <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+            Supports multiple signatories side-by-side (e.g., Doctor + D.M.L.T.) and multi-line designations
+          </div>
+        </div>
+      </div>
+
+      {/* Full-width Bottom Live Preview (Video 08 style) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">Live Preview</h3>
+          <span className="text-[11px] text-slate-400">Appears at the bottom of diagnostic reports</span>
+        </div>
+
+        <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-inner">
+          <div className="h-1.5 bg-blue-600 w-full" />
+          <div className="p-6">
+            {visibleSignatories.length > 0 ? (
+              <div
+                className="grid gap-6 items-end"
+                style={{
+                  gridTemplateColumns: `repeat(${Math.min(4, visibleSignatories.length)}, minmax(0, 1fr))`,
+                }}
+              >
+                {visibleSignatories.map((s, idx) => (
+                  <div key={idx} className="text-center flex flex-col items-center">
+                    {s.signatureImageDataUrl && (
+                      <img
+                        src={s.signatureImageDataUrl}
+                        alt={s.title || `Signature ${idx + 1}`}
+                        className="h-12 max-w-[140px] object-contain mb-1.5"
+                      />
+                    )}
+                    <div className="text-xs font-bold text-slate-900">{s.title || 'Authorized Signatory'}</div>
+                    {s.subTitle && (
+                      <div className="text-[11px] text-slate-600 whitespace-pre-line leading-snug mt-0.5">
+                        {s.subTitle}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-8 text-center text-xs text-slate-400">
+                Upload a signature or enter doctor name / D.M.L.T. credentials above to preview.
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -1,4 +1,6 @@
 import { evaluateDerivedParameters, evaluateResultFlag } from '../shared/calculations';
+import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
+import { parseShareMessageTemplates, renderShareTemplate } from '../shared/partnerPricing';
 import type { VisitTestDetail } from '../shared/types';
 
 export const DEFAULT_MARK_ALL_COMPLETE = false;
@@ -64,8 +66,33 @@ export function buildTrendAxisSlots(
 export function buildWhatsAppReportMessage(
   patient: { title?: string; fullName: string; uid: string; invoiceNo: string },
   labName: string,
+  shareTemplatesJson?: string,
+  extra?: {
+    reportToken?: string;
+    tests?: string;
+    total?: string;
+    paid?: string;
+    balance?: string;
+  },
 ): string {
   const fullName = `${patient.title ? `${patient.title} ` : ''}${patient.fullName}`.trim();
+  if (shareTemplatesJson) {
+    const tpls = parseShareMessageTemplates(shareTemplatesJson);
+    const reportUrl = extra?.reportToken
+      ? `${QR_PORTAL_BASE_URL}/?t=${encodeURIComponent(extra.reportToken)}`
+      : QR_PORTAL_BASE_URL;
+    return renderShareTemplate(tpls.whatsappReport, {
+      patientName: fullName,
+      uid: patient.uid,
+      invoiceNo: patient.invoiceNo,
+      labName,
+      tests: extra?.tests ?? 'Diagnostic Tests',
+      reportUrl,
+      total: extra?.total ?? '',
+      paid: extra?.paid ?? '',
+      balance: extra?.balance ?? '',
+    });
+  }
   return `Hello ${fullName}, your lab report from ${labName} (UID: ${patient.uid}, Invoice: ${patient.invoiceNo}) is ready. Please find the attached PDF.`;
 }
 

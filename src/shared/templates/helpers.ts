@@ -78,7 +78,6 @@ export function parseSignatories(raw?: string): PageSetupSignatory[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .slice(0, 3)
       .map((item) => ({
         signatureImageDataUrl: String(item?.signatureImageDataUrl ?? ''),
         title: String(item?.title ?? ''),

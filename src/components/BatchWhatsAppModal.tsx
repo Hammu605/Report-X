@@ -39,6 +39,14 @@ export default function BatchWhatsAppModal({ open, onClose, visits, settings }: 
       const msg = buildWhatsAppReportMessage(
         { title: p.title, fullName: p.fullName, uid: p.uid, invoiceNo: current.invoiceNo },
         settings.labName,
+        settings.shareTemplatesJson,
+        {
+          reportToken: current.reportToken,
+          tests: current.visitTests.map((vt) => vt.groupName).join(', '),
+          total: String(current.total),
+          paid: String(current.paidAmount),
+          balance: String(current.balance),
+        },
       );
       const res = await labApi.shareWhatsApp(
         p.mobile,

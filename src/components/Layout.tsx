@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   Box,
+  Calculator,
   CalendarClock,
   ClipboardList,
   FileSignature,
@@ -61,6 +62,7 @@ const CATALOGUE_NAV: NavItem[] = [
 const MANAGEMENT_NAV: NavItem[] = [
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'referers', label: 'Referers', icon: UserCheck },
+  { id: 'cost-estimation', label: 'Cost Estimation', icon: Calculator },
   { id: 'qc-logs', label: 'Internal QC Log', icon: Activity },
   { id: 'page-setup', label: 'Page Setup', icon: Sliders },
 ];

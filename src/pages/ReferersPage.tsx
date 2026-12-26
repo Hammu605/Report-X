@@ -1,196 +1,305 @@
-import { useEffect, useState } from 'react';
-import { Edit3, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Building2,
+  Edit3,
+  Eye,
+  EyeOff,
+  FileText,
+  Globe,
+  Mail,
+  Phone,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import RefererEditorModal from '../components/referers/RefererEditorModal';
 import { labApi } from '../lib/api';
+import { getCloudSyncSnapshot, scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR } from '../lib/format';
-import type { Referer, RefererCommissionRow } from '../shared/types';
+import { derivePartnerCode } from '../lib/partnerPortalService';
+import type { Referer, RefererType } from '../shared/types';
+
+const REFERER_TYPES: ReadonlyArray<'ALL' | RefererType> = [
+  'ALL',
+  'Doctor',
+  'Clinic',
+  'Hospital',
+  'Collection Center',
+  'Diagnostic Lab',
+  'Other',
+];
 
 export default function ReferersPage() {
   const [referers, setReferers] = useState<Referer[]>([]);
-  const [commissions, setCommissions] = useState<RefererCommissionRow[]>([]);
-  const [range, setRange] = useState<'7d' | '30d' | 'all'>('30d');
+  const [stats, setStats] = useState<Record<string, { visits: number; revenue: number; commission: number }>>({});
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | RefererType>('ALL');
+  const [partnerFilter, setPartnerFilter] = useState<'ALL' | 'PARTNER_RATE' | 'LETTERHEAD' | 'PORTAL'>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [modalError, setModalError] = useState<string | null>(null);
-
-  const [editId, setEditId] = useState<string | undefined>(undefined);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [clinic, setClinic] = useState('');
-  const [commissionPercent, setCommissionPercent] = useState('0');
-  const [notes, setNotes] = useState('');
+  const [editing, setEditing] = useState<Referer | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const cloud = getCloudSyncSnapshot();
 
   const load = async () => {
-    setError(null);
-    try {
-      const [r, c] = await Promise.all([labApi.listReferers(), labApi.getRefererCommissionReport(range)]);
-      setReferers(r);
-      setCommissions(c);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load referers');
+    const [refs, st] = await Promise.all([labApi.listReferers(), labApi.getRefererCommissionReport('all')]);
+    setReferers(refs);
+    const map: Record<string, { visits: number; revenue: number; commission: number }> = {};
+    for (const s of st) {
+      map[s.refererId] = {
+        visits: s.visitCount,
+        revenue: s.totalBilled,
+        commission: s.commissionEarned,
+      };
     }
+    setStats(map);
   };
 
   useEffect(() => {
     load();
-  }, [range]);
+  }, []);
 
-  const openModal = (r?: Referer) => {
-    setEditId(r?.id);
-    setName(r?.name ?? '');
-    setPhone(r?.phone ?? '');
-    setClinic(r?.clinic ?? '');
-    setCommissionPercent(String(r?.commissionPercent ?? 0));
-    setNotes(r?.notes ?? '');
-    setModalError(null);
-    setModalOpen(true);
-  };
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return referers.filter((r) => {
+      if (typeFilter !== 'ALL' && (r.refererType ?? 'Doctor') !== typeFilter) return false;
+      if (partnerFilter === 'PARTNER_RATE' && !r.partnerPriceEnabled) return false;
+      if (partnerFilter === 'LETTERHEAD' && !r.letterheadEnabled) return false;
+      if (partnerFilter === 'PORTAL' && !r.partnerLoginEnabled && !r.partnerBookingEnabled) return false;
+      if (!q) return true;
+      return [r.name, r.clinic, r.phone, r.email ?? '', r.address ?? '', r.refererType ?? '']
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [referers, search, typeFilter, partnerFilter]);
 
-  const handleSave = async () => {
-    if (!name.trim()) {
-      setModalError('Referer name is required.');
-      return;
-    }
-    setModalError(null);
-    try {
-      await labApi.upsertReferer({
-        id: editId,
-        name: name.trim(),
-        phone: phone.trim(),
-        clinic: clinic.trim(),
-        commissionPercent: Number(commissionPercent) || 0,
-        notes: notes.trim(),
-      });
-      setModalOpen(false);
-      load();
-    } catch (e) {
-      setModalError(e instanceof Error ? e.message : 'Failed to save referer');
-    }
+  const handleDelete = async (id: string) => {
+    await labApi.deleteReferer(id);
+    scheduleBackgroundSync();
+    await load();
   };
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Referers</h1>
-          <p className="text-xs text-slate-500">Manage referring doctors, clinics, and commission summary</p>
+          <h1 className="text-2xl font-bold text-slate-900">Referers &amp; Referral Partners</h1>
+          <p className="text-xs text-slate-500">
+            Manage doctors, clinics, hospitals, collection centers, partner discounts, letterhead rights &amp; portal access
+          </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <div className="inline-flex bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
-            {(['7d', '30d', 'all'] as const).map((k) => (
-              <button
-                key={k}
-                onClick={() => setRange(k)}
-                className={`px-3 py-1 rounded-md text-xs font-medium ${
-                  range === k ? 'bg-slate-900 text-white' : 'text-slate-600'
-                }`}
-              >
-                {k === 'all' ? 'All time' : `Last ${k}`}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={() => openModal()}
-            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-4 py-2 rounded-lg"
-          >
-            <Plus className="w-4 h-4" /> Add Referer
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setEditing(null);
+            setModalOpen(true);
+          }}
+          className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-sm"
+        >
+          <Plus className="w-4 h-4" /> Add Referer
+        </button>
       </div>
 
-      {error && (
-        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>
+      {toast && (
+        <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+          {toast}
+        </div>
       )}
+
+      {/* Search & Reportify Pro Filters */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[240px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name, clinic, email or mobile..."
+            className="w-full pl-9 pr-3 py-1.5 border border-slate-200 rounded-lg text-sm"
+          />
+        </div>
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as 'ALL' | RefererType)}
+          className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700"
+        >
+          {REFERER_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {t === 'ALL' ? 'All Types' : t}
+            </option>
+          ))}
+        </select>
+        <select
+          value={partnerFilter}
+          onChange={(e) => setPartnerFilter(e.target.value as typeof partnerFilter)}
+          className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700"
+        >
+          <option value="ALL">All Partners</option>
+          <option value="PARTNER_RATE">Partner Pricing ON</option>
+          <option value="LETTERHEAD">Letterhead Enabled</option>
+          <option value="PORTAL">Portal / Booking Active</option>
+        </select>
+        <span className="text-xs text-slate-500 font-medium">{filtered.length} partner(s)</span>
+      </div>
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-[11px] font-semibold uppercase text-slate-400 bg-slate-50 border-b border-slate-200">
-              <th className="py-3 px-4">Doctor / Referer</th>
-              <th className="py-3 px-4">Clinic</th>
-              <th className="py-3 px-4">Phone</th>
-              <th className="py-3 px-4 text-right">Visits</th>
-              <th className="py-3 px-4 text-right">Billed</th>
-              <th className="py-3 px-4 text-right">Comm %</th>
-              <th className="py-3 px-4 text-right">Earned</th>
-              <th className="py-3 px-4 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {commissions.map((row) => {
-              const refObj = referers.find((x) => x.id === row.refererId);
-              return (
-                <tr key={row.refererId} className="hover:bg-slate-50">
-                  <td className="py-3 px-4 font-semibold text-slate-900">{row.name}</td>
-                  <td className="py-3 px-4 text-xs text-slate-600">{row.clinic || '-'}</td>
-                  <td className="py-3 px-4 text-xs text-slate-600">{row.phone || '-'}</td>
-                  <td className="py-3 px-4 text-right text-slate-700">{row.visitCount}</td>
-                  <td className="py-3 px-4 text-right text-slate-700">{formatCurrencyINR(row.totalBilled)}</td>
-                  <td className="py-3 px-4 text-right text-slate-600">{row.commissionPercent}%</td>
-                  <td className="py-3 px-4 text-right font-semibold text-emerald-700">{formatCurrencyINR(row.commissionEarned)}</td>
-                  <td className="py-3 px-4 text-right space-x-2">
-                    {refObj && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-[11px] font-semibold uppercase text-slate-400 bg-slate-50 border-b border-slate-200">
+                <th className="py-3 px-4">NAME &amp; CLINIC</th>
+                <th className="py-3 px-4">TYPE</th>
+                <th className="py-3 px-4">CONTACT</th>
+                <th className="py-3 px-4">PARTNER RATE</th>
+                <th className="py-3 px-4">PORTAL / LH</th>
+                <th className="py-3 px-4 text-center">VISIBILITY</th>
+                <th className="py-3 px-4 text-right">VISITS / EARNED</th>
+                <th className="py-3 px-4 text-right">ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((r) => {
+                const st = stats[r.id] ?? { visits: 0, revenue: 0, commission: 0 };
+                const pCode = cloud.user && (r.partnerLoginEnabled || r.partnerBookingEnabled)
+                  ? derivePartnerCode(cloud.user.uid, r.id)
+                  : null;
+                return (
+                  <tr key={r.id} className="hover:bg-slate-50">
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-slate-900">{r.name}</div>
+                      {r.clinic && (
+                        <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                          <Building2 className="w-3 h-3 text-slate-400" />
+                          {r.clinic}
+                        </div>
+                      )}
+                      {pCode && (
+                        <div className="text-[10px] font-mono text-indigo-600 mt-0.5">{pCode}</div>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4">
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                        {r.refererType || 'Doctor'}
+                      </span>
+                    </td>
+
+                    <td className="py-3 px-4 text-xs text-slate-600 space-y-0.5">
+                      {r.phone && (
+                        <div className="flex items-center gap-1">
+                          <Phone className="w-3 h-3 text-slate-400" /> {r.phone}
+                        </div>
+                      )}
+                      {r.email && (
+                        <div className="flex items-center gap-1 text-slate-500">
+                          <Mail className="w-3 h-3 text-slate-400" /> {r.email}
+                        </div>
+                      )}
+                      {!r.phone && !r.email && <span className="text-slate-400">-</span>}
+                    </td>
+
+                    <td className="py-3 px-4 text-xs">
+                      {r.partnerPriceEnabled ? (
+                        <span className="inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                          {(r.partnerDiscountPercent ?? 0) > 0
+                            ? `${r.partnerDiscountPercent}% off MRP`
+                            : 'Fixed Partner Rate'}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Standard MRP</span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4 text-xs">
+                      <div className="flex flex-wrap gap-1">
+                        {r.partnerLoginEnabled && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold text-[10px]">
+                            <Globe className="w-2.5 h-2.5" /> Portal
+                          </span>
+                        )}
+                        {r.partnerBookingEnabled && (
+                          <span className="inline-flex px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold text-[10px]">
+                            Booking
+                          </span>
+                        )}
+                        {r.letterheadEnabled && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold text-[10px]">
+                            <FileText className="w-2.5 h-2.5" /> Partner LH
+                          </span>
+                        )}
+                        {!r.partnerLoginEnabled && !r.partnerBookingEnabled && !r.letterheadEnabled && (
+                          <span className="text-slate-400">Disabled</span>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="py-3 px-4 text-center">
+                      {r.showNameInReport !== false ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                          <Eye className="w-3 h-3" /> Visible
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                          <EyeOff className="w-3 h-3" /> Hidden
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4 text-right text-xs">
+                      <div className="font-semibold text-slate-800">{st.visits} visits</div>
+                      <div className="text-emerald-700 font-semibold">
+                        {formatCurrencyINR(st.commission)}{' '}
+                        <span className="text-slate-400 font-normal">({r.commissionPercent}%)</span>
+                      </div>
+                    </td>
+
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
                       <button
-                        onClick={() => openModal(refObj)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 border border-slate-200 rounded text-xs hover:bg-slate-50"
+                        type="button"
+                        onClick={() => {
+                          setEditing(r);
+                          setModalOpen(true);
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-blue-600"
+                        title="Edit referer"
                       >
-                        <Edit3 className="w-3 h-3" /> Edit
+                        <Edit3 className="w-4 h-4" />
                       </button>
-                    )}
-                    <button
-                      onClick={async () => {
-                        setError(null);
-                        try {
-                          await labApi.deleteReferer(row.refererId);
-                          load();
-                        } catch (e) {
-                          setError(e instanceof Error ? e.message : 'Failed to delete referer');
-                        }
-                      }}
-                      className="p-1 text-slate-400 hover:text-rose-600"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(r.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600"
+                        title="Delete referer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-sm text-slate-400">
+                    No referers match the active filters.
                   </td>
                 </tr>
-              );
-            })}
-            {commissions.length === 0 && (
-              <tr>
-                <td colSpan={8} className="py-10 text-center text-sm text-slate-400">
-                  No referring doctors added yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-xl p-5 space-y-3">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold text-slate-900">{editId ? 'Edit Referer' : 'Add Referer'}</h3>
-              <button onClick={() => setModalOpen(false)}><X className="w-4 h-4 text-slate-400" /></button>
-            </div>
-            {modalError && (
-              <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{modalError}</div>
-            )}
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Doctor / Referer Name *" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-            <input value={clinic} onChange={(e) => setClinic(e.target.value)} placeholder="Clinic / Hospital" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone Number" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Commission % (waived when Partner Price ON)</label>
-              <input type="number" min={0} max={100} value={commissionPercent} onChange={(e) => setCommissionPercent(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-            </div>
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setModalOpen(false)} className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg">Cancel</button>
-              <button onClick={handleSave} className="px-4 py-1.5 text-xs bg-blue-600 text-white rounded-lg font-medium">Save</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <RefererEditorModal
+        open={modalOpen}
+        initial={editing}
+        onClose={() => setModalOpen(false)}
+        onSaved={async (_saved, msg) => {
+          setModalOpen(false);
+          scheduleBackgroundSync();
+          setToast(msg);
+          await load();
+        }}
+      />
     </div>
   );
 }

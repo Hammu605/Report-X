@@ -25,9 +25,9 @@ import type { UpdateCheckResult, UpdateProgressEvent } from './shared/types';
 import AdminBillingPage from './pages/AdminBillingPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import BookingsPage from './pages/BookingsPage';
+import CostEstimationPage from './pages/CostEstimationPage';
 import DashboardPage from './pages/DashboardPage';
 import FillReportPage from './pages/FillReportPage';
-import PageSetupPage from './pages/PageSetupPage';
 import PatientDetailPage from './pages/PatientDetailPage';
 import PatientsPage from './pages/PatientsPage';
 import QcLogsPage from './pages/QcLogsPage';
@@ -43,6 +43,7 @@ import TestPackagesPage from './pages/TestPackagesPage';
 export default function App() {
   const [route, setRoute] = useState<AppRoute>('dashboard');
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
+  const [autoPrintReceipt, setAutoPrintReceipt] = useState(false);
   const [reportsFilter, setReportsFilter] = useState<'pending' | 'completed' | 'sign_pending' | 'all'>('pending');
   const [startWithHomeBooking, setStartWithHomeBooking] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -228,12 +229,16 @@ export default function App() {
     if (next !== 'registration') {
       setStartWithHomeBooking(false);
     }
+    if (next !== 'patient-detail') {
+      setAutoPrintReceipt(false);
+    }
     setRoute(next);
   };
 
-  const openVisitDetail = (visitId: string) => {
+  const openVisitDetail = (visitId: string, opts?: { autoPrintReceipt?: boolean }) => {
     setStartWithHomeBooking(false);
     setSelectedVisitId(visitId);
+    setAutoPrintReceipt(Boolean(opts?.autoPrintReceipt));
     setRoute('patient-detail');
   };
 
@@ -285,7 +290,11 @@ export default function App() {
         return selectedVisitId ? (
           <PatientDetailPage
             visitId={selectedVisitId}
-            onBack={() => setRoute('patients')}
+            initialPreviewKind={autoPrintReceipt ? 'receipt' : null}
+            onBack={() => {
+              setAutoPrintReceipt(false);
+              setRoute('patients');
+            }}
             onFillReport={openFillReport}
             onOpenVisit={openVisitDetail}
           />
@@ -322,14 +331,28 @@ export default function App() {
         return <AnalyticsPage />;
       case 'referers':
         return <ReferersPage />;
+      case 'cost-estimation':
+        return <CostEstimationPage />;
       case 'page-setup':
-        return <PageSetupPage />;
+        return (
+          <SettingsPage
+            initialSection="report-printing"
+            subState={subState}
+            onOpenUpgrade={() => setUpgradeModalOpen(true)}
+            updateInfo={updateInfo}
+            updateProgress={updateProgress}
+            onCheckUpdates={handleCheckUpdates}
+            onInstallUpdate={handleInstallUpdate}
+          />
+        );
       case 'qc-logs':
         return <QcLogsPage />;
       case 'settings':
         return (
           <SettingsPage
             onOpenPageSetup={() => setRoute('page-setup')}
+            subState={subState}
+            onOpenUpgrade={() => setUpgradeModalOpen(true)}
             updateInfo={updateInfo}
             updateProgress={updateProgress}
             onCheckUpdates={handleCheckUpdates}
@@ -445,6 +468,7 @@ export default function App() {
           route === 'test-groups' ||
           route === 'test-packages' ||
           route === 'referers' ||
+          route === 'cost-estimation' ||
           route === 'qc-logs' ||
           route === 'admin-billing'
             ? route

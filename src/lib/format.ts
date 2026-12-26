@@ -12,6 +12,7 @@ export type AppRoute =
   | 'test-packages'
   | 'analytics'
   | 'referers'
+  | 'cost-estimation'
   | 'page-setup'
   | 'qc-logs'
   | 'settings'
@@ -80,6 +81,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   'test-packages': 'Test Packages',
   analytics: 'Analytics',
   referers: 'Referers',
+  'cost-estimation': 'Cost Estimation',
   'page-setup': 'Page Setup Studio',
   'qc-logs': 'Internal QC Log',
   settings: 'Settings',

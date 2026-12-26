@@ -112,6 +112,14 @@ export default function PatientsPage({ onOpenVisit, onFillReport }: PatientsPage
       const msg = buildWhatsAppReportMessage(
         { title: p.title, fullName: p.fullName, uid: p.uid, invoiceNo: detail.invoiceNo },
         settings.labName,
+        settings.shareTemplatesJson,
+        {
+          reportToken: detail.reportToken,
+          tests: detail.visitTests.map((vt) => vt.groupName).join(', '),
+          total: String(detail.total),
+          paid: String(detail.paidAmount),
+          balance: String(detail.balance),
+        },
       );
       const res = await labApi.shareWhatsApp(
         p.mobile,

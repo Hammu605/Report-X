@@ -1,0 +1,497 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { buildSequentialBarcodeSheetHtml } from '../src/components/settings/BarcodeGeneratorSection';
+import { buildWhatsAppReportMessage } from '../src/lib/clinicalHelpers';
+import { testGroupToSyncBundle } from '../src/lib/globalCatalogueService';
+import {
+  DEFAULT_BARCODE_SHEET,
+  formatRupeesInWords,
+  getRefererPricingConfig,
+  parseBarcodeSheetDefaults,
+  parseShareMessageTemplates,
+  resolvePartnerLinePrice,
+} from '../src/shared/partnerPricing';
+import { buildReceiptPrintHtml, buildReportPrintHtml } from '../src/shared/printTemplates';
+import { isContributorEmail } from '../src/shared/subscriptionHelpers';
+import type { LabSettings, VisitDetail } from '../src/shared/types';
+import { LabRepository } from '../electron/db/repositories';
+import { SqliteStore } from '../electron/db/sqliteStore';
+
+function makeBaseSettings(overrides: Partial<LabSettings> = {}): LabSettings {
+  return {
+    id: 'default',
+    labName: 'Krishna Computerized Laboratory',
+    tagline: 'Fully Computerised Diagnostic Laboratory',
+    address: 'Medical Enclave, Chandigarh Road, Tohana',
+    phones: '93153-35197',
+    email: 'reports@krishnalab.com',
+    website: '',
+    nablNumber: 'NABL-999',
+    footerText: 'This Report is Not Valid for Medico Legal Purpose.',
+    footerRightText: 'All Subject To Tohana Jurisdiction only.',
+    logoDataUrl: '',
+    bannerDataUrl: '',
+    watermarkDataUrl: '',
+    watermarkEnabled: false,
+    watermarkOpacity: 0.08,
+    watermarkMode: 'off',
+    doctorName: 'Dr. Manoj Garg',
+    doctorQualification: 'MBBS, M.S.\n(Regd. No. KMC45011)',
+    signatureDataUrl: 'data:image/png;base64,DOC_SIG',
+    dualSignatureEnabled: false,
+    techName: 'D.M.L.T.',
+    techQualification: 'Lab Technologist',
+    techSignatureDataUrl: '',
+    showSignatureDefault: true,
+    letterheadDefault: true,
+    paperSize: 'A4',
+    orientation: 'portrait',
+    marginTopMm: 8,
+    marginBottomMm: 10,
+    marginLeftMm: 10,
+    marginRightMm: 10,
+    letterheadTopMarginMm: 35,
+    letterheadBottomMarginMm: 20,
+    letterheadLeftMarginMm: 10,
+    letterheadRightMarginMm: 10,
+    fontFamily: 'Arial',
+    fontSizePt: 10,
+    rowDensity: 'normal',
+    headerStyle: 'classic_split',
+    accentColor: '#1e4fc2',
+    showQrCode: true,
+    showBarcode: true,
+    showTestMethod: true,
+    showPageNumbers: true,
+    showCollectedReportedTimes: true,
+    showDraftWatermark: true,
+    signatureOnLetterhead: true,
+    doctorNameOnLetterhead: true,
+    signatureOnPlain: false,
+    doctorNameOnPlain: false,
+    signatoriesJson: '[]',
+    invoiceHeaderJson: '',
+    receiptFormatDefault: 'a5',
+    barcodeWidthMm: 50,
+    barcodeHeightMm: 25,
+    uidPrefix: '',
+    nextUid: 1001,
+    invoicePrefix: 'INV-',
+    nextInvoiceNo: 1001,
+    printLayoutDefault: 'separate',
+    showDepartmentHeader: true,
+    updatedAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', () => {
+  it('computes 3-mode partner pricing (Standard MRP, % Off MRP, Fixed Partner Rate) and Rupees in words', () => {
+    expect(resolvePartnerLinePrice(300, 100, false, 50)).toEqual({
+      unitPrice: 300,
+      discountBadgeLabel: null,
+      pricingMode: 'standard',
+    });
+
+    expect(resolvePartnerLinePrice(300, 100, true, 50)).toEqual({
+      unitPrice: 150,
+      discountBadgeLabel: '50% off',
+      pricingMode: 'percent_off',
+    });
+
+    expect(resolvePartnerLinePrice(300, 100, true, 0)).toEqual({
+      unitPrice: 100,
+      discountBadgeLabel: 'Partner Rate',
+      pricingMode: 'fixed_partner',
+    });
+
+    expect(formatRupeesInWords(200)).toBe('Rupees Two Hundred Only');
+    expect(formatRupeesInWords(1250)).toBe('Rupees One Thousand Two Hundred Fifty Only');
+  });
+
+  it('recognizes contributor Gmail emails (manjeetdhiman839 & manjeetdhiman840) only when verified', () => {
+    expect(isContributorEmail('ManjeetDhiman839@gmail.com', true)).toBe(true);
+    expect(isContributorEmail('Manjeetdhiman840@gmail.Com', true)).toBe(true);
+    expect(isContributorEmail('manjeetdhiman839@gmail.com', false)).toBe(false);
+    expect(isContributorEmail('otherlab@gmail.com', true)).toBe(false);
+  });
+
+  it('persists Referer partner/letterhead/visibility config, unitPriceOverride, test reordering, inline edits & global sync in SQLite', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reportx-v18-parity-'));
+    const store = await SqliteStore.open(path.join(dir, 'lab.sqlite'), path.join(dir, 'bak'));
+    try {
+      const repo = new LabRepository(store);
+
+      // 1) Upsert extended Referer partner
+      const partner = repo.upsertReferer({
+        name: 'Shalini Collection Center',
+        refererType: 'Collection Center',
+        phone: '9876543210',
+        email: 'shalini@partner.in',
+        address: 'Chandigarh Road, Tohana',
+        clinic: 'Shalini Maternity',
+        commissionPercent: 15,
+        notes: 'Partner Portal test clinic',
+        showNameInReport: false,
+        partnerPriceEnabled: true,
+        partnerDiscountPercent: 25,
+        letterheadEnabled: true,
+        letterheadDataUrl: 'data:image/png;base64,PARTNER_LH_IMG',
+        letterheadHeaderCm: 4.5,
+        letterheadFooterCm: 2.5,
+        partnerBookingEnabled: true,
+        partnerLoginEnabled: true,
+      });
+      expect(partner.refererType).toBe('Collection Center');
+      expect(partner.showNameInReport).toBe(false);
+      expect(partner.partnerDiscountPercent).toBe(25);
+      expect(partner.letterheadHeaderCm).toBe(4.5);
+      expect(getRefererPricingConfig(partner)).toEqual({
+        autoEnablePartnerPrice: true,
+        discountPercent: 25,
+      });
+
+      // 2) Register visit with 2 tests + inline unitPriceOverride on first item
+      const groups = repo.listTestGroups().slice(0, 2);
+      expect(groups.length).toBe(2);
+
+      const visit = repo.registerVisit({
+        patient: {
+          title: 'Mrs.',
+          fullName: 'Ramli Devi',
+          age: 84,
+          ageUnit: 'Years',
+          gender: 'Female',
+          mobile: '9812345678',
+        },
+        refererId: partner.id,
+        partnerPriceApplied: true,
+        items: [
+          { kind: 'group', id: groups[0].id, itemDiscount: 0, unitPriceOverride: 199 },
+          { kind: 'group', id: groups[1].id, itemDiscount: 0 },
+        ],
+        visitDiscount: 0,
+        payments: [{ amount: 250, mode: 'UPI' }],
+      });
+
+      expect(visit.billingItems[0].unitPrice).toBe(199);
+      const origOrder = visit.visitTests.map((t) => t.id);
+
+      // 3) Reorder visitTests ('bottom' / 'up' / 'reset')
+      const reordered = repo.reorderVisitTests(visit.id, origOrder[0], 'bottom');
+      expect(reordered.visitTests.map((t) => t.id)).toEqual([origOrder[1], origOrder[0]]);
+
+      const resetOrder = repo.reorderVisitTests(visit.id, null, 'reset');
+      expect(resetOrder.visitTests.map((t) => t.id)).toEqual(origOrder);
+
+      // 4) Inline Unit & Reference range override during Save Results
+      const firstTest = resetOrder.visitTests[0];
+      const firstParam = firstTest.results[0];
+      if (firstParam) {
+        const savedResults = repo.saveVisitResults(
+          resetOrder.id,
+          [
+            {
+              visitTestId: firstTest.id,
+              remarks: 'Custom unit/range verified',
+              status: 'completed',
+              results: [
+                {
+                  resultId: firstParam.id,
+                  value: '22',
+                  unit: 'mg/L',
+                  refDisplay: '5 - 15',
+                },
+              ],
+            },
+          ],
+          false,
+        );
+        const updatedVt = savedResults.visitTests.find((t) => t.id === firstTest.id)!;
+        const updatedRes = updatedVt.results.find((r) => r.id === firstParam.id)!;
+        expect(updatedRes.unit).toBe('mg/L');
+        expect(updatedRes.refDisplay).toBe('5 - 15');
+        expect(updatedRes.flag).toBe('high');
+      }
+
+      // 5) Global Catalogue apply preserves existing local MRP/Partner prices
+      const customGrp = repo.upsertTestGroup({
+        id: groups[0].id,
+        code: groups[0].code,
+        name: groups[0].name,
+        category: groups[0].category,
+        mrp: 777,
+        partnerPrice: 555,
+        sampleType: groups[0].sampleType,
+        defaultMethod: groups[0].defaultMethod,
+        active: true,
+        parameters: groups[0].parameters,
+      });
+      const nowIso = new Date(Date.now() + 5000).toISOString();
+      const existingBundle = {
+        ...testGroupToSyncBundle({
+          ...customGrp,
+          name: `${customGrp.name} Updated`,
+          mrp: 999,
+          partnerPrice: 888,
+        }),
+        updatedAt: nowIso,
+      };
+      const globalResult = repo.applyGlobalCatalogueTests([
+        existingBundle,
+        {
+          id: 'global-new-99',
+          code: 'GLOB-AMH',
+          name: 'Anti-Mullerian Hormone (AMH)',
+          nameOnReport: 'AMH',
+          reportType: 'PARAMETERS',
+          defaultPlainText: '',
+          category: 'ENDOCRINOLOGY',
+          mrp: 1800,
+          partnerPrice: 900,
+          sampleType: 'Serum',
+          defaultMethod: 'CLIA',
+          defaultRemarks: '',
+          active: true,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          deletedAt: null,
+          parameters: [],
+        },
+      ]);
+      expect(globalResult.appliedCount).toBe(2);
+      const afterGroups = repo.listTestGroups();
+      const preservedExisting = afterGroups.find((g) => g.code === customGrp.code)!;
+      expect(preservedExisting.mrp).toBe(777); // Local pricing preserved!
+      expect(preservedExisting.name).toBe(`${customGrp.name} Updated`);
+      expect(afterGroups.some((g) => g.code === 'GLOB-AMH')).toBe(true);
+    } finally {
+      store.close();
+    }
+  });
+
+  it('renders department headers, merged table headers, hidden referer names, 4 partner letterhead modes & scaled invoice logos', () => {
+    const settings = makeBaseSettings({
+      signatoriesJson: JSON.stringify([
+        {
+          signatureImageDataUrl: 'data:image/png;base64,SIG_MAIN',
+          title: 'Dr. Manoj Garg',
+          subTitle: 'MBBS, M.S.\n(Regd. No. KMC45011)',
+        },
+        {
+          signatureImageDataUrl: '',
+          title: 'D.M.L.T.',
+          subTitle: 'Lab Technologist',
+        },
+      ]),
+      invoiceHeaderJson: JSON.stringify({
+        logoImageDataUrl: 'data:image/png;base64,BIG_LOGO',
+        logoSide: 'left',
+        headerHeightCm: 4,
+        headerPaddingMm: 4,
+        headerTexts: [
+          {
+            text: 'KRISHNA LABORATORY',
+            fontSizePx: 60,
+            fontFamily: 'Georgia',
+            bold: true,
+            italic: false,
+            underline: false,
+            align: 'center',
+            color: '#1e4fc2',
+          },
+        ],
+      }),
+    });
+
+    const sampleVisit: VisitDetail = {
+      id: 'v-18',
+      patientId: 'p-18',
+      patientSnapshot: {
+        uid: '45009',
+        title: 'Mrs.',
+        fullName: 'Sunita Rani',
+        age: 38,
+        ageUnit: 'Years',
+        gender: 'Female',
+        mobile: '9999900000',
+        email: '',
+        address: 'Tohana',
+        careOf: '',
+      },
+      visitDate: '2026-12-26T10:30:00',
+      refererId: 'ref-1',
+      refererName: 'Secret Partner Lab',
+      doctorName: '',
+      partnerPriceApplied: false,
+      isHomeCollection: false,
+      collectionSlot: '',
+      collectionAddress: '',
+      subtotal: 400,
+      discount: 0,
+      total: 400,
+      paidAmount: 200,
+      balance: 200,
+      invoiceNo: 'INV-45009',
+      reportToken: 'tok_v18_report_token_123456789',
+      printMode: 'back_to_back',
+      status: 'completed',
+      createdAt: '2026-12-26T10:00:00',
+      updatedAt: '2026-12-26T11:10:00',
+      billingItems: [],
+      payments: [
+        {
+          id: 'pay-1',
+          visitId: 'v-18',
+          amount: 200,
+          mode: 'Cash',
+          isRefund: false,
+          paidAt: '2026-12-26T10:30:00',
+          note: '',
+        },
+      ],
+      previousVisits: [],
+      visitTests: [
+        {
+          id: 'vt-1',
+          visitId: 'v-18',
+          groupId: 'g-1',
+          billingItemId: 'bi-1',
+          groupCode: 'HB',
+          groupName: 'Hemoglobin',
+          nameOnReport: 'Hemoglobin',
+          category: 'HEMATOLOGY REPORT',
+          sampleType: 'EDTA',
+          defaultMethod: 'SLS',
+          mrp: 200,
+          status: 'completed',
+          remarks: '',
+          startOnNewPage: false,
+          sampleCollected: true,
+          sampleCollectedAt: '2026-12-26T10:00:00',
+          completedAt: '2026-12-26T11:00:00',
+          approved: true,
+          results: [
+            {
+              id: 'r-1',
+              visitTestId: 'vt-1',
+              parameterId: 'pm-1',
+              parameterCode: 'HB',
+              parameterName: 'Hemoglobin',
+              sectionHeading: '',
+              unit: 'g/dL',
+              value: '13.5',
+              refDisplay: '12 - 16',
+              flag: 'normal',
+              note: '',
+              sortOrder: 0,
+              inputType: 'numeric',
+              options: [],
+              formula: '',
+            },
+          ],
+        },
+        {
+          id: 'vt-2',
+          visitId: 'v-18',
+          groupId: 'g-2',
+          billingItemId: 'bi-2',
+          groupCode: 'FBS',
+          groupName: 'Fasting Blood Sugar',
+          nameOnReport: 'Fasting Blood Sugar',
+          category: 'BIOCHEMISTRY REPORT',
+          sampleType: 'Fluoride',
+          defaultMethod: 'GOD-POD',
+          mrp: 200,
+          status: 'completed',
+          remarks: '',
+          startOnNewPage: false,
+          sampleCollected: true,
+          sampleCollectedAt: '2026-12-26T10:00:00',
+          completedAt: '2026-12-26T11:10:00',
+          approved: true,
+          results: [
+            {
+              id: 'r-2',
+              visitTestId: 'vt-2',
+              parameterId: 'pm-2',
+              parameterCode: 'FBS',
+              parameterName: 'Glucose (Fasting)',
+              sectionHeading: '',
+              unit: 'mg/dL',
+              value: '96',
+              refDisplay: '70 - 110',
+              flag: 'normal',
+              note: '',
+              sortOrder: 0,
+              inputType: 'numeric',
+              options: [],
+              formula: '',
+            },
+          ],
+        },
+      ],
+    };
+
+    const mergedHtml = buildReportPrintHtml(sampleVisit, settings, {
+      letterhead: true,
+      letterheadMode: 'partner',
+      customLetterheadDataUrl: 'data:image/png;base64,PARTNER_LH_TOP',
+      customHeaderHeightMm: 45,
+      customFooterHeightMm: 25,
+      showSignature: true,
+      layout: 'back_to_back',
+      hideRefererName: true,
+      showDepartmentHeader: true,
+    });
+
+    expect(mergedHtml).toContain('HEMATOLOGY REPORT');
+    expect(mergedHtml).toContain('BIOCHEMISTRY REPORT');
+    expect(mergedHtml).toContain('PARTNER_LH_TOP');
+    expect(mergedHtml).toContain('white-space:pre-line');
+    expect(mergedHtml).not.toContain('Secret Partner Lab');
+    // Unified table bar appears ONCE on shared back-to-back page
+    expect(mergedHtml.match(/<th[^>]*>Test Name<\/th>/g)?.length).toBe(1);
+
+    const receiptHtml = buildReceiptPrintHtml(sampleVisit, settings, 'a5');
+    expect(receiptHtml).toContain('Rupees Two Hundred Only');
+    expect(receiptHtml).toContain('font-family:Georgia');
+    expect(receiptHtml).toContain('font-size:60px');
+    expect(receiptHtml).toContain('max-height:136px');
+  });
+
+  it('builds custom Share Message templates, sequential Barcode A4 sheets, and ships valid Firestore partner rules', () => {
+    const shareJson = JSON.stringify({
+      whatsappReport: 'Hi {patientName} (#{uid}), download {labName} report for {tests}: {reportUrl}',
+    });
+    const parsedShare = parseShareMessageTemplates(shareJson);
+    expect(parsedShare.whatsappReport).toContain('{reportUrl}');
+
+    const msg = buildWhatsAppReportMessage(
+      { title: 'Mr.', fullName: 'Vikram', uid: '45010', invoiceNo: 'INV-10' },
+      'Apollo Lab',
+      shareJson,
+      { reportToken: 'tokABC123', tests: 'CBC' },
+    );
+    expect(msg).toContain('Hi Mr. Vikram (#45010)');
+    expect(msg).toContain('tokABC123');
+
+    expect(DEFAULT_BARCODE_SHEET.preset).toBe('2x5');
+    const cfg = parseBarcodeSheetDefaults(JSON.stringify({ preset: '3x7', rows: 7, cols: 3 }), 'Krishna Lab');
+    const barcodeHtml = buildSequentialBarcodeSheetHtml(100001, 100005, cfg);
+    expect(barcodeHtml).toContain('100001');
+    expect(barcodeHtml).toContain('100005');
+    expect(barcodeHtml).toContain('Krishna Lab');
+
+    const rules = fs.readFileSync(path.resolve(__dirname, '../firestore.rules'), 'utf8');
+    expect(rules).toContain('manjeetdhiman839@gmail.com');
+    expect(rules).toContain('manjeetdhiman840@gmail.com');
+    expect(rules).toContain('testSubmissions');
+    expect(rules).toContain('globalTestCatalogue');
+    expect(rules).toContain('partnerAccounts');
+    expect(rules).toContain('partnerBookings');
+    expect(rules).not.toContain('allow update, delete:');
+  });
+});

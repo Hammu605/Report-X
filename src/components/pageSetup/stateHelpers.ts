@@ -37,7 +37,7 @@ export function parseSignatoriesState(settings: LabSettings): PageSetupSignatory
   try {
     const raw = settings.signatoriesJson ? JSON.parse(settings.signatoriesJson) : [];
     if (Array.isArray(raw) && raw.length > 0) {
-      return raw.slice(0, 3).map((s) => ({
+      return raw.map((s) => ({
         signatureImageDataUrl: String(s?.signatureImageDataUrl ?? ''),
         title: String(s?.title ?? ''),
         subTitle: String(s?.subTitle ?? ''),
@@ -83,7 +83,8 @@ export function parseInvoiceState(settings: LabSettings): InvoiceHeaderConfig {
         headerTexts: Array.isArray(raw.headerTexts)
           ? raw.headerTexts.map((l: Record<string, unknown>) => ({
               text: String(l?.text ?? ''),
-              fontSizePx: Math.min(28, Math.max(9, Number(l?.fontSizePx) || 14)),
+              fontSizePx: Math.min(72, Math.max(8, Number(l?.fontSizePx) || 14)),
+              fontFamily: l?.fontFamily ? String(l.fontFamily) : 'Arial',
               bold: Boolean(l?.bold),
               italic: Boolean(l?.italic),
               underline: Boolean(l?.underline),
@@ -108,3 +109,31 @@ export function parseInvoiceState(settings: LabSettings): InvoiceHeaderConfig {
     ].filter((l) => l.text.trim().length > 0),
   };
 }
+
+
+export const PADDING_MM_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20] as const;
+
+export const CM_DIMENSION_OPTIONS: ReadonlyArray<number> = Array.from(
+  { length: 22 },
+  (_, idx) => Number((idx * 0.5).toFixed(1)),
+);
+
+export const INVOICE_HEIGHT_CM_OPTIONS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8] as const;
+
+export const INVOICE_MARGIN_MM_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15] as const;
+
+export const INVOICE_FONT_OPTIONS = [
+  'Arial',
+  'Helvetica',
+  'Georgia',
+  'Times New Roman',
+  'Trebuchet MS',
+  'Verdana',
+  'Tahoma',
+  'Calibri',
+  'Courier New',
+] as const;
+
+export const INVOICE_FONT_SIZE_OPTIONS = [
+  10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 42, 48, 54, 60, 72,
+] as const;
