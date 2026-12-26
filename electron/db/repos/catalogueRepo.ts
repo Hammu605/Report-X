@@ -382,10 +382,22 @@ export class CatalogueRepo {
       .map((r) => ({
         id: String(r.id),
         name: String(r.name),
+        refererType: (String(r.referer_type ?? 'Doctor') as Referer['refererType']),
         phone: String(r.phone ?? ''),
+        email: String(r.email ?? ''),
+        address: String(r.address ?? ''),
         clinic: String(r.clinic ?? ''),
         commissionPercent: Number(r.commission_percent ?? 0),
         notes: String(r.notes ?? ''),
+        showNameInReport: Number(r.show_name_in_report ?? 1) === 1,
+        partnerPriceEnabled: Number(r.partner_price_enabled ?? 0) === 1,
+        partnerDiscountPercent: Number(r.partner_discount_percent ?? 0),
+        letterheadEnabled: Number(r.letterhead_enabled ?? 0) === 1,
+        letterheadDataUrl: String(r.letterhead_data_url ?? ''),
+        letterheadHeaderCm: Number(r.letterhead_header_cm ?? 4.0),
+        letterheadFooterCm: Number(r.letterhead_footer_cm ?? 2.5),
+        partnerBookingEnabled: Number(r.partner_booking_enabled ?? 0) === 1,
+        partnerLoginEnabled: Number(r.partner_login_enabled ?? 0) === 1,
         createdAt: String(r.created_at),
         updatedAt: String(r.updated_at),
       }));
@@ -394,18 +406,79 @@ export class CatalogueRepo {
   upsertReferer(input: UpsertRefererInput): Referer {
     const id = input.id || randomUUID();
     const now = new Date().toISOString();
+    const refererType = input.refererType ?? 'Doctor';
+    const email = (input.email ?? '').trim();
+    const address = (input.address ?? '').trim();
+    const showNameInReport = input.showNameInReport === false ? 0 : 1;
+    const partnerPriceEnabled = input.partnerPriceEnabled ? 1 : 0;
+    const partnerDiscountPercent = Math.min(100, Math.max(0, Number(input.partnerDiscountPercent) || 0));
+    const letterheadEnabled = input.letterheadEnabled ? 1 : 0;
+    const letterheadDataUrl = input.letterheadDataUrl ?? '';
+    const letterheadHeaderCm = Math.min(10.5, Math.max(0, Number(input.letterheadHeaderCm ?? 4.0) || 0));
+    const letterheadFooterCm = Math.min(10.5, Math.max(0, Number(input.letterheadFooterCm ?? 2.5) || 0));
+    const partnerBookingEnabled = input.partnerBookingEnabled ? 1 : 0;
+    const partnerLoginEnabled = input.partnerLoginEnabled ? 1 : 0;
+
     const existing = this.store.queryOne<{ id: string }>('SELECT id FROM referers WHERE id = ?', [id]);
     if (existing) {
       this.store.run(
-        `UPDATE referers SET name = ?, phone = ?, clinic = ?, commission_percent = ?, notes = ?,
+        `UPDATE referers SET name = ?, referer_type = ?, phone = ?, email = ?, address = ?, clinic = ?,
+         commission_percent = ?, notes = ?, show_name_in_report = ?, partner_price_enabled = ?, partner_discount_percent = ?,
+         letterhead_enabled = ?, letterhead_data_url = ?, letterhead_header_cm = ?, letterhead_footer_cm = ?,
+         partner_booking_enabled = ?, partner_login_enabled = ?,
          updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
-        [input.name.trim(), input.phone.trim(), input.clinic.trim(), input.commissionPercent, input.notes.trim(), now, id],
+        [
+          input.name.trim(),
+          refererType,
+          input.phone.trim(),
+          email,
+          address,
+          input.clinic.trim(),
+          input.commissionPercent,
+          input.notes.trim(),
+          showNameInReport,
+          partnerPriceEnabled,
+          partnerDiscountPercent,
+          letterheadEnabled,
+          letterheadDataUrl,
+          letterheadHeaderCm,
+          letterheadFooterCm,
+          partnerBookingEnabled,
+          partnerLoginEnabled,
+          now,
+          id,
+        ],
       );
     } else {
       this.store.run(
-        `INSERT INTO referers (id, name, phone, clinic, commission_percent, notes, created_at, updated_at, sync_dirty)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        [id, input.name.trim(), input.phone.trim(), input.clinic.trim(), input.commissionPercent, input.notes.trim(), now, now],
+        `INSERT INTO referers (
+           id, name, referer_type, phone, email, address, clinic, commission_percent, notes,
+           show_name_in_report, partner_price_enabled, partner_discount_percent,
+           letterhead_enabled, letterhead_data_url, letterhead_header_cm, letterhead_footer_cm,
+           partner_booking_enabled, partner_login_enabled, created_at, updated_at, sync_dirty
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [
+          id,
+          input.name.trim(),
+          refererType,
+          input.phone.trim(),
+          email,
+          address,
+          input.clinic.trim(),
+          input.commissionPercent,
+          input.notes.trim(),
+          showNameInReport,
+          partnerPriceEnabled,
+          partnerDiscountPercent,
+          letterheadEnabled,
+          letterheadDataUrl,
+          letterheadHeaderCm,
+          letterheadFooterCm,
+          partnerBookingEnabled,
+          partnerLoginEnabled,
+          now,
+          now,
+        ],
       );
     }
     this.store.persist();

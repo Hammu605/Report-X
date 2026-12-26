@@ -1,19 +1,25 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Barcode,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ChevronsDown,
+  ChevronsUp,
   Download,
   Edit3,
   FileText,
   Home,
   MessageCircle,
+  MoreVertical,
   Plus,
   Printer,
   QrCode,
   Receipt,
+  RotateCcw,
   ShieldCheck,
   TestTube2,
   Trash2,
@@ -59,6 +65,8 @@ export default function PatientDetailPage({
   const [packages, setPackages] = useState<TestPackage[]>([]);
   const [moreDetails, setMoreDetails] = useState(false);
   const [expandedTests, setExpandedTests] = useState<Record<string, boolean>>({});
+  const [orderMenuId, setOrderMenuId] = useState<string | null>(null);
+  const [saveDefaultLayout, setSaveDefaultLayout] = useState(false);
 
   const [previewKind, setPreviewKind] = useState<PreviewKind | null>(null);
   const [singleTestId, setSingleTestId] = useState<string | undefined>(undefined);
@@ -119,6 +127,48 @@ export default function PatientDetailPage({
 
   const handlePrintModeChange = async (mode: PrintLayoutMode) => {
     const updated = await labApi.updateVisitPrintMode(detail.id, mode);
+    let current = updated;
+    if (mode === 'back_to_back') {
+      for (const vt of updated.visitTests) {
+        if (vt.startOnNewPage) {
+          current = await labApi.updateVisitTestPageBreak(detail.id, vt.id, false);
+        }
+      }
+    }
+    setDetail(current);
+    if (saveDefaultLayout) {
+      const nextSettings = await labApi.updateSettings({ printLayoutDefault: mode });
+      setSettings(nextSettings);
+      scheduleBackgroundSync();
+    }
+  };
+
+  const handleToggleDividerPageBreak = async (idx: number) => {
+    const target = detail.visitTests[idx];
+    if (!target) return;
+    if (detail.printMode === 'separate') {
+      // Converting from Separate -> Custom Back-to-back preserving New Page on sibling tests except toggled divider
+      let updated = await labApi.updateVisitPrintMode(detail.id, 'back_to_back');
+      for (let i = 1; i < updated.visitTests.length; i++) {
+        const vt = updated.visitTests[i];
+        const wantNewPage = i !== idx;
+        if (Boolean(vt.startOnNewPage) !== wantNewPage) {
+          updated = await labApi.updateVisitTestPageBreak(detail.id, vt.id, wantNewPage);
+        }
+      }
+      setDetail(updated);
+      return;
+    }
+    const updated = await labApi.updateVisitTestPageBreak(detail.id, target.id, !target.startOnNewPage);
+    setDetail(updated);
+  };
+
+  const handleReorderTest = async (
+    visitTestId: string | null,
+    direction: 'top' | 'up' | 'down' | 'bottom' | 'reset',
+  ) => {
+    setOrderMenuId(null);
+    const updated = await labApi.reorderVisitTests(detail.id, visitTestId, direction);
     setDetail(updated);
   };
 
@@ -406,40 +456,122 @@ export default function PatientDetailPage({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         {/* Left: Reports List */}
         <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-slate-900 text-base">
-              Reports <span className="text-slate-400 font-normal">• {detail.visitTests.length}</span>
-            </h2>
-            <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50 text-xs">
-              <button
-                onClick={() => handlePrintModeChange('back_to_back')}
-                className={`px-3 py-1 rounded-md font-medium ${detail.printMode === 'back_to_back' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
-              >
-                Back-to-back
-              </button>
-              <button
-                onClick={() => handlePrintModeChange('separate')}
-                className={`px-3 py-1 rounded-md font-medium ${detail.printMode === 'separate' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
-              >
-                Separate
-              </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="font-semibold text-slate-900 text-base">
+                Test Reports <span className="text-slate-400 font-normal">({detail.visitTests.length})</span>
+              </h2>
+              {detail.printMode === 'back_to_back' &&
+                detail.visitTests.slice(1).some((t) => t.startOnNewPage) && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                    Custom
+                  </span>
+                )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {detail.visitTests.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => handleReorderTest(null, 'reset')}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-800"
+                >
+                  <RotateCcw className="w-3 h-3" /> Reset to registration order
+                </button>
+              )}
+              <div className="flex flex-col items-end gap-1">
+                <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => handlePrintModeChange('back_to_back')}
+                    className={`px-3 py-1 rounded-md font-medium ${
+                      detail.printMode === 'back_to_back' &&
+                      !detail.visitTests.slice(1).some((t) => t.startOnNewPage)
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    Back-to-back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePrintModeChange('separate')}
+                    className={`px-3 py-1 rounded-md font-medium ${
+                      detail.printMode === 'separate' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                    }`}
+                  >
+                    Separate
+                  </button>
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={saveDefaultLayout}
+                    onChange={async (e) => {
+                      const nextVal = e.target.checked;
+                      setSaveDefaultLayout(nextVal);
+                      if (nextVal && settings) {
+                        const updatedCfg = await labApi.updateSettings({
+                          printLayoutDefault: detail.printMode,
+                        });
+                        setSettings(updatedCfg);
+                        scheduleBackgroundSync();
+                        setToast(
+                          `Saved "${detail.printMode === 'back_to_back' ? 'Back-to-back' : 'Separate'}" as default print layout.`,
+                        );
+                      }
+                    }}
+                    className="rounded border-slate-300"
+                  />
+                  <span>Save as default</span>
+                </label>
+              </div>
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2">
             {detail.visitTests.map((vt, idx) => {
               const isOpen = Boolean(expandedTests[vt.id]);
+              const isNewPage = detail.printMode === 'separate' || Boolean(vt.startOnNewPage);
               return (
                 <div key={vt.id}>
-                  {idx > 0 && (detail.printMode === 'separate' || vt.startOnNewPage) && (
-                    <div className="flex items-center justify-center my-2 text-[11px] text-slate-400">
-                      <span className="border-t border-dashed border-slate-200 flex-1" />
-                      <span className="px-2">New page</span>
-                      <span className="border-t border-dashed border-slate-200 flex-1" />
-                    </div>
+                  {idx > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleDividerPageBreak(idx)}
+                      title={
+                        isNewPage
+                          ? 'Click to continue on previous page'
+                          : 'Click to insert page break before this test'
+                      }
+                      className="w-full group flex items-center justify-center my-2 py-0.5 text-[11px] text-slate-400 hover:text-blue-600 transition-colors cursor-pointer"
+                    >
+                      <span
+                        className={`border-t flex-1 transition-colors ${
+                          isNewPage
+                            ? 'border-dashed border-slate-300 group-hover:border-blue-400'
+                            : 'border-slate-200 group-hover:border-blue-400'
+                        }`}
+                      />
+                      <span
+                        className={`mx-2 px-2.5 py-0.5 rounded-full border font-medium transition-colors ${
+                          isNewPage
+                            ? 'bg-slate-50 border-slate-200 text-slate-600 group-hover:bg-blue-50 group-hover:border-blue-300 group-hover:text-blue-700'
+                            : 'bg-white border-slate-200 text-slate-500 group-hover:bg-blue-50 group-hover:border-blue-300 group-hover:text-blue-700'
+                        }`}
+                      >
+                        {isNewPage ? 'New page' : '↓ Continue'}
+                      </span>
+                      <span
+                        className={`border-t flex-1 transition-colors ${
+                          isNewPage
+                            ? 'border-dashed border-slate-300 group-hover:border-blue-400'
+                            : 'border-slate-200 group-hover:border-blue-400'
+                        }`}
+                      />
+                    </button>
                   )}
 
-                  <div className="border border-slate-200 rounded-xl p-3.5">
+                  <div className="border border-slate-200 rounded-xl p-3.5 relative">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0 flex-wrap">
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">{vt.groupCode}</span>
@@ -468,26 +600,6 @@ export default function PatientDetailPage({
                       </div>
 
                       <div className="flex items-center gap-2 flex-wrap">
-                        {idx > 0 && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const updated = await labApi.updateVisitTestPageBreak(
-                                detail.id,
-                                vt.id,
-                                !vt.startOnNewPage,
-                              );
-                              setDetail(updated);
-                            }}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 border rounded-lg text-xs font-medium transition-colors ${
-                              vt.startOnNewPage
-                                ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
-                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                            }`}
-                          >
-                            Start on new page
-                          </button>
-                        )}
                         {vt.status === 'completed' && !vt.approved && (
                           <button
                             onClick={async () => {
@@ -525,6 +637,87 @@ export default function PatientDetailPage({
                         >
                           <Printer className="w-3 h-3" /> Print
                         </button>
+                        {detail.visitTests.length > 1 && (
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() => setOrderMenuId(orderMenuId === vt.id ? null : vt.id)}
+                              title="Print order & page layout"
+                              className="p-1.5 border border-slate-200 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-50"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                            {orderMenuId === vt.id && (
+                              <div className="absolute right-0 mt-1 w-52 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-30 text-xs">
+                                <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  Print Order
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => handleReorderTest(vt.id, 'top')}
+                                  className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-slate-50 disabled:opacity-40"
+                                >
+                                  <ChevronsUp className="w-3.5 h-3.5" /> Move to top
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => handleReorderTest(vt.id, 'up')}
+                                  className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-slate-50 disabled:opacity-40"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" /> Move up
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === detail.visitTests.length - 1}
+                                  onClick={() => handleReorderTest(vt.id, 'down')}
+                                  className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-slate-50 disabled:opacity-40"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" /> Move down
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === detail.visitTests.length - 1}
+                                  onClick={() => handleReorderTest(vt.id, 'bottom')}
+                                  className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-slate-50 disabled:opacity-40"
+                                >
+                                  <ChevronsDown className="w-3.5 h-3.5" /> Move to bottom
+                                </button>
+                                {idx > 0 && (
+                                  <>
+                                    <div className="my-1 border-t border-slate-100" />
+                                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                      Page Layout
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        setOrderMenuId(null);
+                                        if (!isNewPage) await handleToggleDividerPageBreak(idx);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left flex items-center justify-between hover:bg-slate-50"
+                                    >
+                                      <span>Start on new page</span>
+                                      {isNewPage && <span className="text-blue-600 font-bold">✓</span>}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        setOrderMenuId(null);
+                                        if (isNewPage) await handleToggleDividerPageBreak(idx);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left flex items-center justify-between hover:bg-slate-50"
+                                    >
+                                      <span>Continue from previous</span>
+                                      {!isNewPage && <span className="text-blue-600 font-bold">✓</span>}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
                         <button
                           onClick={() => setExpandedTests((e) => ({ ...e, [vt.id]: !e[vt.id] }))}
                           className="p-1.5 text-slate-400 hover:text-slate-700"

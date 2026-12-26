@@ -49,6 +49,7 @@ export interface LabApiBridge {
   exportDirtySyncBundle(): Promise<SyncBundlePayload>;
   markSyncBundleClean(targets: SyncBundleCleanTargets): Promise<void>;
   applyRemoteSyncBundle(bundle: Partial<SyncBundlePayload>): Promise<{ appliedCount: number }>;
+  applyGlobalCatalogueTests(tests: SyncBundlePayload['testGroups']): Promise<{ appliedCount: number }>;
   rotateVisitReportToken(visitId: string): Promise<string>;
   signInWithGoogle(): Promise<GoogleAuthBridgeResult>;
 
@@ -58,7 +59,10 @@ export interface LabApiBridge {
   getPatientDetail(visitId: string): Promise<VisitDetail>;
 
   registerVisit(input: RegisterVisitInput): Promise<VisitDetail>;
-  addBillingItem(visitId: string, item: { kind: 'group' | 'package'; id: string; itemDiscount: number }): Promise<VisitDetail>;
+  addBillingItem(
+    visitId: string,
+    item: { kind: 'group' | 'package'; id: string; itemDiscount: number; unitPriceOverride?: number },
+  ): Promise<VisitDetail>;
   removeBillingItem(visitId: string, billingItemId: string): Promise<VisitDetail>;
   updateVisitDiscount(visitId: string, discount: number): Promise<VisitDetail>;
   updateVisitPrintMode(visitId: string, printMode: PrintLayoutMode): Promise<VisitDetail>;
@@ -117,7 +121,7 @@ export interface LabApiBridge {
       remarks?: string;
       plainTextContent?: string;
       status?: 'pending' | 'completed';
-      results: Array<{ resultId: string; value: string; note?: string }>;
+      results: Array<{ resultId: string; value: string; note?: string; unit?: string; refDisplay?: string }>;
     }>,
     markAllComplete: boolean,
     reportedAt?: string,
@@ -125,6 +129,11 @@ export interface LabApiBridge {
   approveVisitTests(visitId: string, visitTestIds?: string[], approverName?: string): Promise<VisitDetail>;
   unapproveVisitTest(visitId: string, visitTestId: string): Promise<VisitDetail>;
   updateVisitTestPageBreak(visitId: string, visitTestId: string, startOnNewPage: boolean): Promise<VisitDetail>;
+  reorderVisitTests(
+    visitId: string,
+    visitTestId: string | null,
+    direction: 'top' | 'up' | 'down' | 'bottom' | 'reset',
+  ): Promise<VisitDetail>;
   listSignRequests(filter?: 'pending' | 'signed' | 'all'): Promise<SignRequestRow[]>;
   listBookings(filter?: 'scheduled' | 'collected' | 'completed' | 'all'): Promise<BookingRow[]>;
 
@@ -208,6 +217,7 @@ const MUTATION_METHODS = new Set<string>([
   'approveVisitTests',
   'unapproveVisitTest',
   'updateVisitTestPageBreak',
+  'reorderVisitTests',
   'upsertTestGroup',
   'deleteTestGroup',
   'bulkUpdateTestGroups',

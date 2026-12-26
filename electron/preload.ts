@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('labApi', {
   exportDirtySyncBundle: () => invoke('lab:exportDirtySyncBundle'),
   markSyncBundleClean: (targets: unknown) => invoke('lab:markSyncBundleClean', targets),
   applyRemoteSyncBundle: (bundle: unknown) => invoke('lab:applyRemoteSyncBundle', bundle),
+  applyGlobalCatalogueTests: (tests: unknown) => invoke('lab:applyGlobalCatalogueTests', tests),
   rotateVisitReportToken: (visitId: string) => invoke('lab:rotateVisitReportToken', visitId),
   signInWithGoogle: () => invoke('lab:signInWithGoogle'),
 
@@ -57,6 +58,8 @@ contextBridge.exposeInMainWorld('labApi', {
     invoke('lab:unapproveVisitTest', visitId, visitTestId),
   updateVisitTestPageBreak: (visitId: string, visitTestId: string, startOnNewPage: boolean) =>
     invoke('lab:updateVisitTestPageBreak', visitId, visitTestId, startOnNewPage),
+  reorderVisitTests: (visitId: string, visitTestId: string | null, direction: string) =>
+    invoke('lab:reorderVisitTests', visitId, visitTestId, direction),
   listSignRequests: (filter?: string) => invoke('lab:listSignRequests', filter),
   listBookings: (filter?: string) => invoke('lab:listBookings', filter),
 

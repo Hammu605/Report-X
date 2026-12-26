@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { SqlValue } from 'sql.js';
 import { evaluateResultFlag, resolveReferenceRange } from '../../../src/shared/calculations';
+import { resolvePartnerLinePrice } from '../../../src/shared/partnerPricing';
 import type {
   Gender,
   GlobalSearchResult,
@@ -189,14 +190,16 @@ export class PatientsVisitsRepo {
 
       let refererName = 'SELF';
       let resolvedRefererId: string | null = null;
+      let partnerDiscountPercent = 0;
       if (input.refererId) {
-        const ref = this.store.queryOne<{ id: string; name: string }>(
-          'SELECT id, name FROM referers WHERE id = ? AND deleted_at IS NULL',
+        const ref = this.store.queryOne<{ id: string; name: string; partner_discount_percent: number }>(
+          'SELECT id, name, partner_discount_percent FROM referers WHERE id = ? AND deleted_at IS NULL',
           [input.refererId],
         );
         if (ref) {
           resolvedRefererId = ref.id;
           refererName = ref.name;
+          partnerDiscountPercent = Math.min(100, Math.max(0, Number(ref.partner_discount_percent ?? 0)));
         }
       } else if (input.customRefererName && input.customRefererName.trim()) {
         const clean = input.customRefererName.trim();
@@ -207,6 +210,8 @@ export class PatientsVisitsRepo {
       const reportToken = generateReportToken();
       const effectiveTaxMode = settings.taxEnabled && settings.taxMode ? settings.taxMode : 'exempt';
       const effectiveTaxPct = settings.taxEnabled ? Math.max(0, Number(settings.gstPercent) || 0) : 0;
+      const defaultPrintMode: PrintLayoutMode =
+        settings.printLayoutDefault === 'back_to_back' ? 'back_to_back' : 'separate';
       const doctorName = (input.doctorName ?? '').trim();
       const collectionSlot = (input.collectionSlot ?? '').trim();
       const collectionAddress = (input.collectionAddress ?? input.patient.address ?? '').trim();
@@ -217,7 +222,7 @@ export class PatientsVisitsRepo {
           doctor_name, partner_price_applied, is_home_collection, collection_slot, collection_address,
           subtotal, discount, tax_mode, tax_percent, tax_amount, total, paid_amount, visit_date, report_token,
           print_mode, status, created_at, updated_at, sync_dirty
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, 0, 0, ?, ?, 'separate', 'pending', ?, ?, 1)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, 0, 0, ?, ?, ?, 'pending', ?, ?, 1)`,
         [
           visitId,
           patientId,
@@ -244,6 +249,7 @@ export class PatientsVisitsRepo {
           effectiveTaxPct,
           visitDate,
           reportToken,
+          defaultPrintMode,
           now,
           now,
         ],
@@ -261,11 +267,17 @@ export class PatientsVisitsRepo {
       }
 
       for (const item of input.items) {
-        this.insertBillingItemAndExpandTests(visitId, item, input.partnerPriceApplied, {
-          age: input.patient.age,
-          ageUnit: input.patient.ageUnit,
-          gender: input.patient.gender,
-        });
+        this.insertBillingItemAndExpandTests(
+          visitId,
+          item,
+          input.partnerPriceApplied,
+          {
+            age: input.patient.age,
+            ageUnit: input.patient.ageUnit,
+            gender: input.patient.gender,
+          },
+          partnerDiscountPercent,
+        );
       }
 
       for (const pay of input.payments) {
@@ -286,7 +298,7 @@ export class PatientsVisitsRepo {
 
   addBillingItemToVisit(
     visitId: string,
-    item: { kind: 'group' | 'package'; id: string; itemDiscount: number },
+    item: { kind: 'group' | 'package'; id: string; itemDiscount: number; unitPriceOverride?: number },
   ): VisitDetail {
     return this.store.transaction(() => {
       const visit = this.store.queryOne<Record<string, unknown>>(
@@ -294,11 +306,25 @@ export class PatientsVisitsRepo {
         [visitId],
       );
       if (!visit) throw new Error('Visit not found.');
-      this.insertBillingItemAndExpandTests(visitId, item, Number(visit.partner_price_applied ?? 0) === 1, {
-        age: Number(visit.snap_age ?? 0),
-        ageUnit: String(visit.snap_age_unit ?? 'Years') as RegisterVisitInput['patient']['ageUnit'],
-        gender: String(visit.snap_gender ?? 'Male') as Gender,
-      });
+      let partnerDiscountPercent = 0;
+      if (visit.referer_id) {
+        const ref = this.store.queryOne<{ partner_discount_percent: number }>(
+          'SELECT partner_discount_percent FROM referers WHERE id = ? AND deleted_at IS NULL',
+          [String(visit.referer_id)],
+        );
+        partnerDiscountPercent = Math.min(100, Math.max(0, Number(ref?.partner_discount_percent ?? 0)));
+      }
+      this.insertBillingItemAndExpandTests(
+        visitId,
+        item,
+        Number(visit.partner_price_applied ?? 0) === 1,
+        {
+          age: Number(visit.snap_age ?? 0),
+          ageUnit: String(visit.snap_age_unit ?? 'Years') as RegisterVisitInput['patient']['ageUnit'],
+          gender: String(visit.snap_gender ?? 'Male') as Gender,
+        },
+        partnerDiscountPercent,
+      );
       recalculateVisitTotals(this.store, visitId);
       writeAuditLog(this.store, 'visit', visitId, 'BILLING_ITEM_ADDED', `Added ${item.kind} billing item`);
       return this.getPatientDetail(visitId);
@@ -427,10 +453,10 @@ export class PatientsVisitsRepo {
     }));
 
     const vtRows = this.store.queryAll<Record<string, unknown>>(
-      'SELECT * FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY created_at ASC',
+      'SELECT * FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY COALESCE(sort_order, 0) ASC, created_at ASC',
       [visitId],
     );
-    const visitTests: VisitTestDetail[] = vtRows.map((vt) => {
+    const visitTests: VisitTestDetail[] = vtRows.map((vt, idx) => {
       const resRows = this.store.queryAll<Record<string, unknown>>(
         'SELECT * FROM test_results WHERE visit_test_id = ? AND deleted_at IS NULL ORDER BY sort_order ASC',
         [String(vt.id)],
@@ -446,6 +472,7 @@ export class PatientsVisitsRepo {
         reportType: (String(vt.report_type ?? 'PARAMETERS') as VisitTestDetail['reportType']),
         plainTextContent: String(vt.plain_text_content ?? ''),
         startOnNewPage: Number(vt.start_on_new_page ?? 0) === 1,
+        sortOrder: Number(vt.sort_order ?? idx + 1),
         category: String(vt.category ?? ''),
         sampleType: String(vt.sample_type ?? ''),
         defaultMethod: String(vt.default_method ?? ''),
@@ -753,11 +780,49 @@ export class PatientsVisitsRepo {
     });
   }
 
+  reorderVisitTests(
+    visitId: string,
+    visitTestId: string | null,
+    direction: 'top' | 'up' | 'down' | 'bottom' | 'reset',
+  ): VisitDetail {
+    return this.store.transaction(() => {
+      const now = new Date().toISOString();
+      const rows = this.store.queryAll<{ id: string }>(
+        direction === 'reset'
+          ? 'SELECT id FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, rowid ASC'
+          : 'SELECT id FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY COALESCE(sort_order, 0) ASC, created_at ASC, rowid ASC',
+        [visitId],
+      );
+      const ids = rows.map((r) => String(r.id));
+      if (ids.length > 0 && direction !== 'reset' && visitTestId) {
+        const idx = ids.indexOf(visitTestId);
+        if (idx !== -1) {
+          const [item] = ids.splice(idx, 1);
+          if (direction === 'top') ids.unshift(item);
+          else if (direction === 'bottom') ids.push(item);
+          else if (direction === 'up') ids.splice(Math.max(0, idx - 1), 0, item);
+          else if (direction === 'down') ids.splice(Math.min(ids.length, idx + 1), 0, item);
+        }
+      }
+      ids.forEach((id, i) => {
+        this.store.run('UPDATE visit_tests SET sort_order = ?, updated_at = ?, sync_dirty = 1 WHERE id = ? AND visit_id = ?', [
+          i + 1,
+          now,
+          id,
+          visitId,
+        ]);
+      });
+      this.store.run('UPDATE visits SET updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, visitId]);
+      return this.getPatientDetail(visitId);
+    });
+  }
+
   private insertBillingItemAndExpandTests(
     visitId: string,
-    item: { kind: 'group' | 'package'; id: string; itemDiscount: number },
+    item: { kind: 'group' | 'package'; id: string; itemDiscount: number; unitPriceOverride?: number },
     partnerPriceApplied: boolean,
     demographics: { age: number; ageUnit: RegisterVisitInput['patient']['ageUnit']; gender: Gender },
+    partnerDiscountPercent = 0,
   ): void {
     const now = new Date().toISOString();
     const billingItemId = randomUUID();
@@ -766,7 +831,11 @@ export class PatientsVisitsRepo {
     if (item.kind === 'group') {
       const grp = this.catalogueRepo.listTestGroups().find((g) => g.id === item.id);
       if (!grp) throw new Error(`Test group ${item.id} not found.`);
-      const unitPrice = partnerPriceApplied && grp.partnerPrice > 0 ? grp.partnerPrice : grp.mrp;
+      const computed = resolvePartnerLinePrice(grp.mrp, grp.partnerPrice, partnerPriceApplied, partnerDiscountPercent).unitPrice;
+      const unitPrice =
+        item.unitPriceOverride !== undefined && Number.isFinite(Number(item.unitPriceOverride))
+          ? Math.max(0, Number(item.unitPriceOverride))
+          : computed;
       const itemDiscount = Math.min(unitPrice, Math.max(0, item.itemDiscount || 0));
       const netAmount = Math.max(0, unitPrice - itemDiscount);
 
@@ -779,7 +848,11 @@ export class PatientsVisitsRepo {
     } else {
       const pkg = this.catalogueRepo.listPackages().find((p) => p.id === item.id);
       if (!pkg) throw new Error(`Test package ${item.id} not found.`);
-      const unitPrice = partnerPriceApplied && pkg.partnerPrice > 0 ? pkg.partnerPrice : pkg.mrp;
+      const computed = resolvePartnerLinePrice(pkg.mrp, pkg.partnerPrice, partnerPriceApplied, partnerDiscountPercent).unitPrice;
+      const unitPrice =
+        item.unitPriceOverride !== undefined && Number.isFinite(Number(item.unitPriceOverride))
+          ? Math.max(0, Number(item.unitPriceOverride))
+          : computed;
       const itemDiscount = Math.min(unitPrice, Math.max(0, item.itemDiscount || 0));
       const netAmount = Math.max(0, unitPrice - itemDiscount);
 

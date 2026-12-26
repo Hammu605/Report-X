@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  FlaskConical,
   QrCode,
   RefreshCw,
   RotateCcw,
@@ -13,6 +14,7 @@ import {
   Unlock,
   XCircle,
 } from 'lucide-react';
+import AdminTestSubmissionsTab from '../components/AdminTestSubmissionsTab';
 import { renderQrSvg } from '../shared/codes';
 import {
   buildUpiPaymentUri,
@@ -36,11 +38,13 @@ interface AdminBillingPageProps {
 }
 
 type FilterTab = 'all' | 'pending_utr' | 'trial' | 'pro' | 'expired';
+type AdminSectionTab = 'billing' | 'global-tests';
 
 export default function AdminBillingPage({
   initialBillingConfig,
   onBillingConfigUpdated,
 }: AdminBillingPageProps) {
+  const [adminSection, setAdminSection] = useState<AdminSectionTab>('billing');
   const [cfg, setCfg] = useState<BillingConfig>(() => ({
     ...DEFAULT_BILLING_CONFIG,
     ...initialBillingConfig,
@@ -191,23 +195,52 @@ export default function AdminBillingPage({
         <div>
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-blue-600" />
-            Admin Subscription &amp; UPI Approvals
+            Admin Control Panel
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Set your ₹{cfg.monthlyPriceInr}/month UPI QR, manage 7-day trials, verify customer UTR payments &amp; control access.
+            Set ₹{cfg.monthlyPriceInr}/month UPI QR, approve trials &amp; UTRs, and approve contributor tests for all labs.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadSubs}
-          disabled={loadingSubs}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loadingSubs ? 'animate-spin' : ''}`} />
-          Refresh Users
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
+            <button
+              type="button"
+              onClick={() => setAdminSection('billing')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold ${
+                adminSection === 'billing' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5" /> Subscriptions &amp; UPI
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminSection('global-tests')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold ${
+                adminSection === 'global-tests' ? 'bg-purple-600 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <FlaskConical className="w-3.5 h-3.5" /> Global Test Approvals
+            </button>
+          </div>
+          {adminSection === 'billing' && (
+            <button
+              type="button"
+              onClick={loadSubs}
+              disabled={loadingSubs}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingSubs ? 'animate-spin' : ''}`} />
+              Refresh Users
+            </button>
+          )}
+        </div>
       </div>
+
+      {adminSection === 'global-tests' ? (
+        <AdminTestSubmissionsTab />
+      ) : (
+        <>
 
       {error && (
         <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
@@ -645,6 +678,8 @@ export default function AdminBillingPage({
           )}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

@@ -25,6 +25,31 @@ export type AbnormalColorScheme = 'off' | 'red-blue' | 'red' | 'red-green';
 export type WatermarkMode = 'off' | 'text' | 'image';
 export type ReportType = 'PARAMETERS' | 'PLAIN_TEXT';
 export type TaxMode = 'exempt' | 'exclusive' | 'inclusive';
+export type RefererType = 'Doctor' | 'Clinic' | 'Hospital' | 'Collection Center' | 'Diagnostic Lab' | 'Other';
+export type ReportLetterheadMode = 'lab' | 'partner' | 'partner_blank' | 'plain';
+
+export interface ShareMessageTemplates {
+  whatsappReport: string;
+  whatsappInvoice: string;
+  emailSubject: string;
+  emailBody: string;
+}
+
+export interface BarcodeSheetDefaults {
+  preset: '2x5' | '3x7' | 'custom';
+  rows: number;
+  cols: number;
+  labelWidthMm: number;
+  labelHeightMm: number;
+  topMarginMm: number;
+  leftMarginMm: number;
+  colGapMm: number;
+  rowGapMm: number;
+  barcodeWidthMm: number;
+  barcodeHeightMm: number;
+  customLabName: string;
+  lastEndNumber: number;
+}
 
 export interface PageSetupSignatory {
   signatureImageDataUrl: string;
@@ -35,6 +60,7 @@ export interface PageSetupSignatory {
 export interface InvoiceHeaderLine {
   text: string;
   fontSizePx: number;
+  fontFamily?: string;
   bold: boolean;
   italic: boolean;
   underline: boolean;
@@ -147,16 +173,32 @@ export interface LabSettings {
   nextUid: number;
   invoicePrefix: string;
   nextInvoiceNo: number;
+  printLayoutDefault?: PrintLayoutMode;
+  showDepartmentHeader?: boolean;
+  shareTemplatesJson?: string;
+  barcodeSheetJson?: string;
   updatedAt: string;
 }
 
 export interface Referer {
   id: string;
   name: string;
+  refererType?: RefererType;
   phone: string;
+  email?: string;
+  address?: string;
   clinic: string;
   commissionPercent: number;
   notes: string;
+  showNameInReport?: boolean;
+  partnerPriceEnabled?: boolean;
+  partnerDiscountPercent?: number;
+  letterheadEnabled?: boolean;
+  letterheadDataUrl?: string;
+  letterheadHeaderCm?: number;
+  letterheadFooterCm?: number;
+  partnerBookingEnabled?: boolean;
+  partnerLoginEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
@@ -305,6 +347,7 @@ export interface VisitTestDetail {
   reportType?: ReportType;
   plainTextContent?: string;
   startOnNewPage?: boolean;
+  sortOrder?: number;
   category: string;
   sampleType: string;
   defaultMethod?: string;
@@ -410,7 +453,7 @@ export interface RegisterVisitInput {
   collectionSlot?: string;
   collectionAddress?: string;
   visitDate?: string;
-  items: Array<{ kind: 'group' | 'package'; id: string; itemDiscount: number }>;
+  items: Array<{ kind: 'group' | 'package'; id: string; itemDiscount: number; unitPriceOverride?: number }>;
   visitDiscount: number;
   payments: Array<{ amount: number; mode: PaymentMode; note?: string }>;
 }
@@ -481,6 +524,12 @@ export interface ReportPrintOptions {
   includePending?: boolean;
   singleTestId?: string;
   perVisitLayout?: boolean;
+  letterheadMode?: ReportLetterheadMode;
+  customLetterheadDataUrl?: string;
+  customHeaderHeightMm?: number;
+  customFooterHeightMm?: number;
+  showDepartmentHeader?: boolean;
+  hideRefererName?: boolean;
 }
 
 export interface DashboardStats {
@@ -713,6 +762,7 @@ export interface SyncVisitBundle {
     reportType: ReportType;
     plainTextContent: string;
     startOnNewPage: boolean;
+    sortOrder?: number;
     category: string;
     sampleType: string;
     defaultMethod: string;
@@ -832,4 +882,35 @@ export interface UpdateProgressEvent {
   totalBytes: number;
   downloadedPath?: string;
   message: string;
+}
+
+export type TestSubmissionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface TestSubmissionRecord {
+  id: string;
+  code: string;
+  submittedAction: 'new' | 'update';
+  submittedByUid: string;
+  submittedByEmail: string;
+  submittedByName: string;
+  changeNote: string;
+  status: TestSubmissionStatus;
+  reviewNote: string;
+  reviewedByEmail: string;
+  reviewedAtIso: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+  testGroup: SyncTestGroupBundle;
+}
+
+export interface GlobalTestCatalogueEntry {
+  codeKey: string;
+  code: string;
+  sourceSubmissionId?: string;
+  publishedByEmail: string;
+  contributorEmail?: string;
+  version: number;
+  publishedAtIso: string;
+  updatedAtIso: string;
+  testGroup: SyncTestGroupBundle;
 }

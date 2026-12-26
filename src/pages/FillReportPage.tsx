@@ -128,6 +128,42 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
     );
   };
 
+  const updateUnit = (visitTestId: string, resultId: string, unit: string) => {
+    setDirty(true);
+    setTests((prev) =>
+      prev.map((vt) =>
+        vt.id !== visitTestId
+          ? vt
+          : { ...vt, results: vt.results.map((r) => (r.id === resultId ? { ...r, unit } : r)) },
+      ),
+    );
+  };
+
+  const updateRefDisplay = (visitTestId: string, resultId: string, refDisplay: string) => {
+    setDirty(true);
+    setTests((prev) =>
+      prev.map((vt) => {
+        if (vt.id !== visitTestId) return vt;
+        const matchRange = refDisplay.match(/^\s*(-?\d+(?:\.\d+)?)\s*[-–to]+\s*(-?\d+(?:\.\d+)?)\s*$/i);
+        const patched: VisitTestDetail = {
+          ...vt,
+          results: vt.results.map((r) =>
+            r.id === resultId
+              ? {
+                  ...r,
+                  refDisplay,
+                  ...(matchRange
+                    ? { refLow: Number(matchRange[1]), refHigh: Number(matchRange[2]) }
+                    : {}),
+                }
+              : r,
+          ),
+        };
+        return applyDerivedAndFlags(patched);
+      }),
+    );
+  };
+
   const updateRemarks = (visitTestId: string, remarks: string) => {
     setDirty(true);
     setTests((prev) => prev.map((vt) => (vt.id === visitTestId ? { ...vt, remarks } : vt)));
@@ -207,7 +243,13 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
           remarks: vt.remarks,
           ...(vt.reportType === 'PLAIN_TEXT' ? { plainTextContent } : {}),
           ...(shouldCompleteNarrative ? { status: 'completed' as const } : {}),
-          results: vt.results.map((r) => ({ resultId: r.id, value: r.value, note: r.note })),
+          results: vt.results.map((r) => ({
+            resultId: r.id,
+            value: r.value,
+            note: r.note,
+            unit: r.unit,
+            refDisplay: r.refDisplay,
+          })),
         };
       });
       const saved = await labApi.saveVisitResults(detail.id, updates, forceComplete, normalizedReportedAt);
@@ -449,6 +491,8 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
                               onToggleNote={() => setNoteOpen((n) => ({ ...n, [r.id]: !n[r.id] }))}
                               onChangeValue={(val) => updateValue(vt.id, r.id, val)}
                               onChangeNote={(note) => updateNote(vt.id, r.id, note)}
+                              onChangeUnit={(u) => updateUnit(vt.id, r.id, u)}
+                              onChangeRefDisplay={(rf) => updateRefDisplay(vt.id, r.id, rf)}
                             />
                           );
                         })}
@@ -586,6 +630,8 @@ function FragmentRow({
   onToggleNote,
   onChangeValue,
   onChangeNote,
+  onChangeUnit,
+  onChangeRefDisplay,
 }: {
   heading?: string;
   result: VisitTestDetail['results'][number];
@@ -595,6 +641,8 @@ function FragmentRow({
   onToggleNote: () => void;
   onChangeValue: (v: string) => void;
   onChangeNote: (n: string) => void;
+  onChangeUnit: (u: string) => void;
+  onChangeRefDisplay: (rf: string) => void;
 }) {
   return (
     <>
@@ -665,8 +713,24 @@ function FragmentRow({
             />
           )}
         </td>
-        <td className="py-2.5 text-xs text-slate-500">{r.unit}</td>
-        <td className="py-2.5 text-xs text-slate-500">{r.refDisplay}</td>
+        <td className="py-2 pr-2">
+          <input
+            value={r.unit}
+            disabled={locked}
+            onChange={(e) => onChangeUnit(e.target.value)}
+            placeholder="Unit"
+            className="w-full px-2 py-1.5 border border-slate-200 rounded-md text-xs text-slate-600 bg-white disabled:bg-slate-50"
+          />
+        </td>
+        <td className="py-2 pr-2">
+          <input
+            value={r.refDisplay}
+            disabled={locked}
+            onChange={(e) => onChangeRefDisplay(e.target.value)}
+            placeholder="Reference"
+            className="w-full px-2 py-1.5 border border-slate-200 rounded-md text-xs text-slate-600 bg-white disabled:bg-slate-50"
+          />
+        </td>
         <td className="py-2.5 text-right">
           <button
             type="button"

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   LabSettings,
   Patient,
@@ -84,10 +85,22 @@ export class SyncRepo {
     const referers = refererRows.map((r) => ({
       id: String(r.id),
       name: String(r.name),
+      refererType: (String(r.referer_type ?? 'Doctor') as Referer['refererType']),
       phone: String(r.phone ?? ''),
+      email: String(r.email ?? ''),
+      address: String(r.address ?? ''),
       clinic: String(r.clinic ?? ''),
       commissionPercent: Number(r.commission_percent ?? 0),
       notes: String(r.notes ?? ''),
+      showNameInReport: Number(r.show_name_in_report ?? 1) === 1,
+      partnerPriceEnabled: Number(r.partner_price_enabled ?? 0) === 1,
+      partnerDiscountPercent: Number(r.partner_discount_percent ?? 0),
+      letterheadEnabled: Number(r.letterhead_enabled ?? 0) === 1,
+      letterheadDataUrl: String(r.letterhead_data_url ?? ''),
+      letterheadHeaderCm: Number(r.letterhead_header_cm ?? 4.0),
+      letterheadFooterCm: Number(r.letterhead_footer_cm ?? 2.5),
+      partnerBookingEnabled: Number(r.partner_booking_enabled ?? 0) === 1,
+      partnerLoginEnabled: Number(r.partner_login_enabled ?? 0) === 1,
       createdAt: String(r.created_at),
       updatedAt: String(r.updated_at),
       deletedAt: r.deleted_at ? String(r.deleted_at) : null,
@@ -221,7 +234,7 @@ export class SyncRepo {
         [vid],
       );
       const vtRows = this.store.queryAll<Record<string, unknown>>(
-        'SELECT * FROM visit_tests WHERE visit_id = ? ORDER BY created_at ASC',
+        'SELECT * FROM visit_tests WHERE visit_id = ? ORDER BY COALESCE(sort_order, 0) ASC, created_at ASC',
         [vid],
       );
       const payRows = this.store.queryAll<Record<string, unknown>>(
@@ -292,6 +305,7 @@ export class SyncRepo {
             reportType: String(vt.report_type ?? 'PARAMETERS') as ReportType,
             plainTextContent: String(vt.plain_text_content ?? ''),
             startOnNewPage: Number(vt.start_on_new_page ?? 0) === 1,
+            sortOrder: Number(vt.sort_order ?? 0),
             category: String(vt.category ?? ''),
             sampleType: String(vt.sample_type ?? ''),
             defaultMethod: String(vt.default_method ?? ''),
@@ -551,19 +565,46 @@ export class SyncRepo {
         );
         if (existing && String(existing.updated_at) >= ref.updatedAt) continue;
         this.store.run(
-          `INSERT INTO referers (id, name, phone, clinic, commission_percent, notes, created_at, updated_at, deleted_at, sync_dirty)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+          `INSERT INTO referers (
+             id, name, referer_type, phone, email, address, clinic, commission_percent, notes,
+             show_name_in_report, partner_price_enabled, partner_discount_percent,
+             letterhead_enabled, letterhead_data_url, letterhead_header_cm, letterhead_footer_cm,
+             partner_booking_enabled, partner_login_enabled,
+             created_at, updated_at, deleted_at, sync_dirty
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
            ON CONFLICT(id) DO UPDATE SET
-             name = excluded.name, phone = excluded.phone, clinic = excluded.clinic,
+             name = excluded.name, referer_type = excluded.referer_type, phone = excluded.phone,
+             email = excluded.email, address = excluded.address, clinic = excluded.clinic,
              commission_percent = excluded.commission_percent, notes = excluded.notes,
+             show_name_in_report = excluded.show_name_in_report,
+             partner_price_enabled = excluded.partner_price_enabled,
+             partner_discount_percent = excluded.partner_discount_percent,
+             letterhead_enabled = excluded.letterhead_enabled,
+             letterhead_data_url = excluded.letterhead_data_url,
+             letterhead_header_cm = excluded.letterhead_header_cm,
+             letterhead_footer_cm = excluded.letterhead_footer_cm,
+             partner_booking_enabled = excluded.partner_booking_enabled,
+             partner_login_enabled = excluded.partner_login_enabled,
              updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, sync_dirty = 0`,
           [
             ref.id,
             ref.name,
+            ref.refererType ?? 'Doctor',
             ref.phone,
+            ref.email ?? '',
+            ref.address ?? '',
             ref.clinic,
             ref.commissionPercent,
             ref.notes,
+            ref.showNameInReport === false ? 0 : 1,
+            ref.partnerPriceEnabled ? 1 : 0,
+            Math.min(100, Math.max(0, Number(ref.partnerDiscountPercent) || 0)),
+            ref.letterheadEnabled ? 1 : 0,
+            ref.letterheadDataUrl ?? '',
+            Number(ref.letterheadHeaderCm ?? 4.0) || 4.0,
+            Number(ref.letterheadFooterCm ?? 2.5) || 2.5,
+            ref.partnerBookingEnabled ? 1 : 0,
+            ref.partnerLoginEnabled ? 1 : 0,
             ref.createdAt,
             ref.updatedAt,
             ref.deletedAt,
@@ -573,125 +614,9 @@ export class SyncRepo {
       }
 
       for (const grp of bundle.testGroups ?? []) {
-        const byId = this.store.queryOne<{ id: string; updated_at: string }>(
-          'SELECT id, updated_at FROM test_groups WHERE id = ?',
-          [grp.id],
-        );
-        const byCode = !byId
-          ? this.store.queryOne<{ id: string; updated_at: string }>('SELECT id, updated_at FROM test_groups WHERE code = ?', [
-              grp.code,
-            ])
-          : null;
-        const existing = byId ?? byCode;
-        if (existing && String(existing.updated_at) >= grp.updatedAt) continue;
-
-        const targetGroupId = grp.id;
-        if (byCode && byCode.id !== grp.id) {
-          this.store.run('UPDATE package_items SET group_id = ? WHERE group_id = ?', [targetGroupId, byCode.id]);
-          this.store.run('UPDATE visit_tests SET group_id = ? WHERE group_id = ?', [targetGroupId, byCode.id]);
-          this.store.run("UPDATE visit_billing_items SET ref_id = ? WHERE ref_id = ? AND item_type = 'group'", [
-            targetGroupId,
-            byCode.id,
-          ]);
-          for (const p of grp.parameters ?? []) {
-            this.store.run(
-              `UPDATE test_results SET parameter_id = ?
-               WHERE parameter_code = ? AND visit_test_id IN (SELECT id FROM visit_tests WHERE group_id = ?)`,
-              [p.id, p.code, targetGroupId],
-            );
-          }
-          this.store.run(
-            'DELETE FROM parameter_reference_ranges WHERE parameter_id IN (SELECT id FROM test_parameters WHERE group_id = ?)',
-            [byCode.id],
-          );
-          this.store.run('DELETE FROM test_parameters WHERE group_id = ?', [byCode.id]);
-          this.store.run('DELETE FROM test_groups WHERE id = ?', [byCode.id]);
+        if (this.upsertSyncedTestGroup(grp, false)) {
+          appliedCount += 1;
         }
-
-        this.store.run(
-          `INSERT INTO test_groups (
-             id, code, name, name_on_report, report_type, default_plain_text, category, mrp, partner_price,
-             sample_type, default_method, default_remarks, active, created_at, updated_at, deleted_at, sync_dirty
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-           ON CONFLICT(id) DO UPDATE SET
-             code = excluded.code, name = excluded.name, name_on_report = excluded.name_on_report,
-             report_type = excluded.report_type, default_plain_text = excluded.default_plain_text,
-             category = excluded.category, mrp = excluded.mrp, partner_price = excluded.partner_price,
-             sample_type = excluded.sample_type, default_method = excluded.default_method,
-             default_remarks = excluded.default_remarks, active = excluded.active,
-             updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, sync_dirty = 0`,
-          [
-            targetGroupId,
-            grp.code,
-            grp.name,
-            grp.nameOnReport ?? '',
-            grp.reportType ?? 'PARAMETERS',
-            grp.defaultPlainText ?? '',
-            grp.category,
-            grp.mrp,
-            grp.partnerPrice,
-            grp.sampleType,
-            grp.defaultMethod,
-            grp.defaultRemarks ?? '',
-            grp.active ? 1 : 0,
-            grp.createdAt,
-            grp.updatedAt,
-            grp.deletedAt,
-          ],
-        );
-
-        this.store.run(
-          'DELETE FROM parameter_reference_ranges WHERE parameter_id IN (SELECT id FROM test_parameters WHERE group_id = ?)',
-          [targetGroupId],
-        );
-        this.store.run('DELETE FROM test_parameters WHERE group_id = ?', [targetGroupId]);
-
-        for (const p of grp.parameters ?? []) {
-          this.store.run(
-            `INSERT INTO test_parameters (
-               id, group_id, code, section_heading, name, unit, input_type, options_json, formula, method,
-               sort_order, created_at, updated_at, deleted_at, sync_dirty
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-            [
-              p.id,
-              targetGroupId,
-              p.code,
-              p.sectionHeading,
-              p.name,
-              p.unit,
-              p.inputType,
-              JSON.stringify(p.options ?? []),
-              p.formula,
-              p.method,
-              p.sortOrder,
-              p.createdAt,
-              p.updatedAt,
-              p.deletedAt,
-            ],
-          );
-          for (const rr of p.ranges ?? []) {
-            this.store.run(
-              `INSERT INTO parameter_reference_ranges (
-                 id, parameter_id, gender, age_min_days, age_max_days, low, high, display_text,
-                 created_at, updated_at, deleted_at, sync_dirty
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-              [
-                rr.id,
-                p.id,
-                rr.gender,
-                rr.ageMinDays,
-                rr.ageMaxDays,
-                rr.low,
-                rr.high,
-                rr.displayText,
-                rr.createdAt,
-                rr.updatedAt,
-                rr.deletedAt,
-              ],
-            );
-          }
-        }
-        appliedCount += 1;
       }
 
       for (const pkg of bundle.testPackages ?? []) {
@@ -891,14 +816,15 @@ export class SyncRepo {
             this.store.run(
               `INSERT INTO visit_tests (
                  id, visit_id, group_id, billing_item_id, group_code, group_name, name_on_report, report_type,
-                 plain_text_content, start_on_new_page, category, sample_type, default_method, mrp, status,
+                 plain_text_content, start_on_new_page, sort_order, category, sample_type, default_method, mrp, status,
                  approved, approved_at, approved_by, sample_collected, sample_collected_at, collected_by,
                  completed_at, remarks, created_at, updated_at, deleted_at, sync_dirty
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                ON CONFLICT(id) DO UPDATE SET
                  group_code = excluded.group_code, group_name = excluded.group_name,
                  name_on_report = excluded.name_on_report, report_type = excluded.report_type,
                  plain_text_content = excluded.plain_text_content, start_on_new_page = excluded.start_on_new_page,
+                 sort_order = excluded.sort_order,
                  status = excluded.status, approved = excluded.approved, approved_at = excluded.approved_at,
                  approved_by = excluded.approved_by, sample_collected = excluded.sample_collected,
                  sample_collected_at = excluded.sample_collected_at, collected_by = excluded.collected_by,
@@ -915,6 +841,7 @@ export class SyncRepo {
                 vt.reportType,
                 vt.plainTextContent,
                 vt.startOnNewPage ? 1 : 0,
+                vt.sortOrder ?? 0,
                 vt.category,
                 vt.sampleType,
                 vt.defaultMethod,
@@ -1079,5 +1006,167 @@ export class SyncRepo {
     });
 
     return { appliedCount };
+  }
+
+  /**
+   * Merges admin-approved tests from Firestore globalTestCatalogue into local SQLite.
+   * Existing labs keep their own custom MRP/partnerPrice while receiving updated structure/ranges.
+   */
+  applyGlobalCatalogueTests(tests: SyncTestGroupBundle[]): { appliedCount: number } {
+    let appliedCount = 0;
+    this.store.transaction(() => {
+      const now = new Date().toISOString();
+      for (const grp of tests ?? []) {
+        if (this.upsertSyncedTestGroup(grp, true)) {
+          appliedCount += 1;
+          if (grp.category?.trim()) {
+            const cat = this.store.queryOne<{ id: string }>(
+              'SELECT id FROM test_categories WHERE LOWER(name) = LOWER(?) AND deleted_at IS NULL',
+              [grp.category.trim()],
+            );
+            if (!cat) {
+              this.store.run(
+                'INSERT INTO test_categories (id, name, created_at, updated_at, sync_dirty) VALUES (?, ?, ?, ?, 0)',
+                [randomUUID(), grp.category.trim(), now, now],
+              );
+            }
+          }
+        }
+      }
+    });
+    return { appliedCount };
+  }
+
+  private upsertSyncedTestGroup(grp: SyncTestGroupBundle, preserveLocalPricing: boolean): boolean {
+    const byId = this.store.queryOne<{ id: string; updated_at: string; mrp: number; partner_price: number }>(
+      'SELECT id, updated_at, mrp, partner_price FROM test_groups WHERE id = ?',
+      [grp.id],
+    );
+    const byCode = !byId
+      ? this.store.queryOne<{ id: string; updated_at: string; mrp: number; partner_price: number }>(
+          'SELECT id, updated_at, mrp, partner_price FROM test_groups WHERE LOWER(code) = LOWER(?)',
+          [grp.code],
+        )
+      : null;
+    const existing = byId ?? byCode;
+    if (existing && String(existing.updated_at) >= grp.updatedAt) {
+      return false;
+    }
+
+    const targetGroupId = existing && preserveLocalPricing ? String(existing.id) : grp.id;
+    const effectiveMrp =
+      preserveLocalPricing && existing && Number(existing.mrp ?? 0) > 0 ? Number(existing.mrp) : grp.mrp;
+    const effectivePartnerPrice =
+      preserveLocalPricing && existing && Number(existing.partner_price ?? 0) > 0
+        ? Number(existing.partner_price)
+        : grp.partnerPrice;
+
+    if (!preserveLocalPricing && byCode && byCode.id !== grp.id) {
+      this.store.run('UPDATE package_items SET group_id = ? WHERE group_id = ?', [targetGroupId, byCode.id]);
+      this.store.run('UPDATE visit_tests SET group_id = ? WHERE group_id = ?', [targetGroupId, byCode.id]);
+      this.store.run("UPDATE visit_billing_items SET ref_id = ? WHERE ref_id = ? AND item_type = 'group'", [
+        targetGroupId,
+        byCode.id,
+      ]);
+      for (const p of grp.parameters ?? []) {
+        this.store.run(
+          `UPDATE test_results SET parameter_id = ?
+           WHERE parameter_code = ? AND visit_test_id IN (SELECT id FROM visit_tests WHERE group_id = ?)`,
+          [p.id, p.code, targetGroupId],
+        );
+      }
+      this.store.run(
+        'DELETE FROM parameter_reference_ranges WHERE parameter_id IN (SELECT id FROM test_parameters WHERE group_id = ?)',
+        [byCode.id],
+      );
+      this.store.run('DELETE FROM test_parameters WHERE group_id = ?', [byCode.id]);
+      this.store.run('DELETE FROM test_groups WHERE id = ?', [byCode.id]);
+    }
+
+    this.store.run(
+      `INSERT INTO test_groups (
+         id, code, name, name_on_report, report_type, default_plain_text, category, mrp, partner_price,
+         sample_type, default_method, default_remarks, active, created_at, updated_at, deleted_at, sync_dirty
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+       ON CONFLICT(id) DO UPDATE SET
+         code = excluded.code, name = excluded.name, name_on_report = excluded.name_on_report,
+         report_type = excluded.report_type, default_plain_text = excluded.default_plain_text,
+         category = excluded.category, mrp = excluded.mrp, partner_price = excluded.partner_price,
+         sample_type = excluded.sample_type, default_method = excluded.default_method,
+         default_remarks = excluded.default_remarks, active = excluded.active,
+         updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, sync_dirty = 0`,
+      [
+        targetGroupId,
+        grp.code,
+        grp.name,
+        grp.nameOnReport ?? '',
+        grp.reportType ?? 'PARAMETERS',
+        grp.defaultPlainText ?? '',
+        grp.category,
+        effectiveMrp,
+        effectivePartnerPrice,
+        grp.sampleType,
+        grp.defaultMethod,
+        grp.defaultRemarks ?? '',
+        grp.active ? 1 : 0,
+        grp.createdAt,
+        grp.updatedAt,
+        grp.deletedAt ?? null,
+      ],
+    );
+
+    this.store.run(
+      'DELETE FROM parameter_reference_ranges WHERE parameter_id IN (SELECT id FROM test_parameters WHERE group_id = ?)',
+      [targetGroupId],
+    );
+    this.store.run('DELETE FROM test_parameters WHERE group_id = ?', [targetGroupId]);
+
+    for (const p of grp.parameters ?? []) {
+      const paramId = p.id || randomUUID();
+      this.store.run(
+        `INSERT INTO test_parameters (
+           id, group_id, code, section_heading, name, unit, input_type, options_json, formula, method,
+           sort_order, created_at, updated_at, deleted_at, sync_dirty
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        [
+          paramId,
+          targetGroupId,
+          p.code,
+          p.sectionHeading,
+          p.name,
+          p.unit,
+          p.inputType,
+          JSON.stringify(p.options ?? []),
+          p.formula,
+          p.method,
+          p.sortOrder,
+          p.createdAt || grp.createdAt,
+          p.updatedAt || grp.updatedAt,
+          p.deletedAt ?? null,
+        ],
+      );
+      for (const rr of p.ranges ?? []) {
+        this.store.run(
+          `INSERT INTO parameter_reference_ranges (
+             id, parameter_id, gender, age_min_days, age_max_days, low, high, display_text,
+             created_at, updated_at, deleted_at, sync_dirty
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+          [
+            rr.id || randomUUID(),
+            paramId,
+            rr.gender,
+            rr.ageMinDays,
+            rr.ageMaxDays,
+            rr.low ?? null,
+            rr.high ?? null,
+            rr.displayText,
+            rr.createdAt || grp.createdAt,
+            rr.updatedAt || grp.updatedAt,
+            rr.deletedAt ?? null,
+          ],
+        );
+      }
+    }
+    return true;
   }
 }

@@ -45,6 +45,7 @@ import type {
   SyncVisitBundle,
 } from '../shared/types';
 import { labApi, registerMutationHook } from './api';
+import { syncGlobalCatalogueToLocal } from './globalCatalogueService';
 
 export interface CloudUserInfo {
   uid: string;
@@ -472,6 +473,14 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
       const { appliedCount } = await labApi.applyRemoteSyncBundle(remoteBundle);
       if (!isEpochActive(myEpoch, uid)) return;
 
+      let globalCatApplied = 0;
+      try {
+        globalCatApplied = await syncGlobalCatalogueToLocal();
+      } catch {
+        // Non-fatal if global catalogue rules aren't deployed yet
+      }
+      if (!isEpochActive(myEpoch, uid)) return;
+
       // Advance pull cursor to latest timestamp actually seen from remote (fallback to storedCursor or now on initial empty sync)
       const allRemoteTimes: string[] = [];
       if (remoteBundle.settings?.updatedAt) allRemoteTimes.push(remoteBundle.settings.updatedAt);
@@ -685,6 +694,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
       await labApi.markSyncBundleClean(succeededClean);
       if (!isEpochActive(myEpoch, uid)) return;
 
+      const totalApplied = appliedCount + globalCatApplied;
       const pushedCount =
         (succeededClean.settingsUpdatedAt ? 1 : 0) +
         succeededClean.categories.length +
@@ -702,11 +712,11 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
         lastError: writeErrors.length > 0 ? writeErrors[0] : null,
         lastSummary:
           writeErrors.length > 0
-            ? `Partial sync (${pushedCount} uploaded, ${appliedCount} pulled, ${writeErrors.length} warning)`
-            : `Synced (${pushedCount} uploaded, ${appliedCount} pulled)`,
+            ? `Partial sync (${pushedCount} uploaded, ${totalApplied} pulled, ${writeErrors.length} warning)`
+            : `Synced (${pushedCount} uploaded, ${totalApplied} pulled)`,
       });
 
-      if (appliedCount > 0 && isEpochActive(myEpoch, uid)) {
+      if (totalApplied > 0 && isEpochActive(myEpoch, uid)) {
         pullListeners.forEach((fn) => fn());
       }
     } catch (err) {

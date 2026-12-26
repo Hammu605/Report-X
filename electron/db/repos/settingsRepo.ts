@@ -110,6 +110,11 @@ export class SettingsRepo {
         row.accepted_payment_methods ??
           'Cash, UPI (GPay / PhonePe / Paytm), Card, Net Banking / NEFT / IMPS, Cheque',
       ),
+      printLayoutDefault:
+        String(row.print_layout_default ?? 'separate') === 'back_to_back' ? 'back_to_back' : 'separate',
+      showDepartmentHeader: Number(row.show_department_header ?? 1) === 1,
+      shareTemplatesJson: String(row.share_templates_json ?? '{}'),
+      barcodeSheetJson: String(row.barcode_sheet_json ?? '{}'),
       updatedAt: String(row.updated_at ?? ''),
     };
   }
@@ -158,6 +163,7 @@ export class SettingsRepo {
         qr_show_barcode = ?, qr_show_patient_qr = ?, qr_show_times = ?, qr_show_test_method = ?, qr_show_footer = ?,
         payment_upi_id = ?, payment_upi_name = ?, bank_name = ?, bank_account_holder = ?,
         bank_account_number = ?, bank_ifsc = ?, bank_branch = ?, accepted_payment_methods = ?,
+        print_layout_default = ?, show_department_header = ?, share_templates_json = ?, barcode_sheet_json = ?,
         updated_at = ?, sync_dirty = 1
       WHERE id = ?`,
       [
@@ -257,6 +263,10 @@ export class SettingsRepo {
         (merged.bankBranch ?? '').trim(),
         (merged.acceptedPaymentMethods ??
           'Cash, UPI (GPay / PhonePe / Paytm), Card, Net Banking / NEFT / IMPS, Cheque').trim(),
+        merged.printLayoutDefault === 'back_to_back' ? 'back_to_back' : 'separate',
+        merged.showDepartmentHeader === false ? 0 : 1,
+        merged.shareTemplatesJson ?? '{}',
+        merged.barcodeSheetJson ?? '{}',
         merged.updatedAt,
         merged.id,
       ],

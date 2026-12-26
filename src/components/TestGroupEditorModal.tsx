@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Globe2, Plus, Send, Trash2, X } from 'lucide-react';
 import { daysToDisplayAgeUnit, displayAgeUnitToDays } from '../lib/ageRangeUnits';
 import { validateTestGroupInput } from '../lib/catalogueValidation';
+import { getCloudSyncSnapshot } from '../lib/firebaseSync';
+import { isAdminEmail, isContributorEmail } from '../shared/subscriptionHelpers';
 import type { AgeUnit, ParameterInputType, RangeGender, ReportType, TestGroup } from '../shared/types';
 
 interface EditableRange {
@@ -33,7 +35,10 @@ interface TestGroupEditorModalProps {
   initial?: TestGroup | null;
   categories?: string[];
   onClose: () => void;
-  onSave: (payload: unknown) => Promise<void>;
+  onSave: (
+    payload: unknown,
+    globalShare?: { sendForReview: boolean; publishDirect: boolean; changeNote: string },
+  ) => Promise<void>;
 }
 
 function makeDefaultRange(): EditableRange {
@@ -109,6 +114,13 @@ export default function TestGroupEditorModal({
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const cloudUser = getCloudSyncSnapshot().user;
+  const canContributorSubmit = isContributorEmail(cloudUser?.email, cloudUser?.emailVerified ?? false);
+  const canAdminPublish = isAdminEmail(cloudUser?.email, cloudUser?.emailVerified ?? false);
+  const [sendToAdmin, setSendToAdmin] = useState(false);
+  const [publishDirect, setPublishDirect] = useState(false);
+  const [changeNote, setChangeNote] = useState('');
 
   const addParameter = () => {
     setParams((prev) => [
@@ -190,22 +202,31 @@ export default function TestGroupEditorModal({
     setSaving(true);
     setError(null);
     try {
-      await onSave({
-        id: initial?.id,
-        code: code.trim(),
-        name: name.trim(),
-        nameOnReport: nameOnReport.trim(),
-        reportType,
-        defaultPlainText: reportType === 'PLAIN_TEXT' ? defaultPlainText.trim() : '',
-        category: category.trim(),
-        mrp: Number(mrp) || 0,
-        partnerPrice: Number(partnerPrice) || 0,
-        sampleType: sampleType.trim(),
-        defaultMethod: defaultMethod.trim(),
-        defaultRemarks: defaultRemarks.trim(),
-        active,
-        parameters: effectiveParams,
-      });
+      await onSave(
+        {
+          id: initial?.id,
+          code: code.trim(),
+          name: name.trim(),
+          nameOnReport: nameOnReport.trim(),
+          reportType,
+          defaultPlainText: reportType === 'PLAIN_TEXT' ? defaultPlainText.trim() : '',
+          category: category.trim(),
+          mrp: Number(mrp) || 0,
+          partnerPrice: Number(partnerPrice) || 0,
+          sampleType: sampleType.trim(),
+          defaultMethod: defaultMethod.trim(),
+          defaultRemarks: defaultRemarks.trim(),
+          active,
+          parameters: effectiveParams,
+        },
+        canContributorSubmit || canAdminPublish
+          ? {
+              sendForReview: canContributorSubmit && sendToAdmin,
+              publishDirect: canAdminPublish && publishDirect,
+              changeNote: changeNote.trim(),
+            }
+          : undefined,
+      );
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed');
@@ -689,17 +710,56 @@ export default function TestGroupEditorModal({
           )}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
-          <button onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium">
-            Cancel
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
-          >
-            {saving ? 'Saving...' : 'Save Test Group'}
-          </button>
+        <div className="px-5 py-3.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
+          <div className="flex-1 min-w-[240px]">
+            {canContributorSubmit && (
+              <div className="space-y-1.5">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-blue-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendToAdmin}
+                    onChange={(e) => setSendToAdmin(e.target.checked)}
+                    className="rounded border-blue-300 text-blue-600"
+                  />
+                  <Send className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Send to Admin (for all Report-X users)</span>
+                </label>
+                {sendToAdmin && (
+                  <input
+                    value={changeNote}
+                    onChange={(e) => setChangeNote(e.target.value)}
+                    placeholder="Optional note for Admin (e.g. Updated ranges / New test)"
+                    className="w-full max-w-md block px-2.5 py-1 border border-blue-200 rounded-md text-xs bg-white"
+                  />
+                )}
+              </div>
+            )}
+            {canAdminPublish && (
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-purple-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={publishDirect}
+                  onChange={(e) => setPublishDirect(e.target.checked)}
+                  className="rounded border-purple-300 text-purple-600"
+                />
+                <Globe2 className="w-3.5 h-3.5 text-purple-600" />
+                <span>Also publish to Global Test Catalogue (all members)</span>
+              </label>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium">
+              Cancel
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+            >
+              {saving ? 'Saving...' : 'Save Test Group'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Edit3, FolderPlus, Plus, RefreshCw, Search, Sliders, Trash2 } from 'lucide-react';
+import { DollarSign, Edit3, FolderPlus, Plus, RefreshCw, Search, Sliders, Trash2, X } from 'lucide-react';
 import BulkEditTestGroupsModal from '../components/BulkEditTestGroupsModal';
 import TestGroupEditorModal from '../components/TestGroupEditorModal';
 import { labApi } from '../lib/api';
-import { scheduleBackgroundSync } from '../lib/firebaseSync';
+import { getCloudSyncSnapshot, scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR } from '../lib/format';
-import type { TestGroup } from '../shared/types';
+import {
+  adminPublishDirectTestGroup,
+  listMyTestSubmissions,
+  submitTestGroupForApproval,
+} from '../lib/globalCatalogueService';
+import { isAdminEmail, isContributorEmail } from '../shared/subscriptionHelpers';
+import type { TestGroup, TestSubmissionRecord } from '../shared/types';
 
 type StatusFilter = 'active' | 'archived' | 'all';
 
@@ -22,6 +28,14 @@ export default function TestGroupsPage() {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [quickPriceGroup, setQuickPriceGroup] = useState<TestGroup | null>(null);
+  const [quickMrp, setQuickMrp] = useState('');
+  const [quickPartner, setQuickPartner] = useState('');
+  const [submissions, setSubmissions] = useState<TestSubmissionRecord[]>([]);
+
+  const cloudUser = getCloudSyncSnapshot().user;
+  const isContributor = isContributorEmail(cloudUser?.email, cloudUser?.emailVerified ?? false);
+  const isAdmin = isAdminEmail(cloudUser?.email, cloudUser?.emailVerified ?? false);
 
   const load = async (): Promise<boolean> => {
     setError(null);
@@ -29,6 +43,9 @@ export default function TestGroupsPage() {
       const [g, cats] = await Promise.all([labApi.listTestGroups(), labApi.listTestCategories()]);
       setGroups(g);
       setCategories(cats);
+      if (isContributor || isAdmin) {
+        listMyTestSubmissions().then(setSubmissions).catch(() => undefined);
+      }
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load test catalogue');
@@ -67,6 +84,15 @@ export default function TestGroupsPage() {
     });
     return Array.from(names).sort();
   }, [categories, groups]);
+
+  const submissionStatusByCode = useMemo(() => {
+    const map = new Map<string, TestSubmissionRecord>();
+    for (const s of submissions) {
+      const key = s.code.trim().toUpperCase();
+      if (!map.has(key)) map.set(key, s);
+    }
+    return map;
+  }, [submissions]);
 
   const activeCount = useMemo(() => groups.filter((g) => g.active).length, [groups]);
   const archivedCount = useMemo(() => groups.filter((g) => !g.active).length, [groups]);
@@ -262,6 +288,28 @@ export default function TestGroupsPage() {
                           Archived
                         </span>
                       )}
+                      {(() => {
+                        const sub = submissionStatusByCode.get(g.code.trim().toUpperCase());
+                        if (!sub) return null;
+                        return (
+                          <span
+                            title={sub.reviewNote || `Submitted ${new Date(sub.createdAtIso).toLocaleDateString('en-IN')}`}
+                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                              sub.status === 'pending'
+                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                : sub.status === 'approved'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}
+                          >
+                            {sub.status === 'pending'
+                              ? 'Pending Admin Review'
+                              : sub.status === 'approved'
+                                ? 'Approved Global'
+                                : 'Needs Revision'}
+                          </span>
+                        );
+                      })()}
                     </div>
                     {customPrintTitle && (
                       <div className="text-[11px] text-slate-500 mt-0.5">
@@ -276,7 +324,19 @@ export default function TestGroupsPage() {
                   </td>
                   <td className="py-3 px-4 text-right font-semibold text-slate-900">{formatCurrencyINR(g.mrp)}</td>
                   <td className="py-3 px-4 text-right text-xs text-slate-600">{formatCurrencyINR(g.partnerPrice)}</td>
-                  <td className="py-3 px-4 text-right space-x-2">
+                  <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickPriceGroup(g);
+                        setQuickMrp(String(g.mrp));
+                        setQuickPartner(String(g.partnerPrice));
+                      }}
+                      title="Update Price & Partner Price"
+                      className="inline-flex items-center gap-1 px-2 py-1 border border-slate-200 rounded text-xs hover:bg-slate-50 bg-white text-slate-700"
+                    >
+                      <DollarSign className="w-3 h-3 text-emerald-600" /> Price
+                    </button>
                     <button
                       onClick={() => setEditing(g)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 border border-slate-200 rounded text-xs hover:bg-slate-50 bg-white"
@@ -317,12 +377,93 @@ export default function TestGroupsPage() {
           initial={editing === 'new' ? null : editing}
           categories={allCategoryNames}
           onClose={() => setEditing(null)}
-          onSave={async (payload) => {
-            await labApi.upsertTestGroup(payload);
+          onSave={async (payload, globalShare) => {
+            const saved = await labApi.upsertTestGroup(payload);
             scheduleBackgroundSync();
+            if (globalShare?.sendForReview) {
+              await submitTestGroupForApproval(
+                saved,
+                editing === 'new' ? 'new' : 'update',
+                globalShare.changeNote,
+              );
+              setSyncMessage(`Saved "${saved.name}" and sent to Admin for Global Catalogue approval.`);
+            } else if (globalShare?.publishDirect) {
+              await adminPublishDirectTestGroup(saved);
+              setSyncMessage(`Saved & published "${saved.name}" to Global Catalogue for all Report-X users!`);
+            }
             load();
           }}
         />
+      )}
+
+      {quickPriceGroup && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 text-base">Update Price</h3>
+              <button type="button" onClick={() => setQuickPriceGroup(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-xs font-medium text-slate-700">
+              <span className="font-mono font-bold text-blue-600">{quickPriceGroup.code}</span> : {quickPriceGroup.name}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Price (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={quickMrp}
+                  onChange={(e) => setQuickMrp(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Price for partner (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={quickPartner}
+                  onChange={(e) => setQuickPartner(e.target.value)}
+                  placeholder="Enter Price for Partner"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setQuickPriceGroup(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await labApi.bulkUpdateTestGroups([
+                    {
+                      id: quickPriceGroup.id,
+                      name: quickPriceGroup.name,
+                      nameOnReport: quickPriceGroup.nameOnReport ?? '',
+                      mrp: Math.max(0, Number(quickMrp) || 0),
+                      partnerPrice: Math.max(0, Number(quickPartner) || 0),
+                      active: quickPriceGroup.active,
+                    },
+                  ]);
+                  scheduleBackgroundSync();
+                  setQuickPriceGroup(null);
+                  setSyncMessage(`Updated pricing for ${quickPriceGroup.code}.`);
+                  load();
+                }}
+                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              >
+                Update
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {bulkEditOpen && (

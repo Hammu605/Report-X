@@ -114,6 +114,10 @@ CREATE TABLE IF NOT EXISTS settings (
   bank_ifsc TEXT NOT NULL DEFAULT '',
   bank_branch TEXT NOT NULL DEFAULT '',
   accepted_payment_methods TEXT NOT NULL DEFAULT 'Cash, UPI (GPay / PhonePe / Paytm), Card, Net Banking / NEFT / IMPS, Cheque',
+  print_layout_default TEXT NOT NULL DEFAULT 'separate',
+  show_department_header INTEGER NOT NULL DEFAULT 1,
+  share_templates_json TEXT NOT NULL DEFAULT '{}',
+  barcode_sheet_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT,
@@ -123,10 +127,22 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE TABLE IF NOT EXISTS referers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  referer_type TEXT NOT NULL DEFAULT 'Doctor',
   phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
   clinic TEXT NOT NULL DEFAULT '',
   commission_percent REAL NOT NULL DEFAULT 0,
   notes TEXT NOT NULL DEFAULT '',
+  show_name_in_report INTEGER NOT NULL DEFAULT 1,
+  partner_price_enabled INTEGER NOT NULL DEFAULT 0,
+  partner_discount_percent REAL NOT NULL DEFAULT 0,
+  letterhead_enabled INTEGER NOT NULL DEFAULT 0,
+  letterhead_data_url TEXT NOT NULL DEFAULT '',
+  letterhead_header_cm REAL NOT NULL DEFAULT 4.0,
+  letterhead_footer_cm REAL NOT NULL DEFAULT 2.5,
+  partner_booking_enabled INTEGER NOT NULL DEFAULT 0,
+  partner_login_enabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT,
@@ -303,6 +319,7 @@ CREATE TABLE IF NOT EXISTS visit_tests (
   report_type TEXT NOT NULL DEFAULT 'PARAMETERS',
   plain_text_content TEXT NOT NULL DEFAULT '',
   start_on_new_page INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   category TEXT NOT NULL DEFAULT '',
   sample_type TEXT NOT NULL DEFAULT '',
   default_method TEXT NOT NULL DEFAULT '',
@@ -679,6 +696,26 @@ export class SqliteStore {
     this.ensureColumn('visit_tests', 'report_type', "TEXT NOT NULL DEFAULT 'PARAMETERS'");
     this.ensureColumn('visit_tests', 'plain_text_content', "TEXT NOT NULL DEFAULT ''");
     this.ensureColumn('visit_tests', 'start_on_new_page', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('visit_tests', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+
+    // v1.8.0 Reportify Pro full parity columns
+    this.ensureColumn('settings', 'print_layout_default', "TEXT NOT NULL DEFAULT 'separate'");
+    this.ensureColumn('settings', 'show_department_header', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('settings', 'share_templates_json', "TEXT NOT NULL DEFAULT '{}'");
+    this.ensureColumn('settings', 'barcode_sheet_json', "TEXT NOT NULL DEFAULT '{}'");
+
+    this.ensureColumn('referers', 'referer_type', "TEXT NOT NULL DEFAULT 'Doctor'");
+    this.ensureColumn('referers', 'email', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('referers', 'address', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('referers', 'show_name_in_report', 'INTEGER NOT NULL DEFAULT 1');
+    this.ensureColumn('referers', 'partner_price_enabled', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('referers', 'partner_discount_percent', 'REAL NOT NULL DEFAULT 0');
+    this.ensureColumn('referers', 'letterhead_enabled', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('referers', 'letterhead_data_url', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('referers', 'letterhead_header_cm', 'REAL NOT NULL DEFAULT 4.0');
+    this.ensureColumn('referers', 'letterhead_footer_cm', 'REAL NOT NULL DEFAULT 2.5');
+    this.ensureColumn('referers', 'partner_booking_enabled', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('referers', 'partner_login_enabled', 'INTEGER NOT NULL DEFAULT 0');
 
     if (addedApproved) {
       this.db.run(

@@ -6,6 +6,7 @@ import type {
   RecentHistoryItem,
   RecentHistoryMap,
   RecentHistoryScope,
+  RefererType,
   RegisterVisitInput,
   ReportType,
   TaxMode,
@@ -26,6 +27,8 @@ export interface SaveVisitResultInput {
     resultId: string;
     value: string;
     note?: string;
+    unit?: string;
+    refDisplay?: string;
   }>;
 }
 
@@ -80,10 +83,22 @@ export interface UpsertPackageInput {
 export interface UpsertRefererInput {
   id?: string;
   name: string;
+  refererType?: RefererType;
   phone: string;
+  email?: string;
+  address?: string;
   clinic: string;
   commissionPercent: number;
   notes: string;
+  showNameInReport?: boolean;
+  partnerPriceEnabled?: boolean;
+  partnerDiscountPercent?: number;
+  letterheadEnabled?: boolean;
+  letterheadDataUrl?: string;
+  letterheadHeaderCm?: number;
+  letterheadFooterCm?: number;
+  partnerBookingEnabled?: boolean;
+  partnerLoginEnabled?: boolean;
 }
 
 export interface JsonBackupBundle {
@@ -309,7 +324,7 @@ export function mapResultRow(r: Record<string, unknown>): TestResultEntry {
 export function mapVisitsToListRows(store: SqliteStore, visits: Record<string, unknown>[]): VisitListRow[] {
   return visits.map((v) => {
     const tests = store.queryAll<Record<string, unknown>>(
-      'SELECT id, group_code, group_name, status, approved, sample_collected FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY created_at ASC',
+      'SELECT id, group_code, group_name, status, approved, sample_collected FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL ORDER BY COALESCE(sort_order, 0) ASC, created_at ASC',
       [String(v.id)],
     );
     const total = Number(v.total ?? 0);
@@ -396,12 +411,17 @@ export function createVisitTestFromGroup(
   now: string,
 ): void {
   const visitTestId = randomUUID();
+  const maxOrderRow = store.queryOne<{ max_order: number | null }>(
+    'SELECT MAX(COALESCE(sort_order, 0)) as max_order FROM visit_tests WHERE visit_id = ? AND deleted_at IS NULL',
+    [visitId],
+  );
+  const nextSortOrder = Number(maxOrderRow?.max_order ?? 0) + 1;
   store.run(
     `INSERT INTO visit_tests (
       id, visit_id, group_id, billing_item_id, group_code, group_name, name_on_report, report_type, plain_text_content,
-      start_on_new_page, category, sample_type, default_method, mrp,
+      start_on_new_page, sort_order, category, sample_type, default_method, mrp,
       status, approved, sample_collected, remarks, created_at, updated_at, sync_dirty
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'pending', 0, 0, ?, ?, ?, 1)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'pending', 0, 0, ?, ?, ?, 1)`,
     [
       visitTestId,
       visitId,
@@ -412,6 +432,7 @@ export function createVisitTestFromGroup(
       grp.nameOnReport ?? '',
       grp.reportType ?? 'PARAMETERS',
       grp.defaultPlainText ?? '',
+      nextSortOrder,
       grp.category,
       grp.sampleType,
       grp.defaultMethod ?? '',

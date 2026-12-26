@@ -89,6 +89,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:exportDirtySyncBundle', () => getRepo().exportDirtySyncBundle());
   ipcMain.handle('lab:markSyncBundleClean', (_e, targets) => getRepo().markSyncBundleClean(targets));
   ipcMain.handle('lab:applyRemoteSyncBundle', (_e, bundle) => getRepo().applyRemoteSyncBundle(bundle));
+  ipcMain.handle('lab:applyGlobalCatalogueTests', (_e, tests) => getRepo().applyGlobalCatalogueTests(tests));
   ipcMain.handle('lab:rotateVisitReportToken', (_e, visitId: string) =>
     getRepo().rotateVisitReportToken(visitId),
   );
@@ -134,6 +135,11 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('lab:updateVisitTestPageBreak', (_e, visitId: string, visitTestId: string, startOnNewPage: boolean) =>
     getRepo().updateVisitTestPageBreak(visitId, visitTestId, startOnNewPage),
+  );
+  ipcMain.handle(
+    'lab:reorderVisitTests',
+    (_e, visitId: string, visitTestId: string | null, direction: 'top' | 'up' | 'down' | 'bottom' | 'reset') =>
+      getRepo().reorderVisitTests(visitId, visitTestId, direction),
   );
   ipcMain.handle('lab:listSignRequests', (_e, filter?: 'pending' | 'signed' | 'all') =>
     getRepo().listSignRequests(filter),

@@ -106,7 +106,8 @@ export function parseInvoiceHeader(raw?: string): InvoiceHeaderConfig | null {
     const headerTexts = Array.isArray(parsed.headerTexts)
       ? parsed.headerTexts.map((line: Record<string, unknown>) => ({
           text: String(line?.text ?? ''),
-          fontSizePx: safeNum(line?.fontSizePx, 12, 8, 36),
+          fontSizePx: safeNum(line?.fontSizePx, 14, 8, 72),
+          fontFamily: line?.fontFamily ? sanitizeFontFamily(String(line.fontFamily)) : undefined,
           bold: Boolean(line?.bold),
           italic: Boolean(line?.italic),
           underline: Boolean(line?.underline),

@@ -98,6 +98,7 @@ function renderPatientMetaBox(
   settings: LabSettings,
   firstCollectedAt?: string | null,
   firstReportedAt?: string | null,
+  hideRefererName = false,
 ): string {
   const p = detail.patientSnapshot;
   const fullName = `${p.title ? `${p.title} ` : ''}${p.fullName}`.trim();
@@ -115,7 +116,7 @@ function renderPatientMetaBox(
       <table style="font-size:inherit;border-collapse:collapse;width:44%;">
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;width:88px;">Name</td><td>: <strong>${esc(fullName)}</strong></td></tr>
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Age/Gender</td><td>: ${esc(p.age)} ${esc(p.ageUnit)} / ${esc(p.gender)}</td></tr>
-        <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Refer By</td><td>: ${esc(detail.refererName || 'SELF')}</td></tr>
+        ${hideRefererName ? '' : `<tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Refer By</td><td>: ${esc(detail.refererName || 'SELF')}</td></tr>`}
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Mobile</td><td>: ${esc(p.mobile || '-')}</td></tr>
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Doctor Name</td><td>: ${esc(detail.doctorName || '-')}</td></tr>
       </table>
@@ -147,13 +148,27 @@ function renderPlainTextBody(raw: string): string {
     .join('');
 }
 
+function renderDepartmentHeading(
+  vt: VisitTestDetail,
+  cfg: ResolvedPageConfig,
+  showDepartmentHeader: boolean,
+): string {
+  if (!showDepartmentHeader || !vt.category?.trim()) return '';
+  const cat = vt.category.trim().toUpperCase();
+  const title = ((vt.nameOnReport ?? '').trim() || vt.groupName).trim().toUpperCase();
+  if (cat === title) return '';
+  return `<div style="text-align:center;font-size:calc(${cfg.fontSizeCss} + 2.5px);font-weight:800;text-decoration:underline;letter-spacing:0.4px;color:#0f172a;margin:6px 0 3px 0;break-after:avoid;page-break-after:avoid;">${esc(cat)}</div>`;
+}
+
 function renderTestGroupTable(
   vt: VisitTestDetail,
   cfg: ResolvedPageConfig,
   settings: LabSettings,
   showTestMethod: boolean,
+  opts?: { omitTableHeader?: boolean; showDepartmentHeader?: boolean },
 ): string {
   const displayTitle = (vt.nameOnReport ?? '').trim() || vt.groupName;
+  const deptHtml = renderDepartmentHeading(vt, cfg, opts?.showDepartmentHeader !== false);
   const methodHtml =
     showTestMethod && vt.defaultMethod
       ? `<div style="font-size:0.85em;font-weight:400;color:#475569;text-align:center;margin-bottom:3px;">Method: ${esc(vt.defaultMethod)}</div>`
@@ -166,7 +181,8 @@ function renderTestGroupTable(
     const content = (vt.plainTextContent ?? '').trim() || '-';
     return `
       <div style="margin-bottom:14px;">
-        <div style="text-align:center;padding:7px 4px 4px 4px;font-size:calc(${cfg.fontSizeCss} + 2px);font-weight:800;text-decoration:underline;color:#0f172a;break-after:avoid;page-break-after:avoid;">
+        ${deptHtml}
+        <div style="text-align:center;padding:4px 4px 4px 4px;font-size:calc(${cfg.fontSizeCss} + 1.5px);font-weight:800;text-decoration:underline;color:#0f172a;break-after:avoid;page-break-after:avoid;">
           ${esc(displayTitle)}${methodHtml}
         </div>
         <div style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:4px;background:#ffffff;color:#0f172a;line-height:${cfg.lineHeightCss};">
@@ -207,20 +223,29 @@ function renderTestGroupTable(
     })
     .join('');
 
-  return `
-    <div style="margin-bottom:14px;">
-      <table style="width:100%;border-collapse:collapse;">
-        <thead>
+  const dividerHtml = opts?.omitTableHeader
+    ? '<div style="border-top:1px solid #cbd5e1;margin:8px 0 4px 0;"></div>'
+    : '';
+  const theadHtml = opts?.omitTableHeader
+    ? ''
+    : `<thead>
           <tr style="background:#cbd5e1;color:#0f172a;">
             <th style="text-align:left;padding:5px 6px;width:40%;">Test Name</th>
             <th style="text-align:left;padding:5px 6px;width:20%;">Observed Value</th>
             <th style="text-align:left;padding:5px 6px;width:15%;">Unit</th>
             <th style="text-align:left;padding:5px 6px;width:25%;">Reference Range</th>
           </tr>
-        </thead>
+        </thead>`;
+
+  return `
+    <div style="margin-bottom:12px;">
+      ${dividerHtml}
+      ${deptHtml}
+      <table style="width:100%;border-collapse:collapse;">
+        ${theadHtml}
         <tbody>
           <tr style="break-after:avoid;page-break-after:avoid;">
-            <td colspan="4" style="text-align:center;padding:7px 4px 2px 4px;font-size:calc(${cfg.fontSizeCss} + 2px);font-weight:800;text-decoration:underline;color:#0f172a;break-after:avoid;page-break-after:avoid;">${esc(displayTitle)}${methodHtml}</td>
+            <td colspan="4" style="text-align:center;padding:6px 4px 2px 4px;font-size:calc(${cfg.fontSizeCss} + 1.5px);font-weight:800;text-decoration:underline;color:#0f172a;break-after:avoid;page-break-after:avoid;">${esc(displayTitle)}${methodHtml}</td>
           </tr>
           ${rowsHtml}
         </tbody>
@@ -246,7 +271,7 @@ function renderSingleSignature(
 
   const textBlock = showNameTitle
     ? `<div style="border-top:1px solid #64748b;padding-top:3px;font-size:11px;font-weight:700;color:#0f172a;">${esc(name)}</div>
-       ${qualification ? `<div style="font-size:9.5px;color:#475569;">${esc(qualification)}</div>` : ''}`
+       ${qualification ? `<div style="font-size:9.5px;color:#475569;white-space:pre-line;line-height:1.3;">${esc(qualification)}</div>` : ''}`
     : '';
 
   if (!sigImg && !textBlock) return '';
@@ -358,6 +383,11 @@ function renderReportSections(
   const hasUnapproved = tests.some((t) => !t.approved);
   const showWm = options.showWatermark !== false;
   const showTestMethod = settings.showTestMethod !== false;
+  const showDeptHeader =
+    options.showDepartmentHeader !== undefined
+      ? options.showDepartmentHeader
+      : settings.showDepartmentHeader !== false;
+  const hideRefererName = Boolean(options.hideRefererName);
   const headerHtml =
     options.letterhead && !cfg.hasFullPageLetterhead ? renderLetterheadHeader(settings, cfg.accentColor) : '';
   const signatureHtml =
@@ -414,7 +444,7 @@ function renderReportSections(
           .map((vt, idx) => {
             const pageBreak = forcePageBreakFirst || idx > 0 ? 'page-break-before: always; break-before: page;' : '';
             const draftHtml = buildDraftOverlayHtml(settings, !vt.approved, showWm);
-            const metaBox = renderPatientMetaBox(detail, settings, vt.sampleCollectedAt, vt.completedAt);
+            const metaBox = renderPatientMetaBox(detail, settings, vt.sampleCollectedAt, vt.completedAt, hideRefererName);
             const pageFooter =
               allowBottomFooter && settings.showPageNumbers !== false
                 ? renderFooterBar(`Page ${idx + 1} of ${tests.length}`)
@@ -428,7 +458,7 @@ function renderReportSections(
                 ${bottomSpacerFoot}
                 <tbody>
                   <tr><td class="lh-print-cell" style="padding:0;border:0;">
-                    ${renderTestGroupTable(vt, cfg, settings, showTestMethod)}
+                    ${renderTestGroupTable(vt, cfg, settings, showTestMethod, { showDepartmentHeader: showDeptHeader })}
                     ${idx === tests.length - 1 ? endMarkerHtml : ''}
                   </td></tr>
                 </tbody>
@@ -443,16 +473,30 @@ function renderReportSections(
             <table class="rx-visit-table" style="width:100%;border-collapse:collapse;position:relative;z-index:1;">
               <thead class="rx-repeat-head">
                 ${topSpacerRow}
-                <tr><td class="lh-print-cell" style="padding:0 0 6px 0;border:0;">${headerHtml}${renderPatientMetaBox(detail, settings, tests[0]?.sampleCollectedAt, tests[0]?.completedAt)}</td></tr>
+                <tr><td class="lh-print-cell" style="padding:0 0 6px 0;border:0;">${headerHtml}${renderPatientMetaBox(detail, settings, tests[0]?.sampleCollectedAt, tests[0]?.completedAt, hideRefererName)}</td></tr>
               </thead>
               ${bottomSpacerFoot}
               ${tests
                 .map((vt, idx) => {
                   const startNew = idx > 0 && vt.startOnNewPage ? 'break-before:page;page-break-before:always;' : '';
+                  const prev = idx > 0 ? tests[idx - 1] : null;
+                  const sharesPageParamTable =
+                    idx > 0 &&
+                    !vt.startOnNewPage &&
+                    vt.reportType !== 'PLAIN_TEXT' &&
+                    prev !== null &&
+                    prev.reportType !== 'PLAIN_TEXT';
                   const isLast = idx === tests.length - 1;
-                  return `<tbody style="${startNew}"><tr><td class="lh-print-cell" style="padding:0;border:0;">${renderTestGroupTable(vt, cfg, settings, showTestMethod)}${
-                    isLast ? endMarkerHtml : ''
-                  }</td></tr></tbody>`;
+                  return `<tbody style="${startNew}"><tr><td class="lh-print-cell" style="padding:0;border:0;">${renderTestGroupTable(
+                    vt,
+                    cfg,
+                    settings,
+                    showTestMethod,
+                    {
+                      omitTableHeader: sharesPageParamTable,
+                      showDepartmentHeader: showDeptHeader,
+                    },
+                  )}${isLast ? endMarkerHtml : ''}</td></tr></tbody>`;
                 })
                 .join('')}
             </table>
@@ -526,14 +570,53 @@ function wrapReportDocument(title: string, cfg: ResolvedPageConfig, watermarksHt
 </html>`;
 }
 
+export function resolveEffectivePrintSettings(
+  settings: LabSettings,
+  options: Pick<
+    ReportPrintOptions,
+    'letterhead' | 'letterheadMode' | 'customLetterheadDataUrl' | 'customHeaderHeightMm' | 'customFooterHeightMm'
+  >,
+): { effectiveSettings: LabSettings; effectiveLetterhead: boolean } {
+  const mode = options.letterheadMode;
+  if (mode === 'partner') {
+    return {
+      effectiveSettings: {
+        ...settings,
+        fullPageImageDataUrl: options.customLetterheadDataUrl ?? settings.fullPageImageDataUrl,
+        headerHeightMm: options.customHeaderHeightMm ?? settings.headerHeightMm,
+        footerHeightMm: options.customFooterHeightMm ?? settings.footerHeightMm,
+      },
+      effectiveLetterhead: true,
+    };
+  }
+  if (mode === 'partner_blank') {
+    return {
+      effectiveSettings: {
+        ...settings,
+        fullPageImageDataUrl: '',
+        bannerDataUrl: '',
+        headerHeightMm: options.customHeaderHeightMm ?? settings.headerHeightMm,
+        footerHeightMm: options.customFooterHeightMm ?? settings.footerHeightMm,
+      },
+      effectiveLetterhead: false,
+    };
+  }
+  if (mode === 'plain') {
+    return { effectiveSettings: settings, effectiveLetterhead: false };
+  }
+  return { effectiveSettings: settings, effectiveLetterhead: options.letterhead };
+}
+
 export function buildReportPrintHtml(
   detail: VisitDetail,
   settings: LabSettings,
   options: ReportPrintOptions,
 ): string {
-  const cfg = resolvePageConfig(settings, options.letterhead, Boolean(options.compactDigital));
-  const { html } = renderReportSections(detail, settings, options, cfg, false);
-  const watermarksHtml = buildWatermarksHtml(settings, options.showWatermark !== false);
+  const { effectiveSettings, effectiveLetterhead } = resolveEffectivePrintSettings(settings, options);
+  const resolvedOpts: ReportPrintOptions = { ...options, letterhead: effectiveLetterhead };
+  const cfg = resolvePageConfig(effectiveSettings, effectiveLetterhead, Boolean(options.compactDigital));
+  const { html } = renderReportSections(detail, effectiveSettings, resolvedOpts, cfg, false);
+  const watermarksHtml = buildWatermarksHtml(effectiveSettings, options.showWatermark !== false);
   return wrapReportDocument(`${detail.patientSnapshot.fullName} - Lab Report`, cfg, watermarksHtml, html);
 }
 

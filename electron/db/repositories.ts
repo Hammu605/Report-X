@@ -90,9 +90,16 @@ export class LabRepository {
   }
   addBillingItemToVisit(
     visitId: string,
-    item: { kind: 'group' | 'package'; id: string; itemDiscount: number },
+    item: { kind: 'group' | 'package'; id: string; itemDiscount: number; unitPriceOverride?: number },
   ): VisitDetail {
     return this.patientsVisitsRepo.addBillingItemToVisit(visitId, item);
+  }
+  reorderVisitTests(
+    visitId: string,
+    visitTestId: string | null,
+    direction: 'top' | 'up' | 'down' | 'bottom' | 'reset',
+  ): VisitDetail {
+    return this.patientsVisitsRepo.reorderVisitTests(visitId, visitTestId, direction);
   }
   removeBillingItemFromVisit(visitId: string, billingItemId: string): VisitDetail {
     return this.patientsVisitsRepo.removeBillingItemFromVisit(visitId, billingItemId);
@@ -273,6 +280,9 @@ export class LabRepository {
   }
   applyRemoteSyncBundle(bundle: Partial<SyncBundlePayload>): { appliedCount: number } {
     return this.syncRepo.applyRemoteSyncBundle(bundle);
+  }
+  applyGlobalCatalogueTests(tests: SyncBundlePayload['testGroups']): { appliedCount: number } {
+    return this.syncRepo.applyGlobalCatalogueTests(tests);
   }
   rotateVisitReportToken(visitId: string): string {
     return this.syncRepo.rotateVisitReportToken(visitId);

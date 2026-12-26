@@ -7,6 +7,11 @@ import type {
 import type { PaymentMode } from './types';
 
 export const ADMIN_EMAIL = 'harman56605@gmail.com';
+export const CONTRIBUTOR_EMAILS = [
+  'manjeetdhiman839@gmail.com',
+  'manjeetdhiman840@gmail.com',
+] as const;
+export const CONTRIBUTOR_EMAIL = CONTRIBUTOR_EMAILS[0];
 export const TRIAL_DURATION_DAYS = 7;
 export const TRIAL_DURATION_MS = TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000;
 export const MAX_TRIAL_ACCOUNTS_PER_DEVICE = 2;
@@ -64,6 +69,12 @@ export function getBillingPlanOptions(cfg: BillingConfig): SubscriptionPlanOptio
 
 export function isAdminEmail(email?: string | null, emailVerified = true): boolean {
   return Boolean(emailVerified && email && email.trim().toLowerCase() === ADMIN_EMAIL);
+}
+
+export function isContributorEmail(email?: string | null, emailVerified = true): boolean {
+  if (!emailVerified || !email) return false;
+  const normalized = email.trim().toLowerCase();
+  return CONTRIBUTOR_EMAILS.some((allowed) => allowed === normalized);
 }
 
 export function isValidUpiId(upiId: string): boolean {

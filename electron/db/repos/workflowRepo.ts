@@ -116,7 +116,7 @@ export class WorkflowRepo {
           [upd.visitTestId],
         );
 
-        const valueById = new Map<string, { value: string; note: string }>();
+        const valueById = new Map<string, { value: string; note: string; unit?: string; refDisplay?: string }>();
         for (const r of existingResults) {
           valueById.set(String(r.id), { value: String(r.value ?? ''), note: String(r.note ?? '') });
         }
@@ -125,6 +125,8 @@ export class WorkflowRepo {
           valueById.set(entry.resultId, {
             value: entry.value,
             note: entry.note ?? prev?.note ?? '',
+            unit: entry.unit,
+            refDisplay: entry.refDisplay,
           });
         }
 
@@ -147,13 +149,26 @@ export class WorkflowRepo {
           const finalValue = formula.trim() ? (derivedMap[code] ?? '') : (manual?.value ?? '');
           if (!finalValue.trim()) allFilled = false;
 
+          const nextUnit = manual?.unit !== undefined ? manual.unit.trim() : String(r.unit ?? '');
+          const nextRefDisplay =
+            manual?.refDisplay !== undefined ? manual.refDisplay.trim() : String(r.ref_display ?? '');
+          let refLow = r.ref_low === null || r.ref_low === undefined ? null : Number(r.ref_low);
+          let refHigh = r.ref_high === null || r.ref_high === undefined ? null : Number(r.ref_high);
+          if (manual?.refDisplay !== undefined) {
+            const matchRange = nextRefDisplay.match(/^\s*(-?\d+(?:\.\d+)?)\s*[-–to]+\s*(-?\d+(?:\.\d+)?)\s*$/i);
+            if (matchRange) {
+              refLow = Number(matchRange[1]);
+              refHigh = Number(matchRange[2]);
+            }
+          }
+
           const flag = evaluateResultFlag(finalValue, {
-            low: r.ref_low === null || r.ref_low === undefined ? undefined : Number(r.ref_low),
-            high: r.ref_high === null || r.ref_high === undefined ? undefined : Number(r.ref_high),
+            low: refLow === null ? undefined : refLow,
+            high: refHigh === null ? undefined : refHigh,
           });
           this.store.run(
-            'UPDATE test_results SET value = ?, flag = ?, note = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
-            [finalValue, flag, manual?.note ?? '', now, id],
+            'UPDATE test_results SET value = ?, flag = ?, note = ?, unit = ?, ref_display = ?, ref_low = ?, ref_high = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?',
+            [finalValue, flag, manual?.note ?? '', nextUnit, nextRefDisplay, refLow, refHigh, now, id],
           );
         }
 
