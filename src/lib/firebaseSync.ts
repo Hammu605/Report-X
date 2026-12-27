@@ -37,6 +37,7 @@ import type {
   RecentHistoryMap,
   RecentHistoryScope,
   Referer,
+  ReportPrintOptions,
   SyncBundleCleanTargets,
   SyncBundlePayload,
   SyncEntityRef,
@@ -600,7 +601,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.5' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.6' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
       const hasAnyDirtyPayload =
         Boolean(dirty.settings) ||
@@ -756,19 +757,25 @@ async function publishVisitPublicReportInternal(
   uid: string,
   visitId: string,
   settings: LabSettings,
+  previewOverrides?: Partial<ReportPrintOptions>,
+  preloadedDetail?: import('../shared/types').VisitDetail,
 ): Promise<void> {
-  const detail = await labApi.getPatientDetail(visitId);
+  const detail = preloadedDetail ?? (await labApi.getPatientDetail(visitId));
   if (!detail.reportToken || detail.reportToken.length < 20) return;
 
-  let printableHtml = buildQrPortalReportHtml(detail, settings);
+  let printableHtml = buildQrPortalReportHtml(detail, settings, previewOverrides);
   if (utf8ByteLength(printableHtml) > FIRESTORE_SAFE_DOC_BYTES - 20_000) {
     // Strip heavy full-page letterhead/banner images on oversized web snapshots so QR upload stays under 1 MiB
-    printableHtml = buildQrPortalReportHtml(detail, {
-      ...settings,
-      fullPageImageDataUrl: '',
-      bannerDataUrl: '',
-      watermarkDataUrl: '',
-    });
+    printableHtml = buildQrPortalReportHtml(
+      detail,
+      {
+        ...settings,
+        fullPageImageDataUrl: '',
+        bannerDataUrl: '',
+        watermarkDataUrl: '',
+      },
+      previewOverrides,
+    );
   }
 
   const payload: PublicReportPayload & DocumentData = {
@@ -784,9 +791,50 @@ async function publishVisitPublicReportInternal(
     visitDate: detail.visitDate,
     status: detail.status,
     printableHtml,
-    updatedAt: detail.updatedAt,
+    updatedAt: new Date().toISOString(),
   };
   await setDoc(doc(db, 'publicReports', detail.reportToken), stripUndefined(payload));
+}
+
+export async function publishVisitQrReportFromPreview(
+  visitId: string,
+  activeSettings: LabSettings,
+  previewOptions: Partial<ReportPrintOptions>,
+  preloadedDetail?: import('../shared/types').VisitDetail,
+): Promise<boolean> {
+  initCloudSync();
+  if (!cloudEntitlementAllowed) return false;
+  const services = getFirebaseServices();
+  if (!services) return false;
+  await services.auth.authStateReady();
+  if (!services.auth.currentUser) return false;
+  const uid = services.auth.currentUser.uid;
+
+  let detail = preloadedDetail ?? (await labApi.getPatientDetail(visitId));
+  if (!detail.reportToken || !/^[A-Za-z0-9_-]{24,64}$/.test(detail.reportToken)) {
+    const token = await labApi.rotateVisitReportToken(visitId);
+    detail = { ...detail, reportToken: token };
+  }
+  try {
+    await publishVisitPublicReportInternal(services.db, uid, visitId, activeSettings, previewOptions, detail);
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    const msg = err instanceof Error ? err.message : String(err);
+    if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
+      const rotatedToken = await labApi.rotateVisitReportToken(visitId);
+      await publishVisitPublicReportInternal(
+        services.db,
+        uid,
+        visitId,
+        activeSettings,
+        previewOptions,
+        { ...detail, reportToken: rotatedToken },
+      );
+    } else {
+      throw err;
+    }
+  }
+  return true;
 }
 
 export async function publishSingleVisitQrReport(visitId: string): Promise<boolean> {

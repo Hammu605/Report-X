@@ -41,6 +41,7 @@ export function parseSignatoriesState(settings: LabSettings): PageSetupSignatory
         signatureImageDataUrl: String(s?.signatureImageDataUrl ?? ''),
         title: String(s?.title ?? ''),
         subTitle: String(s?.subTitle ?? ''),
+        hideOnLetterhead: Boolean(s?.hideOnLetterhead),
       }));
     }
   } catch {

@@ -62,6 +62,7 @@ export interface PageSetupSignatory {
   signatureImageDataUrl: string;
   title: string;
   subTitle: string;
+  hideOnLetterhead?: boolean;
 }
 
 export interface InvoiceHeaderLine {
@@ -546,6 +547,7 @@ export interface ReportPrintOptions {
   showSignature: boolean;
   showDoctorSignature?: boolean;
   showTechSignature?: boolean;
+  allowManualPlainSignature?: boolean;
   showWatermark?: boolean;
   compactDigital?: boolean;
   hideFooter?: boolean;

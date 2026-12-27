@@ -63,13 +63,15 @@ export function buildReceiptPrintHtml(
       ? `<div style="display:flex;justify-content:space-between;font-size:0.9em;color:#334155;"><span>GST (${taxPct}%${taxMode === 'inclusive' ? ' Incl.' : ''})</span><span>${taxMode === 'inclusive' ? `(Incl. ${formatMoney(taxAmt)})` : `+${formatMoney(taxAmt)}`}</span></div>`
       : '';
 
-  const invoiceHeaderCfg = !isThermal ? parseInvoiceHeader(settings.invoiceHeaderJson) : null;
-  const headerSectionHtml = invoiceHeaderCfg
-    ? `
+  const invoiceHeaderCfg = parseInvoiceHeader(settings.invoiceHeaderJson);
+  const resolvedReceiptLogoUrl = (invoiceHeaderCfg?.logoImageDataUrl || settings.logoDataUrl || '').trim();
+  const headerSectionHtml =
+    !isThermal && invoiceHeaderCfg
+      ? `
       <div style="border-bottom:1.5px solid #0f172a;padding:${invoiceHeaderCfg.headerPaddingMm}mm;margin-bottom:8px;min-height:${invoiceHeaderCfg.headerHeightCm}cm;display:flex;flex-direction:${invoiceHeaderCfg.logoSide === 'right' ? 'row-reverse' : 'row'};align-items:center;justify-content:space-between;gap:10px;">
         ${
-          invoiceHeaderCfg.logoImageDataUrl
-            ? `<img src="${esc(invoiceHeaderCfg.logoImageDataUrl)}" alt="Logo" style="max-height:${Math.round(Math.max(1.2, invoiceHeaderCfg.headerHeightCm) * 34)}px;max-width:190px;width:auto;object-fit:contain;" />`
+          resolvedReceiptLogoUrl
+            ? `<img src="${esc(resolvedReceiptLogoUrl)}" alt="Logo" style="max-height:${Math.round(Math.max(1.2, invoiceHeaderCfg.headerHeightCm) * 34)}px;max-width:190px;width:auto;object-fit:contain;" />`
             : ''
         }
         <div style="flex:1;">
@@ -83,11 +85,25 @@ export function buildReceiptPrintHtml(
         </div>
       </div>
     `
-    : `
+      : `
       <div style="text-align:center;border-bottom:1.5px solid #0f172a;padding-bottom:6px;margin-bottom:8px;">
-        <div style="font-size:1.25em;font-weight:800;">${esc(settings.labName)}</div>
-        ${settings.address ? `<div style="font-size:0.85em;color:#475569;">${esc(settings.address)}</div>` : ''}
-        ${settings.phones ? `<div style="font-size:0.85em;color:#475569;">Ph: ${esc(settings.phones)}</div>` : ''}
+        ${
+          resolvedReceiptLogoUrl
+            ? `<div style="margin-bottom:4px;"><img src="${esc(resolvedReceiptLogoUrl)}" alt="Logo" style="max-height:${is58mm ? 34 : isThermal ? 42 : 56}px;max-width:${isThermal ? '120px' : '160px'};width:auto;object-fit:contain;margin:0 auto;display:block;" /></div>`
+            : ''
+        }
+        ${
+          invoiceHeaderCfg && invoiceHeaderCfg.headerTexts.length > 0
+            ? invoiceHeaderCfg.headerTexts
+                .map(
+                  (line) =>
+                    `<div style="font-size:${is58mm ? Math.min(12, Math.max(9, line.fontSizePx - 2)) : Math.min(15, Math.max(10, line.fontSizePx - 1))}px;font-weight:${line.bold ? 700 : 400};text-align:center;color:${esc(line.color)};line-height:1.25;">${esc(line.text)}</div>`,
+                )
+                .join('')
+            : `<div style="font-size:1.25em;font-weight:800;">${esc(settings.labName)}</div>
+               ${settings.address ? `<div style="font-size:0.85em;color:#475569;">${esc(settings.address)}</div>` : ''}
+               ${settings.phones ? `<div style="font-size:0.85em;color:#475569;">Ph: ${esc(settings.phones)}</div>` : ''}`
+        }
         <div style="margin-top:4px;font-weight:700;letter-spacing:0.6px;font-size:0.95em;">CASH RECEIPT / BILL (${format.toUpperCase()})</div>
       </div>
     `;

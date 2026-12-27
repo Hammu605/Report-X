@@ -185,6 +185,16 @@ export default function SignatureTab({
                     placeholder={'e.g., MBBS, M.S.\n(Regd. No. KMC45011)'}
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs bg-white resize-y leading-relaxed"
                   />
+                  {idx > 0 && (
+                    <label className="mt-2 inline-flex items-center gap-2 text-[11px] font-medium text-slate-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(sig.hideOnLetterhead)}
+                        onChange={(e) => updateSig(idx, { hideOnLetterhead: e.target.checked })}
+                      />
+                      Hide on Lab Letterhead (use if D.M.L.T. is already printed on letterhead)
+                    </label>
+                  )}
                 </div>
               </div>
             </div>

@@ -29,6 +29,7 @@ interface InvoiceTabProps {
   setInvoiceCfg: (next: InvoiceHeaderConfig) => void;
   onError: (msg: string | null) => void;
   onSave?: () => Promise<void> | void;
+  onPersistPatch?: (patch: Partial<import('../../shared/types').LabSettings>, toastMsg: string) => Promise<void>;
   saving?: boolean;
 }
 
@@ -39,13 +40,19 @@ export default function InvoiceTab({
   setInvoiceCfg,
   onError,
   onSave,
+  onPersistPatch,
   saving = false,
 }: InvoiceTabProps) {
   const handlePickLogo = async () => {
     onError(null);
     const dataUrl = await labApi.pickImageDataUrl();
     if (!dataUrl) return;
-    setInvoiceCfg({ ...invoiceCfg, logoImageDataUrl: dataUrl });
+    const nextCfg = { ...invoiceCfg, logoImageDataUrl: dataUrl };
+    if (onPersistPatch) {
+      await onPersistPatch({ invoiceHeaderJson: JSON.stringify(nextCfg) }, 'Invoice logo saved for all bills & receipts.');
+    } else {
+      setInvoiceCfg(nextCfg);
+    }
   };
 
   const updateLine = (idx: number, patch: Partial<InvoiceHeaderLine>) => {
@@ -149,7 +156,14 @@ export default function InvoiceTab({
               {invoiceCfg.logoImageDataUrl && (
                 <button
                   type="button"
-                  onClick={() => setInvoiceCfg({ ...invoiceCfg, logoImageDataUrl: '' })}
+                  onClick={() => {
+                    const nextCfg = { ...invoiceCfg, logoImageDataUrl: '' };
+                    if (onPersistPatch) {
+                      void onPersistPatch({ invoiceHeaderJson: JSON.stringify(nextCfg) }, 'Invoice logo removed.');
+                    } else {
+                      setInvoiceCfg(nextCfg);
+                    }
+                  }}
                   className="p-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
                   title="Remove logo"
                 >

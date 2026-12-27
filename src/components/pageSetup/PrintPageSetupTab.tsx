@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { FileText, ImagePlus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { labApi } from '../../lib/api';
+import { convertPdfLetterheadToImages } from '../../lib/pdfLetterheadConverter';
 import { clampMarginMm } from '../../lib/pageSetupPreview';
 import { formatAbnormalDisplay } from '../../shared/calculations';
 import type {
@@ -28,6 +30,7 @@ interface PrintPageSetupTabProps {
   updateField: <K extends keyof LabSettings>(key: K, val: LabSettings[K]) => void;
   onError: (msg: string | null) => void;
   onSave?: () => Promise<void> | void;
+  onPersistPatch?: (patch: Partial<LabSettings>, toastMsg: string) => Promise<void>;
   saving?: boolean;
 }
 
@@ -42,8 +45,11 @@ export default function PrintPageSetupTab({
   updateField,
   onError,
   onSave,
+  onPersistPatch,
   saving = false,
 }: PrintPageSetupTabProps) {
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [uploadedFileLabel, setUploadedFileLabel] = useState<string>('');
   const headerMm = Math.max(0, Number(draft.headerHeightMm ?? 10));
   const footerMm = Math.max(0, Number(draft.footerHeightMm ?? 10));
   const sideMm = Math.max(0, Number(draft.sidePaddingMm ?? 5));
@@ -74,8 +80,33 @@ export default function PrintPageSetupTab({
 
   const handleUploadLetterhead = async () => {
     onError(null);
-    const dataUrl = await labApi.pickImageDataUrl();
-    if (dataUrl) updateField('fullPageImageDataUrl', dataUrl);
+    const picked = await labApi.pickLetterheadFiles();
+    if (!picked || picked.length === 0) return;
+    const first = picked[0];
+    setUploadingFile(true);
+    try {
+      let dataUrl = first.dataUrl;
+      let label = first.name;
+      if (first.mimeType === 'application/pdf' || /\.pdf$/i.test(first.name)) {
+        const pages = await convertPdfLetterheadToImages(first, 1);
+        if (pages.length === 0 || !pages[0].dataUrl) {
+          throw new Error('Could not extract page 1 from the selected PDF file.');
+        }
+        dataUrl = pages[0].dataUrl;
+        label = `${first.name} (Page 1)`;
+      }
+      if (!dataUrl) return;
+      setUploadedFileLabel(label);
+      if (onPersistPatch) {
+        await onPersistPatch({ fullPageImageDataUrl: dataUrl }, 'Letterhead uploaded & saved.');
+      } else {
+        updateField('fullPageImageDataUrl', dataUrl);
+      }
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Failed to load letterhead file');
+    } finally {
+      setUploadingFile(false);
+    }
   };
 
   return (
@@ -122,19 +153,34 @@ export default function PrintPageSetupTab({
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
+                  disabled={uploadingFile}
                   onClick={handleUploadLetterhead}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 shrink-0"
                 >
-                  <ImagePlus className="w-3.5 h-3.5 text-blue-600" /> Choose file
+                  {uploadingFile ? (
+                    <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-3.5 h-3.5 text-blue-600" />
+                  )}
+                  {uploadingFile ? 'Converting...' : 'Choose file'}
                 </button>
                 <span className="text-xs text-slate-600 truncate">
-                  {fullPageUrl ? 'A4_Letterhead_Image.png (uploaded)' : 'No letterhead image uploaded'}
+                  {fullPageUrl
+                    ? uploadedFileLabel || 'A4_Letterhead_Image (uploaded)'
+                    : 'No letterhead image or PDF uploaded'}
                 </span>
               </div>
               {fullPageUrl && (
                 <button
                   type="button"
-                  onClick={() => updateField('fullPageImageDataUrl', '')}
+                  onClick={() => {
+                    setUploadedFileLabel('');
+                    if (onPersistPatch) {
+                      void onPersistPatch({ fullPageImageDataUrl: '' }, 'Letterhead removed.');
+                    } else {
+                      updateField('fullPageImageDataUrl', '');
+                    }
+                  }}
                   className="p-1.5 rounded-md text-rose-600 hover:bg-rose-50"
                   title="Remove letterhead image"
                 >
@@ -143,7 +189,7 @@ export default function PrintPageSetupTab({
               )}
             </div>
             <p className="text-[11px] text-slate-500">
-              Upload an A4-sized letterhead image (21cm × 29.7cm) for your reports.
+              Upload an A4-sized letterhead image (PNG/JPG/WebP/SVG) or single-page PDF (21cm × 29.7cm) for your reports.
             </p>
           </div>
 

@@ -16,7 +16,7 @@ import {
   parseShareMessageTemplates,
   resolvePartnerLinePrice,
 } from '../src/shared/partnerPricing';
-import { buildReceiptPrintHtml, buildReportPrintHtml } from '../src/shared/printTemplates';
+import { buildQrPortalReportHtml, buildReceiptPrintHtml, buildReportPrintHtml } from '../src/shared/printTemplates';
 import { isContributorEmail } from '../src/shared/subscriptionHelpers';
 import type { LabSettings, VisitDetail } from '../src/shared/types';
 import { LabRepository } from '../electron/db/repositories';
@@ -684,6 +684,115 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
     } finally {
       store1.close();
       store2.close();
+    }
+  });
+
+  it('anchors No Letterhead signature at page bottom, hides duplicate DMLT on letterhead, renders Invoice logo on 80mm/58mm & syncs QR preview overrides', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reportx-v186-'));
+    const store = await SqliteStore.open(path.join(dir, 'lab.sqlite'), path.join(dir, 'bak'));
+    try {
+      const repo = new LabRepository(store);
+      const grp = repo.listTestGroups().find((g) => g.parameters.length > 0)!;
+      const v = repo.registerVisit({
+        patient: {
+          title: 'Mrs.',
+          fullName: 'Anita Devi',
+          age: 34,
+          ageUnit: 'Years',
+          gender: 'Female',
+          mobile: '9876500111',
+        },
+        partnerPriceApplied: false,
+        items: [{ kind: 'group', id: grp.id, itemDiscount: 0 }],
+        visitDiscount: 0,
+        payments: [],
+      });
+      repo.saveVisitResults(
+        v.id,
+        [
+          {
+            visitTestId: v.visitTests[0].id,
+            remarks: '',
+            status: 'completed',
+            results: [{ resultId: v.visitTests[0].results[0].id, value: '12.5', note: '' }],
+          },
+        ],
+        true,
+      );
+      const detail = repo.getPatientDetail(v.id);
+
+      const settings = makeBaseSettings({
+        signatureOnPlain: false,
+        doctorNameOnPlain: false,
+        signatoriesJson: JSON.stringify([
+          {
+            signatureImageDataUrl: 'data:image/png;base64,SIG_DOC',
+            title: 'Dr. Manoj Garg',
+            subTitle: 'MBBS, M.S.',
+          },
+          {
+            signatureImageDataUrl: '',
+            title: 'D.M.L.T.',
+            subTitle: '',
+            hideOnLetterhead: true,
+          },
+        ]),
+        invoiceHeaderJson: JSON.stringify({
+          logoImageDataUrl: 'data:image/png;base64,INV_THERMAL_LOGO',
+          logoSide: 'left',
+          headerHeightCm: 2.5,
+          headerPaddingMm: 3,
+          headerTexts: [{ text: 'KRISHNA LAB BILL', fontSizePx: 16, bold: true, italic: false, underline: false, align: 'left', color: '#0f172a' }],
+        }),
+      });
+
+      // a) Lab Letterhead omits signatory marked hideOnLetterhead (no duplicate DMLT)
+      const lhReport = buildReportPrintHtml(detail, settings, {
+        letterhead: true,
+        showSignature: true,
+        layout: 'back_to_back',
+      });
+      expect(lhReport).toContain('Dr. Manoj Garg');
+      expect(lhReport).not.toContain('D.M.L.T.');
+
+      // b) No Letterhead + manual Signature ON anchors signature to bottom of A4 printable height
+      const plainWithSig = buildReportPrintHtml(detail, settings, {
+        letterhead: false,
+        showSignature: true,
+        allowManualPlainSignature: true,
+        layout: 'back_to_back',
+      });
+      expect(plainWithSig).toContain('justify-content:space-between');
+      expect(plainWithSig).toContain('min-height:');
+      expect(plainWithSig).toContain('Dr. Manoj Garg');
+      expect(plainWithSig).toContain('D.M.L.T.');
+
+      // c) Invoice Logo renders on A5 AND thermal 80mm / 58mm receipts
+      expect(buildReceiptPrintHtml(detail, settings, 'a5')).toContain('INV_THERMAL_LOGO');
+      expect(buildReceiptPrintHtml(detail, settings, '80mm')).toContain('INV_THERMAL_LOGO');
+      expect(buildReceiptPrintHtml(detail, settings, '58mm')).toContain('INV_THERMAL_LOGO');
+
+      // d) QR HTML honors live Print Preview overrides (No Letterhead + Signature OFF)
+      const qrLiveNoHeaderNoSig = buildQrPortalReportHtml(detail, settings, {
+        letterhead: false,
+        showSignature: false,
+      });
+      expect(qrLiveNoHeaderNoSig).not.toContain('class="rx-lab-header"');
+      expect(qrLiveNoHeaderNoSig).not.toContain('class="rx-sig-block"');
+
+      // e) PrintPreviewModal & PrintPageSetupTab UX contracts
+      const previewSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/PrintPreviewModal.tsx'), 'utf8');
+      expect(previewSrc).toContain('w-screen h-screen');
+      expect(previewSrc).toContain('aria-label="Letterhead Mode"');
+      expect(previewSrc).not.toContain('Partner Blank Margin');
+      expect(previewSrc).not.toContain('Watermark:');
+      expect(previewSrc).toContain('publishVisitQrReportFromPreview');
+
+      const pageSetupTabSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/pageSetup/PrintPageSetupTab.tsx'), 'utf8');
+      expect(pageSetupTabSrc).toContain('convertPdfLetterheadToImages');
+      expect(pageSetupTabSrc).toContain('pickLetterheadFiles');
+    } finally {
+      store.close();
     }
   });
 });

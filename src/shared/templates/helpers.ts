@@ -82,6 +82,7 @@ export function parseSignatories(raw?: string): PageSetupSignatory[] {
         signatureImageDataUrl: String(item?.signatureImageDataUrl ?? ''),
         title: String(item?.title ?? ''),
         subTitle: String(item?.subTitle ?? ''),
+        hideOnLetterhead: Boolean(item?.hideOnLetterhead),
       }))
       .filter((s) => Boolean(s.signatureImageDataUrl || s.title.trim() || s.subTitle.trim()));
   } catch {

@@ -287,21 +287,32 @@ function renderSingleSignature(
 function renderSignatureBlock(
   settings: LabSettings,
   letterhead: boolean,
-  options?: Pick<ReportPrintOptions, 'showSignature' | 'showDoctorSignature' | 'showTechSignature'>,
+  options?: Pick<
+    ReportPrintOptions,
+    'showSignature' | 'showDoctorSignature' | 'showTechSignature' | 'allowManualPlainSignature'
+  >,
 ): string {
   const showDoctor = options?.showDoctorSignature !== undefined ? options.showDoctorSignature : Boolean(options?.showSignature);
   const showTech = options?.showTechSignature !== undefined ? options.showTechSignature : Boolean(options?.showSignature);
   if (!showDoctor && !showTech) return '';
 
-  const showImage = letterhead ? settings.signatureOnLetterhead !== false : settings.signatureOnPlain !== false;
-  const showNameTitle = letterhead ? settings.doctorNameOnLetterhead !== false : settings.doctorNameOnPlain !== false;
+  const allowPlainOverride = !letterhead && Boolean(options?.allowManualPlainSignature);
+  const showImage = letterhead
+    ? settings.signatureOnLetterhead !== false
+    : settings.signatureOnPlain !== false || allowPlainOverride;
+  const showNameTitle = letterhead
+    ? settings.doctorNameOnLetterhead !== false
+    : settings.doctorNameOnPlain !== false || allowPlainOverride;
   if (!showImage && !showNameTitle) return '';
 
   const sigMargin = 'margin-top:20px;padding-top:8px;break-inside:avoid;page-break-inside:avoid;';
 
   const signatories = parseSignatories(settings.signatoriesJson);
   if (signatories.length > 0 && (showDoctor || showTech)) {
-    const filtered = signatories.filter((_, idx) => (idx === 0 ? showDoctor : showTech));
+    const filtered = signatories.filter((sig, idx) => {
+      if (letterhead && sig.hideOnLetterhead) return false;
+      return idx === 0 ? showDoctor : showTech;
+    });
     const cells = filtered
       .map((sig) =>
         renderSingleSignature(
@@ -418,7 +429,9 @@ function renderReportSections(
   const endMarkerHtml =
     '<div style="text-align:center;font-size:10px;font-weight:700;letter-spacing:1px;color:#475569;margin-top:12px;break-after:avoid;page-break-after:avoid;">*** End Of Report ***</div>';
 
-  const anchorBottomCorner = (options.letterhead || Boolean(options.compactDigital)) && !cfg.hasFullPageLetterhead;
+  const anchorBottomCorner =
+    !cfg.hasFullPageLetterhead &&
+    (options.letterhead || Boolean(options.compactDigital) || Boolean(signatureHtml));
   const wrapBlockLayout = (tableInner: string, bottomInner: string, pageBreakStyle: string, draftHtml: string) => {
     if (anchorBottomCorner) {
       return `
@@ -622,10 +635,18 @@ export function buildReportPrintHtml(
 
 /**
  * Renders the digital QR-scan PDF report honoring all dedicated QR settings
- * without leaving physical pre-printed stationery gaps even when header is turned off.
+ * (plus any live overrides chosen in Print Preview) without leaving physical
+ * pre-printed stationery gaps even when header is turned off.
  */
-export function buildQrPortalReportHtml(detail: VisitDetail, settings: LabSettings): string {
-  const qrWmOn = Boolean(settings.qrShowWatermark);
+export function buildQrPortalReportHtml(
+  detail: VisitDetail,
+  settings: LabSettings,
+  previewOverrides?: Partial<ReportPrintOptions>,
+): string {
+  const qrWmOn =
+    previewOverrides?.showWatermark !== undefined
+      ? Boolean(previewOverrides.showWatermark)
+      : Boolean(settings.qrShowWatermark);
   const effectiveSettings: LabSettings = {
     ...settings,
     showQrCode: settings.qrShowPatientQr !== false,
@@ -644,18 +665,26 @@ export function buildQrPortalReportHtml(detail: VisitDetail, settings: LabSettin
     watermarkText: (settings.watermarkText ?? '').trim() || settings.labName,
   };
 
-  const showDoc = settings.qrShowSignature !== false;
-  const showTech = settings.qrShowTechSignature !== false;
+  const hasExplicitSig = previewOverrides?.showSignature !== undefined;
+  const showDoc = hasExplicitSig ? Boolean(previewOverrides?.showSignature) : settings.qrShowSignature !== false;
+  const showTech = hasExplicitSig ? Boolean(previewOverrides?.showSignature) : settings.qrShowTechSignature !== false;
+  const resolvedLetterhead =
+    previewOverrides?.letterhead !== undefined ? previewOverrides.letterhead : settings.qrIncludeHeader !== false;
+
   return buildReportPrintHtml(detail, effectiveSettings, {
-    letterhead: settings.qrIncludeHeader !== false,
+    letterhead: resolvedLetterhead,
     compactDigital: true,
     showSignature: showDoc || showTech,
     showDoctorSignature: showDoc,
     showTechSignature: showTech,
+    allowManualPlainSignature: Boolean(previewOverrides?.allowManualPlainSignature),
     showWatermark: qrWmOn,
-    hideFooter: settings.qrShowFooter === false,
-    layout: detail.printMode,
-    includePending: true,
+    hideFooter: previewOverrides?.hideFooter !== undefined ? previewOverrides.hideFooter : settings.qrShowFooter === false,
+    layout: previewOverrides?.layout ?? detail.printMode,
+    includePending: previewOverrides?.includePending !== undefined ? previewOverrides.includePending : true,
+    singleTestId: previewOverrides?.singleTestId,
+    showDepartmentHeader: previewOverrides?.showDepartmentHeader,
+    hideRefererName: previewOverrides?.hideRefererName,
   });
 }
 

@@ -209,16 +209,24 @@ describe('v1.7 Blank-Paper Margins, Bottom Signature, QR Settings, Past/Future D
       showSignature: true,
     });
     expect(prePrintedHtml).toContain('margin: 36mm 10mm 22mm 10mm');
-    expect(prePrintedHtml).not.toContain('margin-top:auto');
+    // When Signature ON in No Letterhead mode, anchor signatures cleanly to page bottom
+    expect(prePrintedHtml).toContain('margin-top:auto');
+
+    const prePrintedNoSigHtml = buildReportPrintHtml(makeVisit(), settings, {
+      layout: 'separate',
+      letterhead: false,
+      showSignature: false,
+    });
+    expect(prePrintedNoSigHtml).not.toContain('margin-top:auto');
   });
 
-  it('hides PrintPreview watermark toggle when master watermark is disabled and wires ArrowUp/ArrowDown/Enter in FillReportPage', () => {
+  it('derives PrintPreview watermark from master settings without toolbar toggle and wires ArrowUp/ArrowDown/Enter in FillReportPage', () => {
     const previewModalSrc = fs.readFileSync(
       path.resolve(__dirname, '../src/components/PrintPreviewModal.tsx'),
       'utf8',
     );
-    expect(previewModalSrc).toContain('isMasterWatermarkEnabled');
-    expect(previewModalSrc).toContain('{isMasterWatermarkEnabled(activeSettings) && (');
+    expect(previewModalSrc).toContain('isMasterWatermarkEnabled(activeSettings)');
+    expect(previewModalSrc).not.toContain('Watermark:');
 
     const fillReportSrc = fs.readFileSync(
       path.resolve(__dirname, '../src/pages/FillReportPage.tsx'),

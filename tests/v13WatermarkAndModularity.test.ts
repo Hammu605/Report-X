@@ -290,7 +290,7 @@ describe('v1.3 Watermark Studio, ON/OFF toggle, DB migration, and modular split'
     expect(fs.existsSync(path.join(root, 'electron/db/repos/settingsRepo.ts'))).toBe(true);
 
     const previewModalSrc = fs.readFileSync(path.join(root, 'src/components/PrintPreviewModal.tsx'), 'utf8');
-    expect(previewModalSrc).toContain('Watermark:');
+    expect(previewModalSrc).toContain('isMasterWatermarkEnabled');
     expect(previewModalSrc).toContain('showWatermark');
 
     const wfSrc = fs.readFileSync(path.join(root, '.github/workflows/build-windows-exe.yml'), 'utf8');

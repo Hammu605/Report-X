@@ -69,14 +69,38 @@ export default function PageSetupPage({
     setDraft((prev) => {
       if (!prev) return prev;
       const first = next[0];
+      const second = next[1];
       return {
         ...prev,
         signatoriesJson: JSON.stringify(next),
         doctorName: first?.title ?? prev.doctorName,
         doctorQualification: first?.subTitle ?? prev.doctorQualification,
         signatureDataUrl: first?.signatureImageDataUrl ?? prev.signatureDataUrl,
+        dualSignatureEnabled: next.length > 1,
+        techName: second?.title ?? '',
+        techQualification: second?.subTitle ?? '',
+        techSignatureDataUrl: second?.signatureImageDataUrl ?? '',
       };
     });
+  };
+
+  const persistPatchImmediately = async (patch: Partial<LabSettings>, toastLabel: string) => {
+    if (!draft) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const nextDraft: LabSettings = { ...draft, ...patch };
+      const saved = await labApi.updateSettings(nextDraft);
+      setSavedBaseline(saved);
+      setDraft(saved);
+      setMessage(toastLabel);
+      scheduleBackgroundSync();
+      onSaved?.(saved);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save Page Setup');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const setInvoiceCfg = (next: InvoiceHeaderConfig) => {
@@ -267,6 +291,7 @@ export default function PageSetupPage({
           updateField={updateField}
           onError={setError}
           onSave={handleSave}
+          onPersistPatch={persistPatchImmediately}
           saving={saving}
         />
       )}
@@ -287,6 +312,7 @@ export default function PageSetupPage({
           setInvoiceCfg={setInvoiceCfg}
           onError={setError}
           onSave={handleSave}
+          onPersistPatch={persistPatchImmediately}
           saving={saving}
         />
       )}

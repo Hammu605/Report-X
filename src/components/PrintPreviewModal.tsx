@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Download, Printer, Scissors, Sliders, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CloudOff, Download, Printer, QrCode, RefreshCw, Scissors, Sliders, X, ZoomIn, ZoomOut } from 'lucide-react';
 import PageSetupPage from '../pages/PageSetupPage';
 import { labApi } from '../lib/api';
+import { publishVisitQrReportFromPreview } from '../lib/firebaseSync';
 import { ZOOM_LEVELS, clampZoomPercent } from '../lib/pageSetupPreview';
 import { sanitizeFilename } from '../shared/calculations';
 import {
@@ -62,7 +63,7 @@ export default function PrintPreviewModal({
   );
   const letterhead = letterheadMode !== 'plain';
   const [showSignature, setShowSignature] = useState(settings.showSignatureDefault);
-  const [showWatermark, setShowWatermark] = useState(isMasterWatermarkEnabled(settings));
+  const showWatermark = isMasterWatermarkEnabled(activeSettings);
   const [layout, setLayout] = useState<PrintLayoutMode>(detail.printMode ?? 'separate');
   const [perVisitLayout, setPerVisitLayout] = useState(kind === 'batch');
   const [includePending, setIncludePending] = useState(false);
@@ -70,37 +71,14 @@ export default function PrintPreviewModal({
   const [zoom, setZoom] = useState(100);
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
   const [updatingPageBreakId, setUpdatingPageBreakId] = useState<string | null>(null);
+  const [qrSyncStatus, setQrSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const partnerLetterheadImages = useMemo(() => {
-    try {
-      const parsed = JSON.parse(visitReferer?.letterheadFilesJson ?? '[]') as Array<{
-        id?: string;
-        name?: string;
-        mimeType?: string;
-        dataUrl?: string;
-      }>;
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(
-        (f) => f && typeof f.dataUrl === 'string' && f.dataUrl.startsWith('data:image/'),
-      ) as Array<{ id: string; name: string; dataUrl: string }>;
-    } catch {
-      return [];
-    }
-  }, [visitReferer?.letterheadFilesJson]);
-  const [selectedPartnerLhUrl, setSelectedPartnerLhUrl] = useState<string>(
-    visitReferer?.letterheadDataUrl || '',
-  );
-
   useEffect(() => {
     setActiveVisit(detail);
   }, [detail]);
-
-  useEffect(() => {
-    setSelectedPartnerLhUrl(visitReferer?.letterheadDataUrl || partnerLetterheadImages[0]?.dataUrl || '');
-  }, [visitReferer?.id, visitReferer?.letterheadDataUrl, partnerLetterheadImages]);
 
   useEffect(() => {
     setLayout(detail.printMode ?? 'separate');
@@ -110,24 +88,56 @@ export default function PrintPreviewModal({
     setActiveSettings(settings);
     setLetterheadMode(settings.letterheadDefault ? 'lab' : 'plain');
     setShowSignature(settings.letterheadDefault ? settings.showSignatureDefault : false);
-    setShowWatermark(isMasterWatermarkEnabled(settings));
     setReceiptFormat(settings.receiptFormatDefault);
   }, [settings]);
 
-  const effectivePartnerLhUrl =
-    selectedPartnerLhUrl || visitReferer?.letterheadDataUrl || partnerLetterheadImages[0]?.dataUrl || '';
-
   const partnerPrintExtras = useMemo(
     () => ({
-      letterheadMode,
-      customLetterheadDataUrl: effectivePartnerLhUrl,
-      customHeaderHeightMm: Math.round((visitReferer?.letterheadHeaderCm ?? 3.5) * 10),
-      customFooterHeightMm: Math.round((visitReferer?.letterheadFooterCm ?? 2.0) * 10),
+      letterheadMode: (letterhead ? 'lab' : 'plain') as ReportLetterheadMode,
+      allowManualPlainSignature: !letterhead && showSignature,
       hideRefererName: visitReferer?.showNameInReport === false,
       showDepartmentHeader: activeSettings.showDepartmentHeader ?? true,
     }),
-    [letterheadMode, effectivePartnerLhUrl, visitReferer, activeSettings.showDepartmentHeader],
+    [letterhead, showSignature, visitReferer?.showNameInReport, activeSettings.showDepartmentHeader],
   );
+
+  // Publish live preview choices (letterhead/signature/layout/pending/page setup) immediately to online QR portal
+  const syncLiveQrSnapshot = async (waitForResult = false) => {
+    if (kind !== 'report' && kind !== 'batch') return;
+    setQrSyncStatus('syncing');
+    const previewOpts = {
+      letterhead,
+      showSignature,
+      showDoctorSignature: showSignature,
+      showTechSignature: showSignature,
+      allowManualPlainSignature: !letterhead && showSignature,
+      showWatermark,
+      layout,
+      includePending,
+      singleTestId: kind === 'report' ? singleTestId : undefined,
+      showDepartmentHeader: activeSettings.showDepartmentHeader ?? true,
+      hideRefererName: visitReferer?.showNameInReport === false,
+    };
+    const run = publishVisitQrReportFromPreview(activeVisit.id, activeSettings, previewOpts, activeVisit)
+      .then((ok) => {
+        setQrSyncStatus(ok ? 'synced' : 'offline');
+      })
+      .catch(() => {
+        setQrSyncStatus('offline');
+      });
+    if (waitForResult) {
+      await run;
+    }
+  };
+
+  useEffect(() => {
+    if (!open || (kind !== 'report' && kind !== 'batch')) return;
+    const timer = setTimeout(() => {
+      void syncLiveQrSnapshot(false);
+    }, 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, kind, activeVisit, activeSettings, letterhead, showSignature, showWatermark, layout, includePending, singleTestId]);
 
   const html = useMemo(() => {
     if (kind === 'receipt') {
@@ -180,6 +190,7 @@ export default function PrintPreviewModal({
     setFeedback(null);
     setError(null);
     try {
+      void syncLiveQrSnapshot(false);
       const res = await labApi.printHtml(html, { silent: false });
       if (!res.success && res.failureReason && res.failureReason !== 'cancelled') {
         setError(`Print failed: ${res.failureReason}`);
@@ -196,6 +207,7 @@ export default function PrintPreviewModal({
     setFeedback(null);
     setError(null);
     try {
+      void syncLiveQrSnapshot(false);
       const res = await labApi.exportPdf(html, suggestedName);
       if (res.saved) {
         setFeedback(`Saved PDF: ${res.filePath}`);
@@ -245,12 +257,12 @@ export default function PrintPreviewModal({
     printableSingleTests.length > 1;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-6xl h-[92vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden relative">
-        {/* Top Toolbar */}
-        <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white">
-          <div>
-            <div className="font-semibold text-slate-900 text-sm">
+    <div className="fixed inset-0 z-50 bg-slate-100 flex flex-col w-screen h-screen overflow-hidden">
+      <div className="bg-white w-full h-full flex flex-col overflow-hidden relative">
+        {/* Top Row: Patient/Visit Title + Primary Actions + Pinned Top-Right Close (X) */}
+        <div className="px-5 py-2.5 border-b border-slate-200 flex items-center justify-between gap-4 bg-white">
+          <div className="min-w-0">
+            <div className="font-semibold text-slate-900 text-sm truncate">
               {kind === 'batch'
                 ? `Batch Report Print (${batchDetails?.length ?? 1} visits)`
                 : `${activeVisit.patientSnapshot.title ? `${activeVisit.patientSnapshot.title} ` : ''}${activeVisit.patientSnapshot.fullName}`}
@@ -259,105 +271,100 @@ export default function PrintPreviewModal({
               #{activeVisit.patientSnapshot.uid} • {activeVisit.invoiceNo} •{' '}
               {kind === 'report' || kind === 'batch'
                 ? letterhead
-                  ? 'With Letterhead'
-                  : 'Without Letterhead'
+                  ? 'Lab Letterhead'
+                  : 'No Letterhead'
                 : kind.replace('_', ' ').toUpperCase()}
             </div>
           </div>
 
+          <div className="flex items-center gap-2 shrink-0">
+            {(kind === 'report' || kind === 'batch') && (
+              <span
+                className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                  qrSyncStatus === 'synced'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    : qrSyncStatus === 'syncing'
+                      ? 'bg-blue-50 border-blue-200 text-blue-700'
+                      : 'bg-slate-50 border-slate-200 text-slate-500'
+                }`}
+                title="QR report online sync matches current print preview settings"
+              >
+                {qrSyncStatus === 'syncing' ? (
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                ) : qrSyncStatus === 'offline' ? (
+                  <CloudOff className="w-3 h-3" />
+                ) : (
+                  <QrCode className="w-3 h-3" />
+                )}
+                {qrSyncStatus === 'syncing'
+                  ? 'Syncing QR...'
+                  : qrSyncStatus === 'synced'
+                    ? 'QR Live ✓'
+                    : 'QR Offline'}
+              </span>
+            )}
+
+            <button
+              onClick={handlePrint}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+            >
+              <Printer className="w-3.5 h-3.5" /> Print
+            </button>
+
+            <button
+              onClick={handleDownloadPdf}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-sm"
+            >
+              <Download className="w-3.5 h-3.5" /> Download PDF
+            </button>
+
+            <button
+              onClick={onClose}
+              aria-label="Close Print Preview"
+              title="Close"
+              className="ml-1 p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Second Toolbar Row: Compact Dropdown + Controls */}
+        <div className="px-5 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/80">
           <div className="flex flex-wrap items-center gap-2">
             {(kind === 'report' || kind === 'batch') && (
               <>
-                {visitReferer?.letterheadEnabled ? (
-                  <>
-                    <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
-                      {(
-                        [
-                          ['plain', 'No Letterhead'],
-                          ['lab', 'Lab Letterhead'],
-                          ['partner', 'Partner Letterhead'],
-                          ['partner_blank', 'Partner Blank Margin'],
-                        ] as Array<[ReportLetterheadMode, string]>
-                      ).map(([m, label]) => (
-                        <button
-                          key={m}
-                          onClick={() => {
-                            setLetterheadMode(m);
-                            setShowSignature(m === 'plain' ? false : activeSettings.showSignatureDefault);
-                          }}
-                          className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${
-                            letterheadMode === m ? 'bg-blue-600 text-white' : 'text-slate-600'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                    {letterheadMode === 'partner' && partnerLetterheadImages.length > 1 && (
-                      <select
-                        value={effectivePartnerLhUrl}
-                        onChange={(e) => setSelectedPartnerLhUrl(e.target.value)}
-                        title="Choose partner letterhead template"
-                        className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
-                      >
-                        {partnerLetterheadImages.map((img, idx) => (
-                          <option key={img.id} value={img.dataUrl}>
-                            {img.name || `Template ${idx + 1}`}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </>
-                ) : (
-                  <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
-                    <button
-                      onClick={() => {
-                        setLetterheadMode('plain');
-                        setShowSignature(false);
-                      }}
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${!letterhead ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
-                    >
-                      Without Letterhead
-                    </button>
-                    <button
-                      onClick={() => {
-                        setLetterheadMode('lab');
-                        setShowSignature(activeSettings.showSignatureDefault);
-                      }}
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${letterhead ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
-                    >
-                      With Letterhead
-                    </button>
-                  </div>
-                )}
+                <select
+                  aria-label="Letterhead Mode"
+                  value={letterhead ? 'lab' : 'plain'}
+                  onChange={(e) => {
+                    const m = e.target.value === 'plain' ? 'plain' : 'lab';
+                    setLetterheadMode(m);
+                    setShowSignature(m === 'plain' ? false : activeSettings.showSignatureDefault);
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                >
+                  <option value="lab">Lab Letterhead</option>
+                  <option value="plain">No Letterhead</option>
+                </select>
 
                 <button
                   onClick={() => setShowSignature((s) => !s)}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
-                    showSignature ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-slate-50 border-slate-200 text-slate-600'
+                    showSignature ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-600'
                   }`}
                 >
                   Signature: {showSignature ? 'ON' : 'OFF'}
                 </button>
 
-                {isMasterWatermarkEnabled(activeSettings) && (
-                  <button
-                    onClick={() => setShowWatermark((w) => !w)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
-                      showWatermark ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-slate-50 border-slate-200 text-slate-600'
-                    }`}
-                    title="Toggle custom watermark on/off for this print"
-                  >
-                    Watermark: {showWatermark ? 'ON' : 'OFF'}
-                  </button>
-                )}
-
                 {!singleTestId && (activeVisit.visitTests.length > 1 || kind === 'batch') && (
-                  <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
+                  <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-white">
                     {kind === 'batch' && (
                       <button
                         onClick={() => setPerVisitLayout(true)}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${perVisitLayout ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium ${perVisitLayout ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
                       >
                         Per Visit
                       </button>
@@ -367,7 +374,7 @@ export default function PrintPreviewModal({
                         setPerVisitLayout(false);
                         setLayout('back_to_back');
                       }}
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${!perVisitLayout && layout === 'back_to_back' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium ${!perVisitLayout && layout === 'back_to_back' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
                     >
                       Back-to-back
                     </button>
@@ -376,7 +383,7 @@ export default function PrintPreviewModal({
                         setPerVisitLayout(false);
                         setLayout('separate');
                       }}
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${!perVisitLayout && layout === 'separate' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium ${!perVisitLayout && layout === 'separate' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
                     >
                       Separate
                     </button>
@@ -404,66 +411,54 @@ export default function PrintPreviewModal({
             )}
 
             {kind === 'receipt' && (
-              <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
-                {(['a4', 'a5', '80mm', '58mm'] as const).map((fmt) => (
-                  <button
-                    key={fmt}
-                    onClick={() => setReceiptFormat(fmt)}
-                    className={`px-2.5 py-1.5 rounded-md text-xs font-medium uppercase ${
-                      receiptFormat === fmt ? 'bg-blue-600 text-white' : 'text-slate-600'
-                    }`}
-                  >
-                    {fmt}
-                  </button>
-                ))}
-              </div>
+              <>
+                <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-white">
+                  {(['a4', 'a5', '80mm', '58mm'] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      onClick={() => setReceiptFormat(fmt)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium uppercase ${
+                        receiptFormat === fmt ? 'bg-blue-600 text-white' : 'text-slate-600'
+                      }`}
+                    >
+                      {fmt}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={() => setPageSetupOpen(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+                >
+                  <Sliders className="w-3.5 h-3.5" /> Invoice Setup
+                </button>
+              </>
             )}
+          </div>
 
-            {/* Zoom */}
-            <div className="inline-flex items-center border border-slate-200 rounded-lg bg-slate-50 px-1 py-0.5 gap-1">
-              <button
-                onClick={() => setZoom((z) => clampZoomPercent(z - 25))}
-                className="p-1 text-slate-600 hover:text-slate-900"
-                title="Zoom out"
-              >
-                <ZoomOut className="w-3.5 h-3.5" />
-              </button>
-              <select
-                value={zoom}
-                onChange={(e) => setZoom(clampZoomPercent(Number(e.target.value)))}
-                className="bg-transparent text-xs font-medium text-slate-700 outline-none"
-              >
-                {ZOOM_LEVELS.map((z) => (
-                  <option key={z} value={z}>{z}%</option>
-                ))}
-              </select>
-              <button
-                onClick={() => setZoom((z) => clampZoomPercent(z + 25))}
-                className="p-1 text-slate-600 hover:text-slate-900"
-                title="Zoom in"
-              >
-                <ZoomIn className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
+          {/* Zoom Controls */}
+          <div className="inline-flex items-center border border-slate-200 rounded-lg bg-white px-1 py-0.5 gap-1">
             <button
-              onClick={handlePrint}
-              disabled={busy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+              onClick={() => setZoom((z) => clampZoomPercent(z - 25))}
+              className="p-1 text-slate-600 hover:text-slate-900"
+              title="Zoom out"
             >
-              <Printer className="w-3.5 h-3.5" /> Print
+              <ZoomOut className="w-3.5 h-3.5" />
             </button>
-
+            <select
+              value={zoom}
+              onChange={(e) => setZoom(clampZoomPercent(Number(e.target.value)))}
+              className="bg-transparent text-xs font-medium text-slate-700 outline-none"
+            >
+              {ZOOM_LEVELS.map((z) => (
+                <option key={z} value={z}>{z}%</option>
+              ))}
+            </select>
             <button
-              onClick={handleDownloadPdf}
-              disabled={busy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-sm"
+              onClick={() => setZoom((z) => clampZoomPercent(z + 25))}
+              className="p-1 text-slate-600 hover:text-slate-900"
+              title="Zoom in"
             >
-              <Download className="w-3.5 h-3.5" /> Download PDF
-            </button>
-
-            <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-              <X className="w-5 h-5" />
+              <ZoomIn className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -528,36 +523,45 @@ export default function PrintPreviewModal({
             <iframe
               title="Print Preview"
               srcDoc={html}
-              className="bg-white shadow-2xl rounded w-full min-h-[1060px] border-0"
+              className="bg-white shadow-2xl rounded w-full min-h-[1140px] border-0"
             />
           </div>
         </div>
 
-        {/* Inline Page Setup Modal Drawer */}
+        {/* Full-Screen Page Setup Studio */}
         {pageSetupOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-            <div className="bg-slate-50 w-full max-w-6xl max-h-[90vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-              <div className="px-5 py-3 bg-white border-b border-slate-200 flex justify-between items-center">
-                <span className="font-bold text-sm text-slate-900">Quick Page Setup & Letterhead Studio</span>
+          <div className="fixed inset-0 z-[60] bg-slate-50 w-screen h-screen flex flex-col overflow-hidden">
+            <div className="px-6 py-3 bg-white border-b border-slate-200 flex justify-between items-center shrink-0">
+              <span className="font-bold text-sm text-slate-900">
+                Page Setup &amp; Letterhead Studio
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPageSetupOpen(false)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                >
+                  Back to Preview
+                </button>
                 <button
                   onClick={() => setPageSetupOpen(false)}
-                  className="p-1 text-slate-400 hover:text-slate-700"
+                  aria-label="Close Page Setup"
+                  title="Close"
+                  className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <div className="p-5 overflow-y-auto flex-1">
-                <PageSetupPage
-                  embedded
-                  initialSettings={activeSettings}
-                  onSaved={(saved) => {
-                    setActiveSettings(saved);
-                    setShowWatermark(isMasterWatermarkEnabled(saved));
-                    onSettingsChange?.(saved);
-                    setPageSetupOpen(false);
-                  }}
-                />
-              </div>
+            </div>
+            <div className="p-6 overflow-y-auto flex-1">
+              <PageSetupPage
+                initialTab={kind === 'receipt' ? 'invoice' : 'print'}
+                initialSettings={activeSettings}
+                onSaved={(saved) => {
+                  setActiveSettings(saved);
+                  onSettingsChange?.(saved);
+                }}
+              />
             </div>
           </div>
         )}
