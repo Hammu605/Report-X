@@ -431,27 +431,35 @@ export default function RefererEditorModal({
             </div>
 
             {partnerLoginEnabled && (
-              <div className="p-3 rounded-lg bg-indigo-50/60 border border-indigo-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                <div>
-                  <label className="block text-xs font-semibold text-indigo-950 mb-1 flex items-center gap-1">
-                    <KeyRound className="w-3.5 h-3.5" /> Portal Access Passcode
-                  </label>
-                  <input
-                    type="password"
-                    value={portalPasscode}
-                    onChange={(e) => setPortalPasscode(e.target.value)}
-                    placeholder={
-                      initial?.partnerLoginEnabled
-                        ? 'Leave blank to keep existing passcode'
-                        : 'Set min 4-character portal passcode'
-                    }
-                    className="w-full px-3 py-1.5 border border-indigo-200 rounded-lg text-xs bg-white"
-                  />
+              <div className="p-3 rounded-lg bg-indigo-50/60 border border-indigo-200/80 space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label className="block text-xs font-semibold text-indigo-950 mb-1 flex items-center gap-1">
+                      <KeyRound className="w-3.5 h-3.5" /> Partner Login Password *
+                    </label>
+                    <input
+                      type="password"
+                      value={portalPasscode}
+                      onChange={(e) => setPortalPasscode(e.target.value)}
+                      placeholder={
+                        initial?.partnerLoginEnabled
+                          ? 'Leave blank to keep existing password'
+                          : 'Set min 4-character login password'
+                      }
+                      className="w-full px-3 py-1.5 border border-indigo-200 rounded-lg text-xs bg-white"
+                    />
+                  </div>
+                  <div className="text-[11px] text-indigo-800 leading-relaxed">
+                    Partner signs in on the website at{' '}
+                    <strong>{AUTH_PORTAL_BASE_URL}/partner</strong> using their{' '}
+                    <strong>Email ({email.trim() || 'set Email above'})</strong> + this Password.
+                  </div>
                 </div>
-                <div className="text-[11px] text-indigo-800">
-                  Partner logs in at <strong>{AUTH_PORTAL_BASE_URL}/partner</strong> using their Partner Code
-                  {previewPartnerCode ? ` (${previewPartnerCode})` : ' (generated after saving)'} + this passcode.
-                </div>
+                {!cloud.user && (
+                  <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                    Sign in with Google in Settings so this Partner account is synced online for web portal login.
+                  </div>
+                )}
               </div>
             )}
 

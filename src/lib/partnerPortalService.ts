@@ -77,6 +77,10 @@ export function getPartnerPortalUrl(partnerCode: string): string {
   return `${AUTH_PORTAL_BASE_URL}/partner?code=${encodeURIComponent(partnerCode)}`;
 }
 
+export async function derivePartnerEmailKey(email: string): Promise<string> {
+  return sha256Hex(email.trim().toLowerCase());
+}
+
 export async function sha256Hex(raw: string): Promise<string> {
   const data = new TextEncoder().encode(raw);
   if (typeof crypto !== 'undefined' && crypto.subtle) {
@@ -145,19 +149,24 @@ export async function syncRefererPartnerPortalProfile(
       };
     });
 
+  const cleanPass = options?.passcode?.trim() ?? '';
+  const emailLower = (referer.email ?? '').trim().toLowerCase();
   const passcodeHash =
-    options?.passcode && options.passcode.trim().length >= 4
-      ? await sha256Hex(`${partnerCode}:${options.passcode.trim()}`)
-      : undefined;
+    cleanPass.length >= 4 ? await sha256Hex(`${partnerCode}:${cleanPass}`) : undefined;
+  const emailPasswordHash =
+    cleanPass.length >= 4 && emailLower ? await sha256Hex(`${emailLower}:${cleanPass}`) : undefined;
 
   const docPayload: Record<string, unknown> = stripUndefinedDeep({
     partnerCode,
     labUid,
     labName: settings.labName,
+    labPhone: settings.phones ?? '',
+    labAddress: settings.address ?? '',
     refererId: referer.id,
     partnerName: referer.name,
     refererType: referer.refererType ?? 'Doctor',
     email: referer.email ?? '',
+    emailLower,
     phone: referer.phone ?? '',
     showNameInReport: referer.showNameInReport !== false,
     partnerPriceEnabled: priceOn,
@@ -175,8 +184,26 @@ export async function syncRefererPartnerPortalProfile(
   if (passcodeHash) {
     docPayload.accessCodeHash = passcodeHash;
   }
+  if (emailPasswordHash) {
+    docPayload.passwordHash = emailPasswordHash;
+  }
 
   await setDoc(doc(services.db, 'partnerAccounts', partnerCode), docPayload, { merge: true });
+
+  if (emailLower) {
+    const emailKey = await derivePartnerEmailKey(emailLower);
+    const indexPayload: Record<string, unknown> = {
+      emailLower,
+      partnerCode,
+      labUid,
+      partnerLoginEnabled: Boolean(referer.partnerLoginEnabled),
+      updatedAtIso: new Date().toISOString(),
+    };
+    if (emailPasswordHash) {
+      indexPayload.passwordHash = emailPasswordHash;
+    }
+    await setDoc(doc(services.db, 'partnerLoginIndex', emailKey), indexPayload, { merge: true });
+  }
   return { synced: true, partnerCode };
 }
 

@@ -491,6 +491,7 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
     expect(rules).toContain('testSubmissions');
     expect(rules).toContain('globalTestCatalogue');
     expect(rules).toContain('partnerAccounts');
+    expect(rules).toContain('partnerLoginIndex');
     expect(rules).toContain('partnerBookings');
     expect(rules).not.toContain('allow update, delete:');
   });

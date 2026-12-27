@@ -3,44 +3,90 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Report-X Partner Booking &amp; Report Portal</title>
+  <title>Report-X Partner Portal</title>
   <style>
-    :root { --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b; --primary: #2563eb; }
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); -webkit-text-size-adjust: 100%; }
-    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; position: sticky; top: 0; z-index: 20; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
-    .logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; display: grid; place-items: center; font-size: 13px; flex-shrink: 0; }
-    .wrap { max-width: 1120px; margin: 16px auto; padding: 0 12px 48px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); margin-bottom: 14px; }
-    .btn { border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 9px; padding: 9px 14px; min-height: 40px; font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); -webkit-text-size-adjust: 100%; }
+
+    /* Login Page (Reportify Pro style) */
+    .login-shell { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%); }
+    .login-card { width: 100%; max-width: 420px; background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 32px 28px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08); }
+    .login-logo { width: 46px; height: 46px; border-radius: 12px; background: var(--primary); color: #fff; font-weight: 800; font-size: 20px; display: grid; place-items: center; margin: 0 auto 14px; }
+    .login-title { margin: 0 0 22px; text-align: center; font-size: 21px; font-weight: 800; color: #0f172a; }
+    .field-label { display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 6px; }
+    .input-wrap { position: relative; display: flex; align-items: center; }
+    .input, select, textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 12px; min-height: 42px; font-size: 14px; font-family: inherit; background: #fff; color: #0f172a; outline: none; }
+    .input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14); }
+    .eye-btn { position: absolute; right: 10px; background: none; border: 0; color: #64748b; cursor: pointer; font-size: 12px; font-weight: 600; padding: 6px; }
+    .btn { border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 10px; padding: 9px 15px; min-height: 40px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
     .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
-    .btn-primary:hover { background: #1d4ed8; }
-    .btn:disabled { opacity: .55; cursor: not-allowed; }
-    .input, select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; min-height: 40px; font-size: 13.5px; font-family: inherit; background: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .enc-note { text-align: center; font-size: 11.5px; color: var(--muted); margin-top: 14px; }
+
+    /* Partner App Shell */
+    .app-shell { display: flex; min-height: 100vh; }
+    .sidebar { width: 236px; background: #fff; border-right: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; padding: 14px 12px; position: sticky; top: 0; height: 100vh; flex-shrink: 0; z-index: 30; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; padding: 4px 6px 14px; border-bottom: 1px solid #f1f5f9; }
+    .logo-sm { width: 30px; height: 30px; border-radius: 8px; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 800; flex-shrink: 0; }
+    .nav-list { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; }
+    .nav-btn { width: 100%; text-align: left; border: 0; background: transparent; color: #475569; padding: 9px 11px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 9px; }
+    .nav-btn:hover { background: #f8fafc; color: #0f172a; }
+    .nav-btn.active { background: #eff6ff; color: var(--primary); }
+    .sidebar-foot { border-top: 1px solid #f1f5f9; padding-top: 10px; display: flex; flex-direction: column; gap: 3px; }
+    .main-area { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .mobile-bar { display: none; background: #fff; border-bottom: 1px solid var(--border); padding: 10px 14px; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 25; }
+    .page-wrap { max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px 20px 48px; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); margin-bottom: 16px; }
+
+    /* Stepper (Book a Test 4-step wizard) */
+    .stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid #f1f5f9; }
+    .step-item { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; position: relative; }
+    .step-num { width: 30px; height: 30px; border-radius: 999px; border: 1.5px solid #cbd5e1; color: #64748b; font-size: 12px; font-weight: 700; display: grid; place-items: center; background: #fff; }
+    .step-item.active .step-num { border-color: var(--primary); color: var(--primary); background: #eff6ff; }
+    .step-item.done .step-num { border-color: #16a34a; background: #16a34a; color: #fff; }
+    .step-label { font-size: 11.5px; font-weight: 600; color: #64748b; }
+    .step-item.active .step-label { color: var(--primary); }
+    .step-item.done .step-label { color: #166534; }
+
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    .nav-tabs { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; max-width: 100%; }
-    .nav-tabs::-webkit-scrollbar { display: none; }
-    .tab { padding: 8px 14px; min-height: 38px; white-space: nowrap; flex-shrink: 0; border-radius: 9px; border: 1px solid var(--border); background: #fff; font-size: 12.5px; font-weight: 600; color: #475569; cursor: pointer; }
-    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; }
     .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .pill-green { background: #dcfce7; color: #166534; }
     .pill-amber { background: #fef3c7; color: #92400e; }
     .pill-blue { background: #dbeafe; color: #1e40af; }
+
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
     th { font-size: 11px; text-transform: uppercase; color: var(--muted); background: #f8fafc; }
     .err { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 9px; padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
     .ok { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 9px; padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
+
     .frame-viewport { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; -webkit-overflow-scrolling: touch; }
     .frame-scaler { position: relative; width: 100%; overflow: hidden; }
     iframe { width: 100%; min-height: 70vh; border: 0; background: #fff; display: block; transform-origin: top left; }
-    @media (max-width: 680px) {
-      .wrap { margin: 10px auto; padding: 0 8px 36px; }
-      .card { padding: 13px; border-radius: 12px; }
+    .backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 28; }
+
+    @media (max-width: 820px) {
+      .sidebar { position: fixed; left: -260px; top: 0; bottom: 0; transition: left 0.2s ease; box-shadow: 4px 0 24px rgba(15, 23, 42, 0.14); }
+      .sidebar.open { left: 0; }
+      .backdrop.open { display: block; }
+      .mobile-bar { display: flex; }
+      .page-wrap { padding: 12px 10px 36px; }
+      .card { padding: 14px; border-radius: 12px; }
       .input, select, textarea { font-size: 16px; }
-      .nav-tabs { width: 100%; }
+      .stepper { gap: 4px; }
+      .step-label { font-size: 10.5px; }
       .mobile-stack { flex-direction: column !important; align-items: stretch !important; }
       .mobile-stack > * { width: 100% !important; max-width: none !important; }
       table.resp-table thead { display: none; }
@@ -53,189 +99,291 @@
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <div class="logo">RX</div>
-      <div>
-        <div>Report-X Partner Portal</div>
-        <div id="subBrand" style="font-size:11px;font-weight:500;color:#64748b;">Collection Center &amp; Doctor Ordering Hub</div>
-      </div>
-    </div>
-    <div id="topActions" style="display:flex;align-items:center;gap:8px;">
-      <a class="btn" href="/">&larr; Patient QR Portal</a>
-      <button class="btn" id="logoutBtn" style="display:none;" type="button">Sign Out</button>
-    </div>
-  </header>
 
-  <main class="wrap">
-    <div id="loginView" class="card" style="max-width:440px;margin:28px auto;">
-      <h2 style="margin:0 0 6px;font-size:19px;">Partner Sign In</h2>
-      <p style="margin:0 0 16px;font-size:12.5px;color:var(--muted);">
-        Enter the Partner Code and Access Passcode issued by your partner diagnostic laboratory.
-      </p>
+  <!-- 1. Sign In View (Reportify Pro Email + Password style) -->
+  <div id="loginView" class="login-shell">
+    <div class="login-card">
+      <div class="login-logo">R</div>
+      <h1 class="login-title">Sign into your account</h1>
       <div id="loginErr" class="err" style="display:none;"></div>
-      <form id="loginForm" style="display:flex;flex-direction:column;gap:12px;">
+      <form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
         <div>
-          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Partner Code *</label>
-          <input class="input" id="partnerCodeInput" placeholder="e.g., RXP-ABC12-DEF345" required />
+          <label class="field-label" for="loginIdInput">Email address</label>
+          <input class="input" id="loginIdInput" type="text" autocomplete="email" placeholder="partner@clinic.com" required />
         </div>
         <div>
-          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Portal Access Passcode *</label>
-          <input class="input" id="passcodeInput" type="password" placeholder="Enter your passcode" required />
+          <label class="field-label" for="passcodeInput">Password</label>
+          <div class="input-wrap">
+            <input class="input" id="passcodeInput" type="password" autocomplete="current-password" placeholder="Enter your password" style="padding-right:58px;" required />
+            <button type="button" class="eye-btn" id="togglePassBtn">Show</button>
+          </div>
         </div>
-        <button class="btn btn-primary" type="submit" style="justify-content:center;padding:11px;">
-          Sign In to Partner Portal
+        <button class="btn btn-primary" id="signInBtn" type="submit" style="width:100%;padding:11px;font-size:14px;">
+          Sign in
         </button>
       </form>
+      <div class="enc-note">&#128274; Your information is securely encrypted</div>
+      <div style="text-align:center;margin-top:16px;padding-top:14px;border-top:1px solid #f1f5f9;">
+        <a href="/" style="font-size:12px;color:var(--primary);font-weight:600;text-decoration:none;">&larr; Open Patient QR Scanner</a>
+      </div>
     </div>
+  </div>
 
-    <div id="appView" style="display:none;">
-      <div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-        <div>
-          <div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;" id="partnerTypeBadge">PARTNER</div>
-          <div style="font-size:18px;font-weight:800;" id="partnerTitle">-</div>
-          <div style="font-size:12px;color:var(--muted);" id="partnerLabInfo">-</div>
+  <!-- 2. Authenticated Partner Portal Shell -->
+  <div id="appView" class="app-shell" style="display:none;">
+    <div id="drawerBackdrop" class="backdrop"></div>
+    <aside id="sidebar" class="sidebar">
+      <div>
+        <div class="brand">
+          <div class="logo-sm">R</div>
+          <div style="min-width:0;">
+            <div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Report-X Partner</div>
+            <div id="sideLabName" style="font-size:10.5px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Partner Portal</div>
+          </div>
         </div>
-        <div class="nav-tabs">
-          <button class="tab active" data-tab="dashboard">Dashboard</button>
-          <button class="tab" data-tab="book">Book a Test</button>
-          <button class="tab" data-tab="bookings">My Bookings &amp; Reports</button>
-          <button class="tab" data-tab="estimate">Cost Estimation</button>
+        <div class="nav-list">
+          <button class="nav-btn active" data-tab="dashboard">Dashboard</button>
+          <button class="nav-btn" data-tab="book">Book a Test</button>
+          <button class="nav-btn" data-tab="bookings">My Bookings</button>
+          <button class="nav-btn" data-tab="patients">My Patients</button>
+          <button class="nav-btn" data-tab="reports">Test Reports</button>
+          <button class="nav-btn" data-tab="estimate">Cost Estimation</button>
+          <button class="nav-btn" data-tab="analytics">Analytics</button>
         </div>
       </div>
 
-      <div id="appErr" class="err" style="display:none;"></div>
-      <div id="appOk" class="ok" style="display:none;"></div>
+      <div class="sidebar-foot">
+        <button class="nav-btn" data-tab="settings">Settings</button>
+        <button class="nav-btn" data-tab="help">Help &amp; Support</button>
+        <button class="nav-btn" id="logoutBtn" style="color:#dc2626;">Sign Out</button>
+      </div>
+    </aside>
 
-      <section id="tab-dashboard">
-        <div class="grid-3">
-          <div class="card">
-            <div style="font-size:11px;color:var(--muted);font-weight:700;">PRICING PLAN</div>
-            <div style="font-size:19px;font-weight:800;margin-top:4px;" id="dashPricing">-</div>
-          </div>
-          <div class="card">
-            <div style="font-size:11px;color:var(--muted);font-weight:700;">LETTERHEAD RIGHTS</div>
-            <div style="font-size:19px;font-weight:800;margin-top:4px;" id="dashLetterhead">-</div>
-          </div>
-          <div class="card">
-            <div style="font-size:11px;color:var(--muted);font-weight:700;">TOTAL BOOKINGS</div>
-            <div style="font-size:19px;font-weight:800;margin-top:4px;" id="dashBookingsCount">0</div>
-          </div>
-        </div>
-      </section>
+    <div class="main-area">
+      <div class="mobile-bar">
+        <button class="btn" id="menuToggleBtn" type="button" style="min-height:36px;padding:6px 12px;">&#9776; Menu</button>
+        <strong style="font-size:14px;" id="mobileTitle">Dashboard</strong>
+        <button class="btn btn-primary" id="mobileBookBtn" type="button" style="min-height:36px;padding:6px 12px;">+ Book</button>
+      </div>
 
-      <section id="tab-book" style="display:none;">
-        <div class="card">
-          <h3 style="margin:0 0 12px;font-size:16px;">Book a Test &amp; Submit Sample Barcodes</h3>
-          <div id="bookingDisabledNote" class="err" style="display:none;">
-            Partner Booking is currently disabled by your parent laboratory. Contact your lab administrator.
-          </div>
-          <form id="bookingForm" style="display:flex;flex-direction:column;gap:14px;">
-            <div class="grid-3">
-              <div>
-                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Title</label>
-                <select id="bTitle"><option>Mr.</option><option>Mrs.</option><option>Ms.</option><option>Master</option><option>Baby</option></select>
-              </div>
-              <div>
-                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Patient Full Name *</label>
-                <input class="input" id="bName" required placeholder="Patient name" />
-              </div>
-              <div>
-                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Mobile</label>
-                <input class="input" id="bMobile" placeholder="Mobile number" />
-              </div>
-              <div>
-                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Age</label>
-                <input class="input" id="bAge" type="number" min="0" value="30" />
-              </div>
-              <div>
-                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Age Unit</label>
-                <select id="bAgeUnit"><option>Years</option><option>Months</option><option>Days</option></select>
-              </div>
-              <div>
-                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Gender</label>
-                <select id="bGender"><option>Male</option><option>Female</option><option>Other</option></select>
-              </div>
-            </div>
+      <main class="page-wrap">
+        <div id="appErr" class="err" style="display:none;"></div>
+        <div id="appOk" class="ok" style="display:none;"></div>
 
+        <!-- TAB: Dashboard -->
+        <section id="tab-dashboard">
+          <div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
             <div>
-              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Select Tests &amp; Assign Tube Barcodes</label>
-              <input class="input" id="testFilter" placeholder="Search test code or name..." style="margin-bottom:8px;" />
-              <div id="catalogGrid" style="max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:6px;"></div>
+              <div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;" id="partnerTypeBadge">PARTNER</div>
+              <h2 style="margin:2px 0 4px;font-size:20px;" id="partnerTitle">-</h2>
+              <div style="font-size:12.5px;color:var(--muted);" id="partnerLabInfo">-</div>
             </div>
-
-            <div id="selectedTestsWrap" style="display:none;">
-              <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Sample Barcodes for Selected Tests</div>
-              <div id="selectedBarcodesList" style="display:flex;flex-direction:column;gap:8px;"></div>
-            </div>
-
-            <div class="mobile-stack" style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--border);padding-top:12px;">
-              <div style="font-size:14px;font-weight:700;" id="bookingTotalLabel">Total Payable: &#8377;0.00</div>
-              <button class="btn btn-primary" type="submit" id="submitBookingBtn">Submit Partner Booking</button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      <section id="tab-bookings" style="display:none;">
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
-            <h3 style="margin:0;font-size:16px;">My Bookings &amp; Patient Reports</h3>
-            <button class="btn" id="refreshBookingsBtn" type="button">Refresh</button>
+            <button class="btn btn-primary" id="dashBookCta" type="button">+ Book a Test</button>
           </div>
-          <div>
+          <div class="grid-4">
+            <div class="card"><div style="font-size:11px;color:var(--muted);font-weight:700;">TOTAL BOOKINGS</div><div style="font-size:22px;font-weight:800;margin-top:4px;" id="dashBookingsCount">0</div></div>
+            <div class="card"><div style="font-size:11px;color:var(--muted);font-weight:700;">PENDING RECEIPT</div><div style="font-size:22px;font-weight:800;margin-top:4px;color:#d97706;" id="dashPendingCount">0</div></div>
+            <div class="card"><div style="font-size:11px;color:var(--muted);font-weight:700;">PRICING PLAN</div><div style="font-size:17px;font-weight:800;margin-top:6px;" id="dashPricing">-</div></div>
+            <div class="card"><div style="font-size:11px;color:var(--muted);font-weight:700;">LETTERHEAD RIGHTS</div><div style="font-size:17px;font-weight:800;margin-top:6px;" id="dashLetterhead">-</div></div>
+          </div>
+        </section>
+
+        <!-- TAB: Book a Test (4-Step Wizard matching Video 01 & Image 2) -->
+        <section id="tab-book" style="display:none;">
+          <div class="card">
+            <h2 style="margin:0 0 2px;font-size:18px;">Book a Test</h2>
+            <p style="margin:0 0 18px;font-size:12.5px;color:var(--muted);">Submit a new test booking for your patient</p>
+
+            <div id="bookingDisabledNote" class="err" style="display:none;">
+              Partner Booking is currently disabled by your parent laboratory. Contact your lab administrator.
+            </div>
+
+            <div id="wizardWrap">
+              <div class="stepper">
+                <div class="step-item active" data-step="1"><div class="step-num">1</div><div class="step-label">Patient Info</div></div>
+                <div class="step-item" data-step="2"><div class="step-num">2</div><div class="step-label">Test Groups</div></div>
+                <div class="step-item" data-step="3"><div class="step-num">3</div><div class="step-label">Sample Collection</div></div>
+                <div class="step-item" data-step="4"><div class="step-num">4</div><div class="step-label">Review</div></div>
+              </div>
+
+              <!-- Step 1: Patient Info -->
+              <div id="wiz-step-1" style="display:flex;flex-direction:column;gap:14px;">
+                <div class="grid-4">
+                  <div>
+                    <label class="field-label">Title</label>
+                    <select id="bTitle"><option value="Mr.">Mr.</option><option value="Mrs.">Mrs.</option><option value="Ms.">Ms.</option><option value="Master">Master</option><option value="Baby">Baby</option><option value="Dr.">Dr.</option></select>
+                  </div>
+                  <div>
+                    <label class="field-label">Full Name *</label>
+                    <input class="input" id="bName" placeholder="Enter patient name" />
+                  </div>
+                  <div>
+                    <label class="field-label">Age *</label>
+                    <div style="display:flex;">
+                      <input class="input" id="bAge" type="number" min="0" value="30" style="border-top-right-radius:0;border-bottom-right-radius:0;" />
+                      <select id="bAgeUnit" style="border-left:0;border-top-left-radius:0;border-bottom-left-radius:0;width:110px;"><option>Years</option><option>Months</option><option>Days</option></select>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="field-label">Gender *</label>
+                    <select id="bGender"><option>Male</option><option>Female</option><option>Other</option></select>
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div>
+                    <label class="field-label">Mobile</label>
+                    <input class="input" id="bMobile" placeholder="10-digit mobile number (optional)" />
+                  </div>
+                  <div>
+                    <label class="field-label">Doctor Name</label>
+                    <input class="input" id="bDoctor" placeholder="Referring doctor (optional)" />
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;padding-top:6px;">
+                  <button class="btn btn-primary" id="step1NextBtn" type="button">Next &rarr;</button>
+                </div>
+              </div>
+
+              <!-- Step 2: Test Groups & Packages -->
+              <div id="wiz-step-2" style="display:none;flex-direction:column;gap:12px;">
+                <div class="mobile-stack" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn btn-primary" id="pickModeGroups">Test Groups</button>
+                    <button type="button" class="btn" id="pickModePackages">Packages</button>
+                  </div>
+                  <input class="input" id="testFilter" placeholder="Search test code or name..." style="max-width:340px;" />
+                </div>
+                <div id="catalogGrid" style="max-height:310px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:6px;"></div>
+                <div class="mobile-stack" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:6px;">
+                  <div style="font-size:13.5px;font-weight:700;" id="step2Summary">0 selected • Total: &#8377;0.00</div>
+                  <div style="display:flex;gap:8px;">
+                    <button class="btn" id="step2BackBtn" type="button">&larr; Back</button>
+                    <button class="btn btn-primary" id="step2NextBtn" type="button">Next &rarr;</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Step 3: Sample Collection (Tube Barcodes) -->
+              <div id="wiz-step-3" style="display:none;flex-direction:column;gap:12px;">
+                <div style="font-size:13px;color:#475569;">Enter or scan the sample tube barcode printed from your lab&apos;s Barcode Generator for each selected test:</div>
+                <div id="selectedBarcodesList" style="display:flex;flex-direction:column;gap:10px;"></div>
+                <div class="mobile-stack" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:6px;">
+                  <button class="btn" id="step3BackBtn" type="button">&larr; Back</button>
+                  <button class="btn btn-primary" id="step3NextBtn" type="button">Review Booking &rarr;</button>
+                </div>
+              </div>
+
+              <!-- Step 4: Review & Confirm -->
+              <div id="wiz-step-4" style="display:none;flex-direction:column;gap:14px;">
+                <div id="reviewSummaryBox" style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:14px;font-size:13px;"></div>
+                <div class="mobile-stack" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                  <button class="btn" id="step4BackBtn" type="button">&larr; Back</button>
+                  <button class="btn btn-primary" id="submitBookingBtn" type="button">Submit Partner Booking</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: My Bookings -->
+        <section id="tab-bookings" style="display:none;">
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap;">
+              <h2 style="margin:0;font-size:18px;">My Bookings</h2>
+              <button class="btn" id="refreshBookingsBtn" type="button">Refresh</button>
+            </div>
             <table class="resp-table">
-              <thead>
-                <tr><th>Booking</th><th>Patient</th><th>Tests &amp; Barcodes</th><th>Status</th><th>Report Actions</th></tr>
-              </thead>
+              <thead><tr><th>Booking</th><th>Patient</th><th>Tests &amp; Barcodes</th><th>Status</th><th>Report</th></tr></thead>
               <tbody id="bookingsBody"></tbody>
             </table>
           </div>
-        </div>
+        </section>
 
-        <div class="card" id="reportViewerCard" style="display:none;">
-          <div class="mobile-stack" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
-            <strong id="viewerTitle">Patient Report Viewer</strong>
-            <div class="mobile-stack" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-              <select id="lhModeSelect" style="width:auto;">
-                <option value="lab">Lab Letterhead</option>
-                <option value="partner">My Partner Letterhead</option>
-                <option value="partner_blank">My Blank Margin</option>
-                <option value="plain">No Letterhead</option>
-              </select>
-              <button class="btn btn-primary" id="printViewerBtn" type="button">Print / Save PDF</button>
-              <button class="btn" id="closeViewerBtn" type="button">Close</button>
-            </div>
-          </div>
-          <div class="frame-viewport" id="partnerFrameViewport">
-            <div class="frame-scaler" id="partnerFrameScaler">
-              <iframe id="partnerReportFrame" title="Report Viewer"></iframe>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="tab-estimate" style="display:none;">
-        <div class="card">
-          <h3 style="margin:0 0 8px;font-size:16px;">Partner Margin &amp; Cost Estimation</h3>
-          <p style="margin:0 0 12px;font-size:12px;color:var(--muted);">Compare patient MRP vs your Partner Price and margin across all available tests.</p>
-          <input class="input" id="estSearch" placeholder="Search catalogue tests..." style="margin-bottom:10px;" />
-          <div style="overflow:auto;max-height:480px;">
+        <!-- TAB: My Patients -->
+        <section id="tab-patients" style="display:none;">
+          <div class="card">
+            <h2 style="margin:0 0 12px;font-size:18px;">My Patients</h2>
             <table class="resp-table">
-              <thead><tr><th>Code</th><th>Test Name</th><th>Category</th><th>MRP</th><th>Your Price</th><th>Margin</th></tr></thead>
-              <tbody id="estBody"></tbody>
+              <thead><tr><th>Patient</th><th>Age / Gender</th><th>Mobile</th><th>Latest Booking</th><th>Report</th></tr></thead>
+              <tbody id="patientsBody"></tbody>
             </table>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <!-- TAB: Test Reports + 4-Mode Letterhead Viewer -->
+        <section id="tab-reports" style="display:none;">
+          <div class="card">
+            <h2 style="margin:0 0 12px;font-size:18px;">Completed Test Reports</h2>
+            <table class="resp-table">
+              <thead><tr><th>UID / Booking</th><th>Patient</th><th>Tests</th><th>Action</th></tr></thead>
+              <tbody id="reportsBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card" id="reportViewerCard" style="display:none;">
+            <div class="mobile-stack" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+              <strong id="viewerTitle">Patient Report Viewer</strong>
+              <div class="mobile-stack" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                <select id="lhModeSelect" style="width:auto;"></select>
+                <button class="btn btn-primary" id="printViewerBtn" type="button">Print / Download PDF</button>
+                <button class="btn" id="closeViewerBtn" type="button">Close</button>
+              </div>
+            </div>
+            <div class="frame-viewport" id="partnerFrameViewport">
+              <div class="frame-scaler" id="partnerFrameScaler">
+                <iframe id="partnerReportFrame" title="Report Viewer"></iframe>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: Cost Estimation -->
+        <section id="tab-estimate" style="display:none;">
+          <div class="card">
+            <h2 style="margin:0 0 6px;font-size:18px;">Cost Estimation &amp; Partner Rate Card</h2>
+            <p style="margin:0 0 12px;font-size:12.5px;color:var(--muted);">Compare patient MRP vs your Partner Price and margin.</p>
+            <input class="input" id="estSearch" placeholder="Search catalogue tests..." style="margin-bottom:10px;" />
+            <div style="overflow:auto;max-height:500px;">
+              <table class="resp-table">
+                <thead><tr><th>Code</th><th>Test Name</th><th>Category</th><th>MRP</th><th>Your Price</th><th>Margin</th></tr></thead>
+                <tbody id="estBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: Analytics -->
+        <section id="tab-analytics" style="display:none;">
+          <div class="card">
+            <h2 style="margin:0 0 12px;font-size:18px;">Partner Analytics</h2>
+            <div id="analyticsBody" class="grid-3"></div>
+          </div>
+        </section>
+
+        <!-- TAB: Settings -->
+        <section id="tab-settings" style="display:none;">
+          <div class="card">
+            <h2 style="margin:0 0 12px;font-size:18px;">Partner Profile &amp; Letterhead Settings</h2>
+            <div id="settingsSummary" style="font-size:13px;line-height:1.7;"></div>
+          </div>
+        </section>
+
+        <!-- TAB: Help & Support -->
+        <section id="tab-help" style="display:none;">
+          <div class="card">
+            <h2 style="margin:0 0 8px;font-size:18px;">Help &amp; Sample Dispatch Guide</h2>
+            <p id="helpLabText" style="font-size:13px;line-height:1.6;color:#334155;"></p>
+          </div>
+        </section>
+      </main>
     </div>
-  </main>
+  </div>
 
   <script>
     (function () {
       var PROJECT_ID = 'report-x-77e45';
-      var STORAGE_KEY = 'rx_partner_session_v1';
-      var state = { partner: null, bookings: [], selected: [], viewerBaseHtml: '' };
+      var STORAGE_KEY = 'rx_partner_session_v2';
+      var state = { partner: null, bookings: [], selected: [], pickMode: 'groups', step: 1, viewerBaseHtml: '' };
 
       function el(id) { return document.getElementById(id); }
       function esc(v) {
@@ -243,6 +391,39 @@
           .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
       function money(n) { return '\u20B9' + (Number(n) || 0).toFixed(2); }
+
+      function closeDrawer() {
+        el('sidebar').classList.remove('open');
+        el('drawerBackdrop').classList.remove('open');
+      }
+
+      function switchTab(tabId) {
+        Array.prototype.forEach.call(document.querySelectorAll('.nav-btn[data-tab]'), function (b) {
+          b.classList.toggle('active', b.getAttribute('data-tab') === tabId);
+        });
+        ['dashboard', 'book', 'bookings', 'patients', 'reports', 'estimate', 'analytics', 'settings', 'help'].forEach(function (id) {
+          el('tab-' + id).style.display = id === tabId ? 'block' : 'none';
+        });
+        var titles = {
+          dashboard: 'Dashboard', book: 'Book a Test', bookings: 'My Bookings',
+          patients: 'My Patients', reports: 'Test Reports', estimate: 'Cost Estimation',
+          analytics: 'Analytics', settings: 'Settings', help: 'Help & Support'
+        };
+        el('mobileTitle').textContent = titles[tabId] || 'Partner Portal';
+        closeDrawer();
+      }
+
+      function setWizardStep(step) {
+        state.step = step;
+        [1, 2, 3, 4].forEach(function (n) {
+          el('wiz-step-' + n).style.display = n === step ? 'flex' : 'none';
+          var stEl = document.querySelector('.step-item[data-step="' + n + '"]');
+          if (stEl) {
+            stEl.classList.toggle('active', n === step);
+            stEl.classList.toggle('done', n < step);
+          }
+        });
+      }
 
       function fitPartnerViewerFrame() {
         var card = el('reportViewerCard');
@@ -313,14 +494,49 @@
         return Array.from(new Uint8Array(digest)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
       }
 
-      async function fetchPartner(code) {
-        var url = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents/partnerAccounts/' + encodeURIComponent(code);
+      async function fetchDoc(collection, id) {
+        var url = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents/' + collection + '/' + encodeURIComponent(id);
         var res = await fetch(url);
-        if (!res.ok) throw new Error('Partner account not found.');
+        if (!res.ok) return null;
         var doc = await res.json();
         var data = {};
         Object.keys(doc.fields || {}).forEach(function (k) { data[k] = decodeVal(doc.fields[k]); });
         return data;
+      }
+
+      async function authenticatePartner(loginInput, password) {
+        var idTrim = loginInput.trim();
+        var pass = password.trim();
+        var partnerCode = '';
+
+        if (/^RXP-/i.test(idTrim) && idTrim.indexOf('@') === -1) {
+          partnerCode = idTrim.toUpperCase();
+          var pByCode = await fetchDoc('partnerAccounts', partnerCode);
+          if (!pByCode) throw new Error('Partner account not found.');
+          if (!pByCode.partnerLoginEnabled) throw new Error('Partner login is disabled for this account.');
+          var codeHash = await sha256Hex(partnerCode + ':' + pass);
+          if (pByCode.accessCodeHash && pByCode.accessCodeHash !== codeHash) {
+            throw new Error('Incorrect email/code or password.');
+          }
+          return pByCode;
+        }
+
+        var emailLower = idTrim.toLowerCase();
+        var emailHash = await sha256Hex(emailLower);
+        var idxDoc = await fetchDoc('partnerLoginIndex', emailHash);
+        if (!idxDoc || !idxDoc.partnerCode) {
+          throw new Error('No partner account found for this email. Ensure your lab saved your Email & synced with Google.');
+        }
+        if (!idxDoc.partnerLoginEnabled) {
+          throw new Error('Partner login is currently disabled by your parent laboratory.');
+        }
+        var expectedEmailHash = await sha256Hex(emailLower + ':' + pass);
+        if (idxDoc.passwordHash && idxDoc.passwordHash !== expectedEmailHash) {
+          throw new Error('Incorrect password. Please try again.');
+        }
+        var partner = await fetchDoc('partnerAccounts', idxDoc.partnerCode);
+        if (!partner) throw new Error('Partner profile missing.');
+        return partner;
       }
 
       async function loadBookings() {
@@ -346,35 +562,77 @@
           Object.keys(r.document.fields).forEach(function (k) { d[k] = decodeVal(r.document.fields[k]); });
           return d;
         }).sort(function (a, b) { return String(b.createdAtIso || '').localeCompare(String(a.createdAtIso || '')); });
-        renderBookings();
-        el('dashBookingsCount').textContent = String(state.bookings.length);
+        renderAllBookingViews();
       }
 
-      function renderBookings() {
-        var tb = el('bookingsBody');
-        if (state.bookings.length === 0) {
-          tb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:24px;">No partner bookings submitted yet.</td></tr>';
-          return;
-        }
-        tb.innerHTML = state.bookings.map(function (b) {
-          var pillClass = b.status === 'confirmed' ? 'pill-green' : 'pill-amber';
-          var itemsTxt = (b.items || []).map(function (it) {
-            return esc(it.name) + (it.sampleBarcode ? ' (<code>' + esc(it.sampleBarcode) + '</code>)' : '');
-          }).join(', ');
-          var reportAction = b.reportToken
-            ? '<button class="btn btn-primary" data-view-token="' + esc(b.reportToken) + '" data-patient="' + esc(b.patientName) + '">View / Print Report</button>'
-            : '<span style="color:#94a3b8;font-size:11px;">Awaiting Lab Confirmation</span>';
-          return '<tr>' +
-            '<td data-label="Booking"><strong>' + esc(b.bookingCode) + '</strong><div style="font-size:11px;color:#64748b;">' + esc((b.createdAtIso || '').slice(0, 10)) + '</div></td>' +
-            '<td data-label="Patient"><strong>' + esc(b.patientName) + '</strong><div style="font-size:11px;color:#64748b;">' + esc(b.age) + ' ' + esc(b.ageUnit) + ' / ' + esc(b.gender) + '</div></td>' +
-            '<td data-label="Tests">' + itemsTxt + '</td>' +
-            '<td data-label="Status"><span class="pill ' + pillClass + '">' + esc(b.status) + '</span>' + (b.uid ? '<div style="font-size:10px;color:#64748b;">#' + esc(b.uid) + '</div>' : '') + '</td>' +
-            '<td data-label="Report">' + reportAction + '</td>' +
-          '</tr>';
-        }).join('');
+      function renderAllBookingViews() {
+        var pending = state.bookings.filter(function (b) { return b.status !== 'confirmed'; }).length;
+        el('dashBookingsCount').textContent = String(state.bookings.length);
+        el('dashPendingCount').textContent = String(pending);
 
-        Array.prototype.forEach.call(tb.querySelectorAll('[data-view-token]'), function (btn) {
+        var tb = el('bookingsBody');
+        tb.innerHTML = state.bookings.length === 0
+          ? '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:24px;">No partner bookings submitted yet.</td></tr>'
+          : state.bookings.map(function (b) {
+              var pillClass = b.status === 'confirmed' ? 'pill-green' : 'pill-amber';
+              var itemsTxt = (b.items || []).map(function (it) {
+                return esc(it.name) + (it.sampleBarcode ? ' (<code>' + esc(it.sampleBarcode) + '</code>)' : '');
+              }).join(', ');
+              var reportAction = b.reportToken
+                ? '<button class="btn btn-primary" data-view-token="' + esc(b.reportToken) + '" data-patient="' + esc(b.patientName) + '">View Report</button>'
+                : '<span style="color:#94a3b8;font-size:11px;">Pending Lab</span>';
+              return '<tr>' +
+                '<td data-label="Booking"><strong>' + esc(b.bookingCode) + '</strong><div style="font-size:11px;color:#64748b;">' + esc((b.createdAtIso || '').slice(0, 10)) + '</div></td>' +
+                '<td data-label="Patient"><strong>' + esc(b.patientName) + '</strong><div style="font-size:11px;color:#64748b;">' + esc(b.age) + ' ' + esc(b.ageUnit) + ' / ' + esc(b.gender) + '</div></td>' +
+                '<td data-label="Tests">' + itemsTxt + '</td>' +
+                '<td data-label="Status"><span class="pill ' + pillClass + '">' + esc(b.status) + '</span>' + (b.uid ? '<div style="font-size:10px;color:#64748b;">#' + esc(b.uid) + '</div>' : '') + '</td>' +
+                '<td data-label="Report">' + reportAction + '</td>' +
+              '</tr>';
+            }).join('');
+
+        var pb = el('patientsBody');
+        pb.innerHTML = state.bookings.length === 0
+          ? '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:24px;">No patients yet.</td></tr>'
+          : state.bookings.map(function (b) {
+              var btn = b.reportToken
+                ? '<button class="btn btn-primary" data-view-token="' + esc(b.reportToken) + '" data-patient="' + esc(b.patientName) + '">Open Report</button>'
+                : '<span style="color:#94a3b8;font-size:11px;">In Queue</span>';
+              return '<tr>' +
+                '<td data-label="Patient"><strong>' + esc((b.patientTitle || '') + ' ' + b.patientName) + '</strong></td>' +
+                '<td data-label="Age/Gender">' + esc(b.age) + ' ' + esc(b.ageUnit) + ' / ' + esc(b.gender) + '</td>' +
+                '<td data-label="Mobile">' + esc(b.mobile || '-') + '</td>' +
+                '<td data-label="Booking">' + esc(b.bookingCode) + ' (' + esc((b.createdAtIso || '').slice(0, 10)) + ')</td>' +
+                '<td data-label="Report">' + btn + '</td>' +
+              '</tr>';
+            }).join('');
+
+        var ready = state.bookings.filter(function (b) { return Boolean(b.reportToken); });
+        el('reportsBody').innerHTML = ready.length === 0
+          ? '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:24px;">No completed reports synced yet.</td></tr>'
+          : ready.map(function (b) {
+              var testsTxt = (b.items || []).map(function (it) { return esc(it.name); }).join(', ');
+              return '<tr>' +
+                '<td data-label="UID / Booking"><strong>#' + esc(b.uid || '-') + '</strong> • ' + esc(b.bookingCode) + '</td>' +
+                '<td data-label="Patient"><strong>' + esc(b.patientName) + '</strong></td>' +
+                '<td data-label="Tests">' + testsTxt + '</td>' +
+                '<td data-label="Action"><button class="btn btn-primary" data-view-token="' + esc(b.reportToken) + '" data-patient="' + esc(b.patientName) + '">View / Print Report</button></td>' +
+              '</tr>';
+            }).join('');
+
+        var totalSpent = state.bookings.reduce(function (acc, b) {
+          return acc + (b.items || []).reduce(function (s, it) { return s + (Number(it.effectivePrice) || 0); }, 0);
+        }, 0);
+        var totalMrp = state.bookings.reduce(function (acc, b) {
+          return acc + (b.items || []).reduce(function (s, it) { return s + (Number(it.mrp) || 0); }, 0);
+        }, 0);
+        el('analyticsBody').innerHTML =
+          '<div class="card" style="margin:0;"><div style="font-size:11px;color:var(--muted);font-weight:700;">TOTAL ORDERS</div><div style="font-size:22px;font-weight:800;margin-top:4px;">' + state.bookings.length + '</div></div>' +
+          '<div class="card" style="margin:0;"><div style="font-size:11px;color:var(--muted);font-weight:700;">PARTNER BILLING</div><div style="font-size:22px;font-weight:800;margin-top:4px;color:var(--primary);">' + money(totalSpent) + '</div></div>' +
+          '<div class="card" style="margin:0;"><div style="font-size:11px;color:var(--muted);font-weight:700;">PARTNER MARGIN SAVED</div><div style="font-size:22px;font-weight:800;margin-top:4px;color:#15803d;">' + money(Math.max(0, totalMrp - totalSpent)) + '</div></div>';
+
+        Array.prototype.forEach.call(document.querySelectorAll('[data-view-token]'), function (btn) {
           btn.addEventListener('click', function () {
+            switchTab('reports');
             openPartnerReportViewer(btn.getAttribute('data-view-token'), btn.getAttribute('data-patient'));
           });
         });
@@ -424,59 +682,67 @@
       function renderCatalogPicker() {
         if (!state.partner) return;
         var q = (el('testFilter').value || '').toLowerCase();
-        var items = (state.partner.catalogGroups || []).filter(function (g) {
+        var src = state.pickMode === 'packages' ? (state.partner.catalogPackages || []) : (state.partner.catalogGroups || []);
+        var items = src.filter(function (g) {
           return !q || g.name.toLowerCase().includes(q) || g.code.toLowerCase().includes(q);
         });
-        el('catalogGrid').innerHTML = items.slice(0, 60).map(function (g) {
-          var chosen = state.selected.some(function (s) { return s.id === g.id; });
+        el('catalogGrid').innerHTML = items.slice(0, 80).map(function (g) {
+          var kind = state.pickMode === 'packages' ? 'package' : 'group';
+          var chosen = state.selected.some(function (s) { return s.id === g.id && s.kind === kind; });
           return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #f1f5f9;gap:8px;">' +
-            '<div style="min-width:0;"><strong style="font-size:12px;">' + esc(g.code) + '</strong> — <span style="font-size:12.5px;">' + esc(g.name) + '</span> <span style="font-size:11px;color:#64748b;">(' + esc(g.sampleType) + ')</span></div>' +
+            '<div style="min-width:0;"><strong style="font-size:12px;color:#1d4ed8;">' + esc(g.code) + '</strong> — <span style="font-size:12.5px;font-weight:600;">' + esc(g.name) + '</span> <span style="font-size:11px;color:#64748b;">(' + esc(g.sampleType || (kind === 'package' ? 'Package' : 'Sample')) + ')</span></div>' +
             '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
-              '<span style="font-size:12px;font-weight:700;color:#1d4ed8;">' + money(g.effectivePrice) + '</span>' +
-              (g.effectivePrice < g.mrp ? '<span style="font-size:10px;text-decoration:line-through;color:#94a3b8;">' + money(g.mrp) + '</span>' : '') +
-              '<button type="button" class="btn" style="padding:6px 10px;min-height:34px;" data-toggle-id="' + esc(g.id) + '">' + (chosen ? 'Remove' : 'Add') + '</button>' +
+              '<span style="font-size:12.5px;font-weight:700;color:#0f172a;">' + money(g.effectivePrice) + '</span>' +
+              (g.effectivePrice < g.mrp ? '<span style="font-size:10.5px;text-decoration:line-through;color:#94a3b8;">' + money(g.mrp) + '</span>' : '') +
+              '<button type="button" class="btn ' + (chosen ? 'btn-primary' : '') + '" style="padding:6px 11px;min-height:34px;" data-toggle-kind="' + kind + '" data-toggle-id="' + esc(g.id) + '">' + (chosen ? 'Selected' : 'Add') + '</button>' +
             '</div>' +
           '</div>';
         }).join('');
 
+        var sum = state.selected.reduce(function (a, b) { return a + (Number(b.effectivePrice) || 0); }, 0);
+        el('step2Summary').textContent = state.selected.length + ' selected • Total: ' + money(sum);
+
         Array.prototype.forEach.call(el('catalogGrid').querySelectorAll('[data-toggle-id]'), function (btn) {
           btn.addEventListener('click', function () {
             var id = btn.getAttribute('data-toggle-id');
-            var idx = state.selected.findIndex(function (s) { return s.id === id; });
+            var kind = btn.getAttribute('data-toggle-kind');
+            var idx = state.selected.findIndex(function (s) { return s.id === id && s.kind === kind; });
             if (idx >= 0) state.selected.splice(idx, 1);
             else {
-              var found = (state.partner.catalogGroups || []).find(function (g) { return g.id === id; });
-              if (found) state.selected.push({ kind: 'group', id: found.id, code: found.code, name: found.name, mrp: found.mrp, effectivePrice: found.effectivePrice, sampleType: found.sampleType || 'Serum', sampleBarcode: '' });
+              var pool = kind === 'package' ? (state.partner.catalogPackages || []) : (state.partner.catalogGroups || []);
+              var found = pool.find(function (g) { return g.id === id; });
+              if (found) state.selected.push({ kind: kind, id: found.id, code: found.code, name: found.name, mrp: found.mrp, effectivePrice: found.effectivePrice, sampleType: found.sampleType || 'Serum', sampleBarcode: '' });
             }
             renderCatalogPicker();
-            renderSelectedBarcodes();
           });
         });
       }
 
-      function renderSelectedBarcodes() {
-        var wrap = el('selectedTestsWrap');
-        var list = el('selectedBarcodesList');
-        if (state.selected.length === 0) {
-          wrap.style.display = 'none';
-          el('bookingTotalLabel').textContent = 'Total Payable: \u20B90.00';
-          return;
-        }
-        wrap.style.display = 'block';
-        list.innerHTML = state.selected.map(function (s, idx) {
-          return '<div class="mobile-stack" style="display:flex;gap:8px;align-items:center;">' +
-            '<span style="flex:1;font-size:12.5px;font-weight:600;">' + esc(s.name) + ' (' + esc(s.sampleType) + ')</span>' +
-            '<input class="input" style="max-width:240px;" data-bc-idx="' + idx + '" value="' + esc(s.sampleBarcode) + '" placeholder="Tube Barcode *" required />' +
+      function renderStep3Barcodes() {
+        el('selectedBarcodesList').innerHTML = state.selected.map(function (s, idx) {
+          return '<div class="mobile-stack" style="display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--border);border-radius:10px;background:#f8fafc;">' +
+            '<div style="flex:1;"><div style="font-size:12.5px;font-weight:700;">' + esc(s.name) + '</div><div style="font-size:11px;color:var(--muted);">Sample: ' + esc(s.sampleType) + ' • ' + money(s.effectivePrice) + '</div></div>' +
+            '<input class="input" style="max-width:250px;" data-bc-idx="' + idx + '" value="' + esc(s.sampleBarcode) + '" placeholder="Scan / Type Tube Barcode *" required />' +
           '</div>';
         }).join('');
-        Array.prototype.forEach.call(list.querySelectorAll('[data-bc-idx]'), function (inp) {
+        Array.prototype.forEach.call(el('selectedBarcodesList').querySelectorAll('[data-bc-idx]'), function (inp) {
           inp.addEventListener('input', function () {
-            var i = Number(inp.getAttribute('data-bc-idx'));
-            state.selected[i].sampleBarcode = inp.value;
+            state.selected[Number(inp.getAttribute('data-bc-idx'))].sampleBarcode = inp.value;
           });
         });
-        var sum = state.selected.reduce(function (a, b) { return a + (Number(b.effectivePrice) || 0); }, 0);
-        el('bookingTotalLabel').textContent = 'Total Payable: ' + money(sum);
+      }
+
+      function renderStep4Review() {
+        var total = state.selected.reduce(function (a, b) { return a + (Number(b.effectivePrice) || 0); }, 0);
+        el('reviewSummaryBox').innerHTML =
+          '<div style="margin-bottom:10px;"><strong>Patient:</strong> ' + esc(el('bTitle').value + ' ' + el('bName').value.trim()) + ' (' + esc(el('bAge').value + ' ' + el('bAgeUnit').value + ' / ' + el('bGender').value) + ')' +
+          (el('bMobile').value.trim() ? ' • Mobile: ' + esc(el('bMobile').value.trim()) : '') +
+          (el('bDoctor').value.trim() ? ' • Doctor: ' + esc(el('bDoctor').value.trim()) : '') + '</div>' +
+          '<div><strong>Tests &amp; Tube Barcodes:</strong></div>' +
+          '<ul style="margin:6px 0 10px;padding-left:18px;">' +
+          state.selected.map(function (s) { return '<li>' + esc(s.name) + ' (' + money(s.effectivePrice) + ') — Barcode: <code>' + esc(s.sampleBarcode) + '</code></li>'; }).join('') +
+          '</ul>' +
+          '<div style="font-size:15px;font-weight:800;color:var(--primary);">Total Partner Payable: ' + money(total) + '</div>';
       }
 
       function renderEstimate() {
@@ -495,60 +761,123 @@
       function enterApp(partner) {
         state.partner = partner;
         el('loginView').style.display = 'none';
-        el('appView').style.display = 'block';
-        el('logoutBtn').style.display = 'inline-flex';
+        el('appView').style.display = 'flex';
+        el('sideLabName').textContent = partner.labName || 'Partner Portal';
         el('partnerTypeBadge').textContent = partner.refererType || 'PARTNER';
         el('partnerTitle').textContent = partner.partnerName;
-        el('partnerLabInfo').textContent = 'Connected Lab: ' + partner.labName + ' • Code: ' + partner.partnerCode;
+        el('partnerLabInfo').textContent = 'Connected Lab: ' + partner.labName + (partner.email ? ' • ' + partner.email : '');
         el('dashPricing').textContent = partner.partnerPriceEnabled
           ? (partner.partnerDiscountPercent > 0 ? partner.partnerDiscountPercent + '% Off MRP' : 'Fixed Partner Rates')
           : 'Standard MRP';
         el('dashLetterhead').textContent = partner.letterheadEnabled ? 'Custom Letterhead Enabled' : 'Lab / Plain Only';
         el('bookingDisabledNote').style.display = partner.partnerBookingEnabled ? 'none' : 'block';
-        el('bookingForm').style.display = partner.partnerBookingEnabled ? 'flex' : 'none';
+        el('wizardWrap').style.display = partner.partnerBookingEnabled ? 'block' : 'none';
+        el('settingsSummary').innerHTML =
+          '<div><strong>Partner Name:</strong> ' + esc(partner.partnerName) + ' (' + esc(partner.refererType) + ')</div>' +
+          '<div><strong>Login Email:</strong> ' + esc(partner.email || '-') + '</div>' +
+          '<div><strong>Partner Code:</strong> <code>' + esc(partner.partnerCode) + '</code></div>' +
+          '<div><strong>Parent Lab:</strong> ' + esc(partner.labName) + '</div>' +
+          '<div><strong>Partner Letterhead Printing:</strong> ' + (partner.letterheadEnabled ? 'Enabled (Header ' + (partner.letterheadHeaderCm || 3.5) + 'cm, Footer ' + (partner.letterheadFooterCm || 2) + 'cm)' : 'Disabled') + '</div>';
+        el('helpLabText').innerHTML =
+          '<strong>1. Book Tests Online:</strong> Go to <em>Book a Test</em>, enter Patient Info, choose tests at your Partner Rate, and enter the tube barcode printed from <strong>' + esc(partner.labName) + '</strong>.<br/>' +
+          '<strong>2. Dispatch Samples:</strong> Paste the matching barcode sticker on the sample tube and dispatch to <strong>' + esc(partner.labName) + '</strong>' + (partner.labPhone ? ' (' + esc(partner.labPhone) + ')' : '') + '.<br/>' +
+          '<strong>3. Print Reports:</strong> Once verified by the lab, download/print patient PDFs from <em>Test Reports</em>.';
         renderCatalogPicker();
         renderEstimate();
         loadBookings();
       }
 
+      el('togglePassBtn').addEventListener('click', function () {
+        var inp = el('passcodeInput');
+        var isPass = inp.type === 'password';
+        inp.type = isPass ? 'text' : 'password';
+        el('togglePassBtn').textContent = isPass ? 'Hide' : 'Show';
+      });
+
       el('loginForm').addEventListener('submit', async function (e) {
         e.preventDefault();
         el('loginErr').style.display = 'none';
+        var btn = el('signInBtn');
+        btn.disabled = true;
+        btn.textContent = 'Signing in...';
         try {
-          var code = el('partnerCodeInput').value.trim().toUpperCase();
-          var pass = el('passcodeInput').value.trim();
-          var p = await fetchPartner(code);
-          if (!p.partnerLoginEnabled) throw new Error('Partner login is disabled for this account.');
-          var expectedHash = await sha256Hex(code + ':' + pass);
-          if (p.accessCodeHash && p.accessCodeHash !== expectedHash) {
-            throw new Error('Incorrect passcode. Please check with your laboratory.');
-          }
-          try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ code: code, pass: pass })); } catch (_) {}
-          enterApp(p);
+          var loginId = el('loginIdInput').value;
+          var pass = el('passcodeInput').value;
+          var partner = await authenticatePartner(loginId, pass);
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ partnerCode: partner.partnerCode, email: partner.email })); } catch (_) {}
+          enterApp(partner);
         } catch (err) {
           el('loginErr').textContent = err.message || 'Sign in failed';
           el('loginErr').style.display = 'block';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Sign in';
         }
       });
 
       el('logoutBtn').addEventListener('click', function () {
-        try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
         state.partner = null;
         el('appView').style.display = 'none';
-        el('logoutBtn').style.display = 'none';
-        el('loginView').style.display = 'block';
+        el('loginView').style.display = 'flex';
       });
 
-      Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (btn) {
-        btn.addEventListener('click', function () {
-          Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.classList.remove('active'); });
-          btn.classList.add('active');
-          var t = btn.getAttribute('data-tab');
-          ['dashboard', 'book', 'bookings', 'estimate'].forEach(function (id) {
-            el('tab-' + id).style.display = id === t ? 'block' : 'none';
-          });
-        });
+      Array.prototype.forEach.call(document.querySelectorAll('.nav-btn[data-tab]'), function (btn) {
+        btn.addEventListener('click', function () { switchTab(btn.getAttribute('data-tab')); });
       });
+      el('menuToggleBtn').addEventListener('click', function () {
+        el('sidebar').classList.add('open');
+        el('drawerBackdrop').classList.add('open');
+      });
+      el('drawerBackdrop').addEventListener('click', closeDrawer);
+      el('dashBookCta').addEventListener('click', function () { switchTab('book'); setWizardStep(1); });
+      el('mobileBookBtn').addEventListener('click', function () { switchTab('book'); setWizardStep(1); });
+
+      el('pickModeGroups').addEventListener('click', function () {
+        state.pickMode = 'groups';
+        el('pickModeGroups').className = 'btn btn-primary';
+        el('pickModePackages').className = 'btn';
+        renderCatalogPicker();
+      });
+      el('pickModePackages').addEventListener('click', function () {
+        state.pickMode = 'packages';
+        el('pickModePackages').className = 'btn btn-primary';
+        el('pickModeGroups').className = 'btn';
+        renderCatalogPicker();
+      });
+
+      el('step1NextBtn').addEventListener('click', function () {
+        el('appErr').style.display = 'none';
+        if (!el('bName').value.trim()) {
+          el('appErr').textContent = 'Please enter patient Full Name.';
+          el('appErr').style.display = 'block';
+          return;
+        }
+        setWizardStep(2);
+      });
+      el('step2BackBtn').addEventListener('click', function () { setWizardStep(1); });
+      el('step2NextBtn').addEventListener('click', function () {
+        el('appErr').style.display = 'none';
+        if (state.selected.length === 0) {
+          el('appErr').textContent = 'Select at least one test group or package.';
+          el('appErr').style.display = 'block';
+          return;
+        }
+        renderStep3Barcodes();
+        setWizardStep(3);
+      });
+      el('step3BackBtn').addEventListener('click', function () { setWizardStep(2); });
+      el('step3NextBtn').addEventListener('click', function () {
+        el('appErr').style.display = 'none';
+        if (state.selected.some(function (s) { return !s.sampleBarcode.trim(); })) {
+          el('appErr').textContent = 'Please enter a sample tube barcode for each selected test.';
+          el('appErr').style.display = 'block';
+          return;
+        }
+        renderStep4Review();
+        setWizardStep(4);
+      });
+      el('step4BackBtn').addEventListener('click', function () { setWizardStep(3); });
 
       el('testFilter').addEventListener('input', renderCatalogPicker);
       el('estSearch').addEventListener('input', renderEstimate);
@@ -559,15 +888,9 @@
       });
       el('closeViewerBtn').addEventListener('click', function () { el('reportViewerCard').style.display = 'none'; });
 
-      el('bookingForm').addEventListener('submit', async function (e) {
-        e.preventDefault();
+      el('submitBookingBtn').addEventListener('click', async function () {
         el('appErr').style.display = 'none';
         el('appOk').style.display = 'none';
-        if (state.selected.length === 0) {
-          el('appErr').textContent = 'Select at least one test group.';
-          el('appErr').style.display = 'block';
-          return;
-        }
         var btn = el('submitBookingBtn');
         btn.disabled = true;
         try {
@@ -591,7 +914,7 @@
             mobile: el('bMobile').value.trim(),
             email: '',
             address: '',
-            notes: '',
+            notes: el('bDoctor').value.trim() ? 'Doctor: ' + el('bDoctor').value.trim() : '',
             partnerPriceApplied: Boolean(state.partner.partnerPriceEnabled),
             items: state.selected,
             sampleBarcodes: barcodes,
@@ -605,11 +928,13 @@
           state.selected = [];
           el('bName').value = '';
           el('bMobile').value = '';
+          el('bDoctor').value = '';
+          setWizardStep(1);
           renderCatalogPicker();
-          renderSelectedBarcodes();
-          el('appOk').textContent = 'Booking ' + bookingCode + ' submitted! Send sample tube(s) to ' + state.partner.labName + '.';
+          el('appOk').textContent = 'Booking ' + bookingCode + ' confirmed! Send sample tube(s) with barcode to ' + state.partner.labName + '.';
           el('appOk').style.display = 'block';
           await loadBookings();
+          switchTab('bookings');
         } catch (err) {
           el('appErr').textContent = err.message || 'Booking submission failed';
           el('appErr').style.display = 'block';
@@ -620,7 +945,17 @@
 
       var params = new URLSearchParams(window.location.search);
       var urlCode = (params.get('code') || '').trim().toUpperCase();
-      if (urlCode) el('partnerCodeInput').value = urlCode;
+      if (urlCode) el('loginIdInput').value = urlCode;
+      else {
+        try {
+          var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+          if (saved && saved.partnerCode) {
+            fetchDoc('partnerAccounts', saved.partnerCode).then(function (p) {
+              if (p && p.partnerLoginEnabled) enterApp(p);
+            });
+          }
+        } catch (_) {}
+      }
     })();
   </script>
 </body>
