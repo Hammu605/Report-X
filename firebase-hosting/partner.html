@@ -135,10 +135,10 @@
     <aside id="sidebar" class="sidebar">
       <div>
         <div class="brand">
-          <div class="logo-sm">R</div>
+          <div class="logo-sm" id="sideLogoBox">R</div>
           <div style="min-width:0;">
-            <div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Report-X Partner</div>
-            <div id="sideLabName" style="font-size:10.5px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Partner Portal</div>
+            <div id="sideBrandTitle" style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Partner Portal</div>
+            <div id="sideLabName" style="font-size:10.5px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Diagnostic Lab</div>
           </div>
         </div>
         <div class="nav-list">
@@ -762,10 +762,20 @@
         state.partner = partner;
         el('loginView').style.display = 'none';
         el('appView').style.display = 'flex';
-        el('sideLabName').textContent = partner.labName || 'Partner Portal';
+        el('sideBrandTitle').textContent = partner.labName || 'Partner Portal';
+        el('sideLabName').textContent = partner.labTagline || 'Partner Booking & Reports';
+        var logoBox = el('sideLogoBox');
+        if (partner.labLogoDataUrl) {
+          logoBox.style.background = '#fff';
+          logoBox.style.border = '1px solid #e2e8f0';
+          logoBox.innerHTML = '<img src="' + esc(partner.labLogoDataUrl) + '" alt="Lab" style="width:100%;height:100%;object-fit:contain;border-radius:6px;" />';
+        } else {
+          var initials = (partner.labName || 'LAB').trim().slice(0, 2).toUpperCase();
+          logoBox.textContent = initials;
+        }
         el('partnerTypeBadge').textContent = partner.refererType || 'PARTNER';
         el('partnerTitle').textContent = partner.partnerName;
-        el('partnerLabInfo').textContent = 'Connected Lab: ' + partner.labName + (partner.email ? ' • ' + partner.email : '');
+        el('partnerLabInfo').textContent = 'Connected Lab: ' + (partner.labName || '-') + (partner.email ? ' • ' + partner.email : '');
         el('dashPricing').textContent = partner.partnerPriceEnabled
           ? (partner.partnerDiscountPercent > 0 ? partner.partnerDiscountPercent + '% Off MRP' : 'Fixed Partner Rates')
           : 'Standard MRP';
@@ -950,8 +960,20 @@
         try {
           var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
           if (saved && saved.partnerCode) {
-            fetchDoc('partnerAccounts', saved.partnerCode).then(function (p) {
-              if (p && p.partnerLoginEnabled) enterApp(p);
+            fetchDoc('partnerAccounts', saved.partnerCode).then(async function (p) {
+              if (!p || !p.partnerLoginEnabled) {
+                try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+                return;
+              }
+              if (p.emailLower) {
+                var eHash = await sha256Hex(p.emailLower);
+                var idx = await fetchDoc('partnerLoginIndex', eHash);
+                if (!idx || !idx.partnerLoginEnabled) {
+                  try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+                  return;
+                }
+              }
+              enterApp(p);
             });
           }
         } catch (_) {}

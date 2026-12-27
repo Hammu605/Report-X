@@ -18,6 +18,7 @@ import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR, formatDateShort } from '../lib/format';
 import {
   listLabPartnerBookings,
+  subscribeLabPartnerBookings,
   updatePartnerBookingStatus,
 } from '../lib/partnerPortalService';
 import type { BookingRow, PartnerBookingRecord } from '../shared/types';
@@ -43,7 +44,7 @@ const STATUS_BADGE: Record<BookingRow['status'], { label: string; className: str
 };
 
 export default function BookingsPage({ onOpenPatient, onNewHomeBooking }: BookingsPageProps) {
-  const [activeTab, setActiveTab] = useState<'inbox' | 'home'>('home');
+  const [activeTab, setActiveTab] = useState<'inbox' | 'home'>('inbox');
   const [filter, setFilter] = useState<BookingFilter>('scheduled');
   const [rows, setRows] = useState<BookingRow[]>([]);
   const [search, setSearch] = useState('');
@@ -82,8 +83,8 @@ export default function BookingsPage({ onOpenPatient, onNewHomeBooking }: Bookin
     try {
       const data = await listLabPartnerBookings();
       setPartnerBookings(data);
-    } catch {
-      // Offline / signed out fallback remains non-blocking
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load partner bookings');
     } finally {
       setInboxLoading(false);
     }
@@ -94,8 +95,18 @@ export default function BookingsPage({ onOpenPatient, onNewHomeBooking }: Bookin
   }, [loadHome]);
 
   useEffect(() => {
-    loadInbox();
-  }, [loadInbox]);
+    const unsub = subscribeLabPartnerBookings(
+      (data) => {
+        setPartnerBookings(data);
+        setInboxLoading(false);
+      },
+      (err) => {
+        setError(err.message);
+        setInboxLoading(false);
+      },
+    );
+    return () => unsub();
+  }, []);
 
   const pendingInboxCount = useMemo(
     () => partnerBookings.filter((b) => b.status === 'pending' || b.status === 'received').length,

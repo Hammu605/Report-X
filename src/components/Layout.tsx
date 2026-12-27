@@ -24,6 +24,7 @@ import {
   Users,
 } from 'lucide-react';
 import { getCloudSyncSnapshot, signOutCloud, subscribeCloudSync, type CloudSyncSnapshot } from '../lib/firebaseSync';
+import { subscribeLabPartnerBookings } from '../lib/partnerPortalService';
 import type { AppRoute } from '../lib/format';
 import type { SubscriptionRuntimeState } from '../shared/subscriptionTypes';
 
@@ -82,8 +83,19 @@ export default function Layout({
   );
   const [showHelp, setShowHelp] = useState(false);
   const [cloud, setCloud] = useState<CloudSyncSnapshot>(() => getCloudSyncSnapshot());
+  const [pendingInboxCount, setPendingInboxCount] = useState(0);
 
   useEffect(() => subscribeCloudSync(setCloud), []);
+
+  useEffect(() => {
+    if (!cloud.user?.uid) {
+      setPendingInboxCount(0);
+      return;
+    }
+    return subscribeLabPartnerBookings((list) => {
+      setPendingInboxCount(list.filter((b) => b.status === 'pending' || b.status === 'received').length);
+    });
+  }, [cloud.user?.uid]);
 
   useEffect(() => {
     const onResize = () => {
@@ -127,7 +139,12 @@ export default function Layout({
               }`}
             >
               <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-600' : 'text-slate-400'}`} />
-              {!collapsed && <span className="truncate">{item.label}</span>}
+              {!collapsed && <span className="truncate flex-1 text-left">{item.label}</span>}
+              {!collapsed && item.id === 'bookings' && pendingInboxCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold leading-none">
+                  {pendingInboxCount}
+                </span>
+              )}
             </button>
           );
         })}

@@ -16,7 +16,7 @@ import RefererEditorModal from '../components/referers/RefererEditorModal';
 import { labApi } from '../lib/api';
 import { getCloudSyncSnapshot, scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR } from '../lib/format';
-import { derivePartnerCode } from '../lib/partnerPortalService';
+import { deleteRefererPartnerPortalProfile, derivePartnerCode } from '../lib/partnerPortalService';
 import type { Referer, RefererType } from '../shared/types';
 
 const REFERER_TYPES: ReadonlyArray<'ALL' | RefererType> = [
@@ -37,6 +37,8 @@ export default function ReferersPage() {
   const [partnerFilter, setPartnerFilter] = useState<'ALL' | 'PARTNER_RATE' | 'LETTERHEAD' | 'PORTAL'>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Referer | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Referer | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const cloud = getCloudSyncSnapshot();
 
@@ -73,10 +75,19 @@ export default function ReferersPage() {
     });
   }, [referers, search, typeFilter, partnerFilter]);
 
-  const handleDelete = async (id: string) => {
-    await labApi.deleteReferer(id);
-    scheduleBackgroundSync();
-    await load();
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await labApi.deleteReferer(deleteTarget.id);
+      await deleteRefererPartnerPortalProfile(deleteTarget).catch(() => undefined);
+      scheduleBackgroundSync();
+      setToast(`Deleted ${deleteTarget.name} and revoked Partner Portal login.`);
+      setDeleteTarget(null);
+      await load();
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -266,7 +277,7 @@ export default function ReferersPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDelete(r.id)}
+                        onClick={() => setDeleteTarget(r)}
                         className="p-1.5 text-slate-400 hover:text-rose-600"
                         title="Delete referer"
                       >
@@ -300,6 +311,38 @@ export default function ReferersPage() {
           await load();
         }}
       />
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+            <h3 className="font-bold text-slate-900 text-base">Delete Referer / Partner?</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Are you sure you want to delete <strong>{deleteTarget.name}</strong>?
+              {(deleteTarget.partnerLoginEnabled || deleteTarget.partnerBookingEnabled) && (
+                <> Their Partner Portal login and online booking access will also be immediately revoked.</>
+              )}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold"
+              >
+                {deleting ? 'Deleting...' : 'Yes, Delete Partner'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

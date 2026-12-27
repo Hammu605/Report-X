@@ -147,12 +147,13 @@ export default function RefererEditorModal({
       });
 
       let toastMsg = `Saved ${saved.name} (${saved.refererType || 'Doctor'}).`;
-      if (saved.partnerLoginEnabled || saved.partnerBookingEnabled || saved.letterheadEnabled) {
+      if (saved.partnerLoginEnabled || saved.partnerBookingEnabled || saved.letterheadEnabled || initial?.partnerLoginEnabled) {
         const res = await syncRefererPartnerPortalProfile(saved, {
           passcode: portalPasscode.trim() || undefined,
+          previousEmail: initial?.email,
         }).catch(() => ({ synced: false, partnerCode: undefined }));
         if (res.synced && res.partnerCode) {
-          toastMsg = `Saved ${saved.name} • Portal Code: ${res.partnerCode}`;
+          toastMsg = `Saved ${saved.name} • Portal synced (${saved.email || res.partnerCode})`;
         }
       }
       onSaved(saved, toastMsg);

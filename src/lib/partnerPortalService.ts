@@ -1,12 +1,14 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDocs,
-  orderBy,
+  onSnapshot,
   query,
   setDoc,
   updateDoc,
   where,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import { AUTH_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 import { resolvePartnerLinePrice } from '../shared/partnerPricing';
@@ -47,10 +49,15 @@ export interface PartnerAccountDoc {
   partnerCode: string;
   labUid: string;
   labName: string;
+  labTagline?: string;
+  labLogoDataUrl?: string;
+  labPhone?: string;
+  labAddress?: string;
   refererId: string;
   partnerName: string;
   refererType: string;
   email: string;
+  emailLower?: string;
   phone: string;
   showNameInReport: boolean;
   partnerPriceEnabled: boolean;
@@ -62,6 +69,7 @@ export interface PartnerAccountDoc {
   letterheadHeaderCm: number;
   letterheadFooterCm: number;
   accessCodeHash?: string;
+  passwordHash?: string;
   catalogGroups: PartnerCatalogGroupItem[];
   catalogPackages: PartnerCatalogPackageItem[];
   updatedAtIso: string;
@@ -96,6 +104,7 @@ export async function syncRefererPartnerPortalProfile(
   referer: Referer,
   options?: {
     passcode?: string;
+    previousEmail?: string;
     settings?: LabSettings;
     groups?: TestGroup[];
     packages?: TestPackage[];
@@ -151,6 +160,7 @@ export async function syncRefererPartnerPortalProfile(
 
   const cleanPass = options?.passcode?.trim() ?? '';
   const emailLower = (referer.email ?? '').trim().toLowerCase();
+  const prevEmailLower = (options?.previousEmail ?? '').trim().toLowerCase();
   const passcodeHash =
     cleanPass.length >= 4 ? await sha256Hex(`${partnerCode}:${cleanPass}`) : undefined;
   const emailPasswordHash =
@@ -160,6 +170,8 @@ export async function syncRefererPartnerPortalProfile(
     partnerCode,
     labUid,
     labName: settings.labName,
+    labTagline: settings.tagline ?? '',
+    labLogoDataUrl: settings.logoDataUrl ?? '',
     labPhone: settings.phones ?? '',
     labAddress: settings.address ?? '',
     refererId: referer.id,
@@ -190,6 +202,11 @@ export async function syncRefererPartnerPortalProfile(
 
   await setDoc(doc(services.db, 'partnerAccounts', partnerCode), docPayload, { merge: true });
 
+  if (prevEmailLower && prevEmailLower !== emailLower) {
+    const oldKey = await derivePartnerEmailKey(prevEmailLower);
+    await deleteDoc(doc(services.db, 'partnerLoginIndex', oldKey)).catch(() => undefined);
+  }
+
   if (emailLower) {
     const emailKey = await derivePartnerEmailKey(emailLower);
     const indexPayload: Record<string, unknown> = {
@@ -207,17 +224,82 @@ export async function syncRefererPartnerPortalProfile(
   return { synced: true, partnerCode };
 }
 
+export async function deleteRefererPartnerPortalProfile(referer: Referer): Promise<void> {
+  const services = getFirebaseServices();
+  if (!services || !services.auth.currentUser) return;
+  const labUid = services.auth.currentUser.uid;
+  const partnerCode = derivePartnerCode(labUid, referer.id);
+
+  await deleteDoc(doc(services.db, 'partnerAccounts', partnerCode)).catch(() => undefined);
+  const emailLower = (referer.email ?? '').trim().toLowerCase();
+  if (emailLower) {
+    const emailKey = await derivePartnerEmailKey(emailLower);
+    await deleteDoc(doc(services.db, 'partnerLoginIndex', emailKey)).catch(() => undefined);
+  }
+}
+
+export async function syncAllActivePartnerPortals(settings?: LabSettings): Promise<void> {
+  const services = getFirebaseServices();
+  if (!services || !services.auth.currentUser) return;
+  const [referers, activeSettings, groups, packages] = await Promise.all([
+    labApi.listReferers(),
+    settings ? Promise.resolve(settings) : labApi.getSettings(),
+    labApi.listTestGroups(),
+    labApi.listPackages(),
+  ]);
+  const active = referers.filter(
+    (r) => !r.deletedAt && (r.partnerLoginEnabled || r.partnerBookingEnabled || r.letterheadEnabled),
+  );
+  await Promise.all(
+    active.map((ref) =>
+      syncRefererPartnerPortalProfile(ref, {
+        settings: activeSettings,
+        groups,
+        packages,
+      }).catch(() => undefined),
+    ),
+  );
+}
+
+function sortBookingsDesc(list: PartnerBookingRecord[]): PartnerBookingRecord[] {
+  return [...list].sort((a, b) => String(b.createdAtIso ?? '').localeCompare(String(a.createdAtIso ?? '')));
+}
+
 export async function listLabPartnerBookings(): Promise<PartnerBookingRecord[]> {
   const services = getFirebaseServices();
   if (!services || !services.auth.currentUser) return [];
   const labUid = services.auth.currentUser.uid;
-  const q = query(
-    collection(services.db, 'partnerBookings'),
-    where('labUid', '==', labUid),
-    orderBy('createdAtIso', 'desc'),
-  );
+  const q = query(collection(services.db, 'partnerBookings'), where('labUid', '==', labUid));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PartnerBookingRecord, 'id'>) }));
+  return sortBookingsDesc(
+    snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PartnerBookingRecord, 'id'>) })),
+  );
+}
+
+export function subscribeLabPartnerBookings(
+  onUpdate: (bookings: PartnerBookingRecord[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  const services = getFirebaseServices();
+  if (!services || !services.auth.currentUser) {
+    onUpdate([]);
+    return () => undefined;
+  }
+  const labUid = services.auth.currentUser.uid;
+  const q = query(collection(services.db, 'partnerBookings'), where('labUid', '==', labUid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<PartnerBookingRecord, 'id'>),
+      }));
+      onUpdate(sortBookingsDesc(list));
+    },
+    (err) => {
+      onError?.(err instanceof Error ? err : new Error('Partner bookings stream error'));
+    },
+  );
 }
 
 export async function updatePartnerBookingStatus(

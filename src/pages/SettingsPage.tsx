@@ -26,6 +26,7 @@ import {
   subscribeCloudSync,
   type CloudSyncSnapshot,
 } from '../lib/firebaseSync';
+import { syncAllActivePartnerPortals } from '../lib/partnerPortalService';
 import type { SubscriptionRuntimeState } from '../shared/subscriptionTypes';
 import type {
   AuditLogEntry,
@@ -183,6 +184,7 @@ export default function SettingsPage({
       const saved = await labApi.updateSettings(payload);
       setSettings(normalizeTaxSettings(saved));
       scheduleBackgroundSync();
+      syncAllActivePartnerPortals(saved).catch(() => undefined);
       showToast(toastLabel);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save settings');
