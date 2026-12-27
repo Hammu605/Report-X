@@ -90,6 +90,20 @@ export function parseSignatories(raw?: string): PageSetupSignatory[] {
   }
 }
 
+function sanitizeInvoiceLines(rawList: unknown): InvoiceHeaderConfig['headerTexts'] {
+  if (!Array.isArray(rawList)) return [];
+  return rawList.map((line: Record<string, unknown>) => ({
+    text: String(line?.text ?? ''),
+    fontSizePx: safeNum(line?.fontSizePx, 14, 8, 72),
+    fontFamily: line?.fontFamily ? sanitizeFontFamily(String(line.fontFamily)) : undefined,
+    bold: Boolean(line?.bold),
+    italic: Boolean(line?.italic),
+    underline: Boolean(line?.underline),
+    align: (line?.align === 'center' || line?.align === 'right' ? line.align : 'left') as 'left' | 'center' | 'right',
+    color: safeHexColor(line?.color, '#0f172a'),
+  }));
+}
+
 export function parseInvoiceHeader(raw?: string): InvoiceHeaderConfig | null {
   if (!raw || !raw.trim()) return null;
   try {
@@ -103,19 +117,15 @@ export function parseInvoiceHeader(raw?: string): InvoiceHeaderConfig | null {
       parsed.headerPaddingMm ?? (Number.isFinite(Number(parsed.innerMarginPx)) ? Number(parsed.innerMarginPx) / 3.78 : 3);
     const headerHeightCm = safeNum(rawHeightCm, 2.5, 0.5, 10);
     const headerPaddingMm = safeNum(rawPadMm, 3, 0, 30);
-    const headerTexts = Array.isArray(parsed.headerTexts)
-      ? parsed.headerTexts.map((line: Record<string, unknown>) => ({
-          text: String(line?.text ?? ''),
-          fontSizePx: safeNum(line?.fontSizePx, 14, 8, 72),
-          fontFamily: line?.fontFamily ? sanitizeFontFamily(String(line.fontFamily)) : undefined,
-          bold: Boolean(line?.bold),
-          italic: Boolean(line?.italic),
-          underline: Boolean(line?.underline),
-          align: (line?.align === 'center' || line?.align === 'right' ? line.align : 'left') as 'left' | 'center' | 'right',
-          color: safeHexColor(line?.color, '#0f172a'),
-        }))
-      : [];
-    if (!logoImageDataUrl && !headerTexts.some((l: { text: string }) => l.text.trim())) {
+    const footerHeightCm = safeNum(parsed.footerHeightCm, 1.6, 0.5, 8);
+    const footerPaddingMm = safeNum(parsed.footerPaddingMm, 3, 0, 25);
+    const headerTexts = sanitizeInvoiceLines(parsed.headerTexts);
+    const footerTexts = sanitizeInvoiceLines(parsed.footerTexts);
+    if (
+      !logoImageDataUrl &&
+      !headerTexts.some((l) => l.text.trim()) &&
+      !footerTexts.some((l) => l.text.trim())
+    ) {
       return null;
     }
     return {
@@ -124,6 +134,9 @@ export function parseInvoiceHeader(raw?: string): InvoiceHeaderConfig | null {
       headerHeightCm,
       headerPaddingMm,
       headerTexts,
+      footerHeightCm,
+      footerPaddingMm,
+      footerTexts,
     };
   } catch {
     return null;
@@ -185,7 +198,7 @@ export function resolvePageConfig(
         ? [216, 279]
         : [210, 297];
   const fullHeightMm = orientation === 'landscape' ? pageDims[0] : pageDims[1];
-  const innerHeightMm = Math.max(110, Math.round(fullHeightMm - marginTopMm - marginBottomMm - 4));
+  const innerHeightMm = Math.max(110, Math.round(fullHeightMm - marginTopMm - marginBottomMm - 6));
 
   return {
     paperSize,

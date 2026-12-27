@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, CloudOff, Download, Printer, QrCode, RefreshCw, Scissors, Sliders, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, Check, CloudOff, Copy, Download, Printer, QrCode, RefreshCw, Scissors, Share2, Sliders, X, ZoomIn, ZoomOut } from 'lucide-react';
 import PageSetupPage from '../pages/PageSetupPage';
 import { labApi } from '../lib/api';
 import { publishVisitQrReportFromPreview } from '../lib/firebaseSync';
 import { ZOOM_LEVELS, clampZoomPercent } from '../lib/pageSetupPreview';
+import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 import { sanitizeFilename } from '../shared/calculations';
 import {
   buildBatchReportPrintHtml,
@@ -43,6 +44,17 @@ function isMasterWatermarkEnabled(s: LabSettings): boolean {
   return s.watermarkMode !== undefined ? s.watermarkMode !== 'off' : Boolean(s.watermarkEnabled);
 }
 
+function resolveInitialMode(s: LabSettings): ReportLetterheadMode {
+  if (!s.letterheadDefault) return 'plain';
+  return (s.fullPageImageDataUrl ?? '').trim() ? 'lab' : 'designed';
+}
+
+function labelForLetterheadMode(mode: ReportLetterheadMode): string {
+  if (mode === 'designed') return 'Invoice (Designed)';
+  if (mode === 'plain') return 'No Letterhead';
+  return 'Lab Letterhead';
+}
+
 export default function PrintPreviewModal({
   open,
   onClose,
@@ -58,11 +70,12 @@ export default function PrintPreviewModal({
 }: PrintPreviewModalProps) {
   const [activeVisit, setActiveVisit] = useState<VisitDetail>(detail);
   const [activeSettings, setActiveSettings] = useState<LabSettings>(settings);
-  const [letterheadMode, setLetterheadMode] = useState<ReportLetterheadMode>(
-    settings.letterheadDefault ? 'lab' : 'plain',
-  );
+  const initialMode = resolveInitialMode(settings);
+  const [letterheadMode, setLetterheadMode] = useState<ReportLetterheadMode>(initialMode);
   const letterhead = letterheadMode !== 'plain';
-  const [showSignature, setShowSignature] = useState(settings.showSignatureDefault);
+  const [showSignature, setShowSignature] = useState(
+    initialMode === 'designed' ? settings.showSignatureDefault : false,
+  );
   const showWatermark = isMasterWatermarkEnabled(activeSettings);
   const [layout, setLayout] = useState<PrintLayoutMode>(detail.printMode ?? 'separate');
   const [perVisitLayout, setPerVisitLayout] = useState(kind === 'batch');
@@ -72,6 +85,7 @@ export default function PrintPreviewModal({
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
   const [updatingPageBreakId, setUpdatingPageBreakId] = useState<string | null>(null);
   const [qrSyncStatus, setQrSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
+  const [linkCopied, setLinkCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,31 +100,35 @@ export default function PrintPreviewModal({
 
   useEffect(() => {
     setActiveSettings(settings);
-    setLetterheadMode(settings.letterheadDefault ? 'lab' : 'plain');
-    setShowSignature(settings.letterheadDefault ? settings.showSignatureDefault : false);
+    const nextMode = resolveInitialMode(settings);
+    setLetterheadMode(nextMode);
+    setShowSignature(nextMode === 'designed' ? settings.showSignatureDefault : false);
     setReceiptFormat(settings.receiptFormatDefault);
   }, [settings]);
 
+  const effectiveShowSignature = letterheadMode === 'lab' ? false : showSignature;
+
   const partnerPrintExtras = useMemo(
     () => ({
-      letterheadMode: (letterhead ? 'lab' : 'plain') as ReportLetterheadMode,
-      allowManualPlainSignature: !letterhead && showSignature,
+      letterheadMode,
+      allowManualPlainSignature: letterheadMode === 'plain' && effectiveShowSignature,
       hideRefererName: visitReferer?.showNameInReport === false,
       showDepartmentHeader: activeSettings.showDepartmentHeader ?? true,
     }),
-    [letterhead, showSignature, visitReferer?.showNameInReport, activeSettings.showDepartmentHeader],
+    [letterheadMode, effectiveShowSignature, visitReferer?.showNameInReport, activeSettings.showDepartmentHeader],
   );
 
-  // Publish live preview choices (letterhead/signature/layout/pending/page setup) immediately to online QR portal
+  // Publish live preview choices (letterhead/designed/signature/layout/pending/page setup) immediately to online QR portal
   const syncLiveQrSnapshot = async (waitForResult = false) => {
     if (kind !== 'report' && kind !== 'batch') return;
     setQrSyncStatus('syncing');
     const previewOpts = {
       letterhead,
-      showSignature,
-      showDoctorSignature: showSignature,
-      showTechSignature: showSignature,
-      allowManualPlainSignature: !letterhead && showSignature,
+      letterheadMode,
+      showSignature: effectiveShowSignature,
+      showDoctorSignature: effectiveShowSignature,
+      showTechSignature: effectiveShowSignature,
+      allowManualPlainSignature: letterheadMode === 'plain' && effectiveShowSignature,
       showWatermark,
       layout,
       includePending,
@@ -137,7 +155,7 @@ export default function PrintPreviewModal({
     }, 350);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, kind, activeVisit, activeSettings, letterhead, showSignature, showWatermark, layout, includePending, singleTestId]);
+  }, [open, kind, activeVisit, activeSettings, letterheadMode, effectiveShowSignature, showWatermark, layout, includePending, singleTestId]);
 
   const html = useMemo(() => {
     if (kind === 'receipt') {
@@ -152,7 +170,7 @@ export default function PrintPreviewModal({
     if (kind === 'batch') {
       return buildBatchReportPrintHtml(batchDetails && batchDetails.length > 0 ? batchDetails : [activeVisit], activeSettings, {
         letterhead,
-        showSignature,
+        showSignature: effectiveShowSignature,
         showWatermark,
         layout,
         perVisitLayout,
@@ -162,14 +180,14 @@ export default function PrintPreviewModal({
     }
     return buildReportPrintHtml(activeVisit, activeSettings, {
       letterhead,
-      showSignature,
+      showSignature: effectiveShowSignature,
       showWatermark,
       layout,
       includePending,
       singleTestId,
       ...partnerPrintExtras,
     });
-  }, [kind, activeVisit, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, showSignature, showWatermark, layout, perVisitLayout, includePending, singleTestId, partnerPrintExtras]);
+  }, [kind, activeVisit, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, effectiveShowSignature, showWatermark, layout, perVisitLayout, includePending, singleTestId, partnerPrintExtras]);
 
   if (!open) return null;
 
@@ -238,6 +256,41 @@ export default function PrintPreviewModal({
     }
   };
 
+  const shortShareUrl = activeVisit.reportToken
+    ? `${QR_PORTAL_BASE_URL}/?t=${activeVisit.reportToken}`
+    : '';
+
+  const handleCopyShareLink = async () => {
+    if (!shortShareUrl) return;
+    setError(null);
+    try {
+      await syncLiveQrSnapshot(false);
+      await navigator.clipboard?.writeText(shortShareUrl);
+      setLinkCopied(true);
+      setFeedback(`Copied short QR link: ${shortShareUrl}`);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      setFeedback(`Short QR link: ${shortShareUrl}`);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    if (!shortShareUrl) return;
+    await syncLiveQrSnapshot(false);
+    const patientName = `${activeVisit.patientSnapshot.title ? `${activeVisit.patientSnapshot.title} ` : ''}${activeVisit.patientSnapshot.fullName}`.trim();
+    const msg = `Hello ${patientName}, view & download your ${activeSettings.labName || 'Report-X'} lab report here:\n${shortShareUrl}`;
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({ title: `${patientName} - Lab Report`, text: msg, url: shortShareUrl });
+        return;
+      } catch {
+        // user cancelled or unavailable -> fallback to WhatsApp link
+      }
+    }
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
   const relevantVisits =
     kind === 'batch' && batchDetails && batchDetails.length > 0 ? batchDetails : [activeVisit];
   const hasPending = relevantVisits.some((v) => v.visitTests.some((t) => t.status === 'pending'));
@@ -270,9 +323,7 @@ export default function PrintPreviewModal({
             <div className="text-xs text-slate-500">
               #{activeVisit.patientSnapshot.uid} • {activeVisit.invoiceNo} •{' '}
               {kind === 'report' || kind === 'batch'
-                ? letterhead
-                  ? 'Lab Letterhead'
-                  : 'No Letterhead'
+                ? labelForLetterheadMode(letterheadMode)
                 : kind.replace('_', ' ').toUpperCase()}
             </div>
           </div>
@@ -302,6 +353,29 @@ export default function PrintPreviewModal({
                     ? 'QR Live ✓'
                     : 'QR Offline'}
               </span>
+            )}
+
+            {kind === 'report' && shortShareUrl && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+                  title={`Copy short QR link (${shortShareUrl})`}
+                >
+                  {linkCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span className="hidden md:inline">{linkCopied ? 'Copied' : 'Copy Link'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareWhatsApp}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-700"
+                  title="Share short QR report link"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Share</span>
+                </button>
+              </>
             )}
 
             <button
@@ -338,26 +412,33 @@ export default function PrintPreviewModal({
               <>
                 <select
                   aria-label="Letterhead Mode"
-                  value={letterhead ? 'lab' : 'plain'}
+                  value={letterheadMode === 'designed' ? 'designed' : letterheadMode === 'plain' ? 'plain' : 'lab'}
                   onChange={(e) => {
-                    const m = e.target.value === 'plain' ? 'plain' : 'lab';
-                    setLetterheadMode(m);
-                    setShowSignature(m === 'plain' ? false : activeSettings.showSignatureDefault);
+                    const val = e.target.value;
+                    const nextMode: ReportLetterheadMode =
+                      val === 'designed' ? 'designed' : val === 'plain' ? 'plain' : 'lab';
+                    setLetterheadMode(nextMode);
+                    setShowSignature(
+                      nextMode === 'designed' ? activeSettings.showSignatureDefault : false,
+                    );
                   }}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
                   <option value="lab">Lab Letterhead</option>
                   <option value="plain">No Letterhead</option>
+                  <option value="designed">Invoice (Designed)</option>
                 </select>
 
-                <button
-                  onClick={() => setShowSignature((s) => !s)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
-                    showSignature ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-600'
-                  }`}
-                >
-                  Signature: {showSignature ? 'ON' : 'OFF'}
-                </button>
+                {letterheadMode !== 'lab' && (
+                  <button
+                    onClick={() => setShowSignature((s) => !s)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
+                      showSignature ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    Signature: {showSignature ? 'ON' : 'OFF'}
+                  </button>
+                )}
 
                 {!singleTestId && (activeVisit.visitTests.length > 1 || kind === 'batch') && (
                   <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-white">
@@ -555,7 +636,7 @@ export default function PrintPreviewModal({
             </div>
             <div className="p-6 overflow-y-auto flex-1">
               <PageSetupPage
-                initialTab={kind === 'receipt' ? 'invoice' : 'print'}
+                initialTab={kind === 'receipt' || letterheadMode === 'designed' ? 'invoice' : 'print'}
                 initialSettings={activeSettings}
                 onSaved={(saved) => {
                   setActiveSettings(saved);

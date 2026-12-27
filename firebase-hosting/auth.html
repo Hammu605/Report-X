@@ -2,43 +2,241 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Report-X — Sign in with Google</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Report-X — Login, Register &amp; Download</title>
   <style>
+    :root {
+      --navy: #0f172a;
+      --blue: #1e4fc2;
+      --teal: #0d9488;
+      --border: #e2e8f0;
+      --muted: #475569;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; padding: 20px; }
-    .card { width: 100%; max-width: 440px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08); text-align: center; }
-    .logo { width: 48px; height: 48px; border-radius: 12px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; font-weight: 800; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; }
-    h1 { margin: 0 0 6px; font-size: 20px; }
-    p { margin: 0 0 20px; font-size: 13.5px; color: #475569; line-height: 1.5; }
-    .btn { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff; color: #0f172a; font-size: 14px; font-weight: 600; padding: 11px 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
-    .btn:hover { background: #f1f5f9; }
-    .btn-primary { background: #1e4fc2; color: #fff; border-color: #1e4fc2; margin-top: 10px; }
-    .btn-primary:hover { background: #1e40af; }
-    .status { margin-top: 14px; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; display: none; text-align: left; }
+    body { margin: 0; min-height: 100vh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: radial-gradient(circle at top left, #dbeafe 0%, #f8fafc 45%, #e6fffa 100%); color: var(--navy); display: flex; flex-direction: column; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .topbar { padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; max-width: 1060px; width: 100%; margin: 0 auto; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; color: var(--navy); }
+    .brand:hover { text-decoration: none; }
+    .logo { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; font-weight: 800; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px rgba(37,99,235,0.22); }
+    .back-link { font-size: 13px; font-weight: 600; color: #334155; padding: 7px 12px; border-radius: 8px; background: rgba(255,255,255,0.8); border: 1px solid var(--border); }
+    .center-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px 16px 40px; }
+    .card { width: 100%; max-width: 470px; background: #ffffff; border: 1px solid var(--border); border-radius: 20px; padding: 28px; box-shadow: 0 18px 42px rgba(15, 23, 42, 0.08); animation: rise .28s ease; }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .card-center { text-align: center; }
+    h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.3px; }
+    p.sub { margin: 0 0 18px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 12px; margin-bottom: 18px; }
+    .tab { border: 0; background: transparent; border-radius: 9px; padding: 9px; font-size: 13px; font-weight: 700; color: #475569; cursor: pointer; }
+    .tab.active { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(15,23,42,0.1); }
+    .field { margin-bottom: 13px; text-align: left; }
+    label.lbl { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 5px; }
+    input.inp { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; outline: none; background: #fff; transition: border-color .15s, box-shadow .15s; }
+    input.inp:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(30,79,194,0.14); }
+    .pw-wrap { position: relative; }
+    .pw-toggle { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #64748b; font-size: 11.5px; font-weight: 700; cursor: pointer; padding: 4px; }
+    .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-bottom: 13px; font-size: 11.5px; color: #64748b; text-align: left; }
+    .chk.ok { color: #047857; font-weight: 700; }
+    .terms-row { display: flex; align-items: flex-start; gap: 9px; text-align: left; font-size: 12.5px; color: #334155; margin: 12px 0 16px; line-height: 1.45; cursor: pointer; }
+    .terms-row input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--blue); flex-shrink: 0; cursor: pointer; }
+    .btn { width: 100%; border: 1px solid #cbd5e1; border-radius: 11px; background: #ffffff; color: var(--navy); font-size: 14px; font-weight: 700; padding: 11px 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 9px; transition: all .15s; text-decoration: none; }
+    .btn:hover:not(:disabled) { background: #f1f5f9; text-decoration: none; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, #1e4fc2, #2563eb); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(37,99,235,0.22); }
+    .btn-primary:hover:not(:disabled) { filter: brightness(0.95); background: linear-gradient(135deg, #1e40af, #1d4ed8); }
+    .btn-teal { background: linear-gradient(135deg, #0d9488, #0f766e); color: #fff; border-color: transparent; }
+    .divider { display: flex; align-items: center; gap: 10px; color: #94a3b8; font-size: 11.5px; font-weight: 600; margin: 15px 0; text-transform: uppercase; letter-spacing: 0.5px; }
+    .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .status { margin-top: 14px; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; display: none; text-align: left; line-height: 1.45; }
     .status.ok { display: block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
     .status.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .user-chip { display: flex; align-items: center; gap: 11px; padding: 11px 12px; border-radius: 12px; background: #f1f5f9; border: 1px solid var(--border); text-align: left; margin-bottom: 14px; }
+    .avatar { width: 36px; height: 36px; border-radius: 10px; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; flex-shrink: 0; }
+    .dl-card { border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 14px; padding: 16px; text-align: left; margin-bottom: 12px; }
+    .dl-card strong { display: block; font-size: 14px; color: #0f172a; margin-bottom: 3px; }
+    .dl-card span { display: block; font-size: 12px; color: #475569; margin-bottom: 10px; }
+    .tiny-legal { margin-top: 16px; font-size: 11.5px; color: #64748b; text-align: center; }
     textarea { width: 100%; height: 84px; margin-top: 10px; font-size: 11px; font-family: monospace; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; }
+    .step-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #eff6ff; color: var(--blue); font-size: 11px; font-weight: 800; margin-bottom: 10px; }
+    .step-badge.ok { background: #ecfdf5; color: #047857; }
+    .row-btns { display: flex; gap: 8px; margin-top: 10px; }
+    .row-btns .btn-back { width: auto; min-width: 96px; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="logo">RX</div>
-    <h1>Connect Gmail to Report-X</h1>
-    <p>Sign in with your Google / Gmail account to sync Test Groups, Parameters, Page Setup, and Reports across all your computers.</p>
-    <button id="googleBtn" class="btn" type="button">
-      <span>Continue with Google</span>
-    </button>
-    <div id="statusBox" class="status"></div>
-    <div id="fallbackBox" style="display:none;margin-top:12px;">
-      <textarea id="tokenBox" readonly></textarea>
-      <button id="copyBtn" class="btn btn-primary" type="button">Copy Login Token for Report-X</button>
+  <header class="topbar" id="webTopbar">
+    <a class="brand" href="/"><span class="logo">RX</span><span>Report-X</span></a>
+    <a class="back-link" href="/">&larr; Back to Home</a>
+  </header>
+
+  <main class="center-wrap">
+    <!-- Mode A: Electron Desktop Google Sign-In Bridge (Preserved verbatim behavior!) -->
+    <div class="card card-center" id="bridgeCard" style="display:none;">
+      <div class="logo" style="width:48px;height:48px;font-size:18px;margin-bottom:12px;">RX</div>
+      <h1>Connect Gmail to Report-X</h1>
+      <p class="sub">Sign in with your Google / Gmail account to sync Test Groups, Parameters, Page Setup, and Reports across all your computers.</p>
+      <button id="googleBridgeBtn" class="btn" type="button">
+        <span>Continue with Google</span>
+      </button>
+      <div id="bridgeStatusBox" class="status"></div>
+      <div id="fallbackBox" style="display:none;margin-top:12px;">
+        <textarea id="tokenBox" readonly></textarea>
+        <button id="copyBtn" class="btn btn-primary" type="button" style="margin-top:8px;">Copy Login Token for Report-X</button>
+      </div>
+      <div class="tiny-legal">
+        By continuing, you agree to our <a href="/legal#terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="/legal#privacy" target="_blank" rel="noopener">Privacy Policy</a>.
+      </div>
     </div>
-  </div>
+
+    <!-- Mode B: Web Login -> Registration (with mandatory T&C) -> Download Report-X Software -->
+    <div class="card" id="webCard" style="display:none;">
+      <!-- Step 1: Login / Create Account -->
+      <div id="stepAuth">
+        <div class="tabs">
+          <button type="button" class="tab active" id="tabLogin">Login</button>
+          <button type="button" class="tab" id="tabRegister">Create Account</button>
+        </div>
+
+        <h1 id="authHeading">Welcome back to Report-X</h1>
+        <p class="sub" id="authSubtitle">Sign in with your Gmail or email address to continue to registration &amp; download.</p>
+
+        <button id="webGoogleBtn" class="btn" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.4H12v4.6h6.5a5.5 5.5 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.9-2.1-6.8-5H1.2v3.1A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.2 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.2a12 12 0 0 0 0 10.8l4-3.1Z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.2 6.6l4 3.1c.9-2.9 3.6-4.9 6.8-4.9Z"/></svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <div class="divider">or with email</div>
+
+        <form id="loginForm">
+          <div class="field">
+            <label class="lbl" for="loginEmail">Email Address</label>
+            <input class="inp" id="loginEmail" type="email" autocomplete="email" placeholder="lab@example.com" required />
+          </div>
+          <div class="field">
+            <label class="lbl" for="loginPassword">Password</label>
+            <div class="pw-wrap">
+              <input class="inp" id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+              <button class="pw-toggle" type="button" data-toggle="loginPassword">Show</button>
+            </div>
+          </div>
+          <button class="btn btn-primary" type="submit" id="loginSubmitBtn">Login &amp; Continue</button>
+        </form>
+
+        <form id="registerForm" style="display:none;">
+          <div class="field">
+            <label class="lbl" for="regLabName">Laboratory / Clinic Name</label>
+            <input class="inp" id="regLabName" type="text" placeholder="e.g., Krishna Computerized Lab" required />
+          </div>
+          <div class="field">
+            <label class="lbl" for="regEmail">Email Address</label>
+            <input class="inp" id="regEmail" type="email" autocomplete="email" placeholder="you@gmail.com" required />
+          </div>
+          <div class="field">
+            <label class="lbl" for="regPassword">Password</label>
+            <div class="pw-wrap">
+              <input class="inp" id="regPassword" type="password" autocomplete="new-password" placeholder="Create a strong password" required />
+              <button class="pw-toggle" type="button" data-toggle="regPassword">Show</button>
+            </div>
+          </div>
+          <div class="checks">
+            <span class="chk" id="chkLen">&bull; 8+ characters</span>
+            <span class="chk" id="chkLetter">&bull; 1 letter</span>
+            <span class="chk" id="chkNum">&bull; 1 number</span>
+            <span class="chk" id="chkMatch">&bull; Passwords match</span>
+          </div>
+          <div class="field">
+            <label class="lbl" for="regConfirm">Confirm Password</label>
+            <div class="pw-wrap">
+              <input class="inp" id="regConfirm" type="password" autocomplete="new-password" placeholder="Re-enter password" required />
+              <button class="pw-toggle" type="button" data-toggle="regConfirm">Show</button>
+            </div>
+          </div>
+          <label class="terms-row">
+            <input type="checkbox" id="regTerms" />
+            <span>I accept the <a href="/legal#terms" target="_blank" rel="noopener">Terms and Conditions</a> and <a href="/legal#privacy" target="_blank" rel="noopener">Privacy Policy</a></span>
+          </label>
+          <button class="btn btn-primary" type="submit" id="regSubmitBtn" disabled>Create Account</button>
+        </form>
+      </div>
+
+      <!-- Step 2: Complete Lab Registration (shown right after Google/Email Login so T&C is always accepted!) -->
+      <div id="stepComplete" style="display:none;">
+        <span class="step-badge">Step 2 of 3 &bull; Lab Registration</span>
+        <h1>Complete Your Lab Profile</h1>
+        <p class="sub">Confirm your laboratory details and accept our policies to unlock the Report-X Windows download.</p>
+        <div class="user-chip">
+          <div class="avatar" id="completeAvatar">RX</div>
+          <div style="min-width:0;">
+            <div style="font-weight:700;font-size:13.5px;" id="completeName">Lab Account</div>
+            <div style="font-size:12px;color:#475569;overflow:hidden;text-overflow:ellipsis;" id="completeEmail"></div>
+          </div>
+        </div>
+        <form id="completeForm">
+          <div class="field">
+            <label class="lbl" for="compLabName">Laboratory Name</label>
+            <input class="inp" id="compLabName" type="text" placeholder="e.g., Harman Lab, Tohana" required />
+          </div>
+          <div class="field">
+            <label class="lbl" for="compPhone">Phone / WhatsApp (Optional)</label>
+            <input class="inp" id="compPhone" type="tel" placeholder="+91 XXXXX XXXXX" />
+          </div>
+          <label class="terms-row">
+            <input type="checkbox" id="compTerms" />
+            <span>I accept the <a href="/legal#terms" target="_blank" rel="noopener">Terms and Conditions</a> and <a href="/legal#privacy" target="_blank" rel="noopener">Privacy Policy</a></span>
+          </label>
+          <div class="row-btns">
+            <button type="button" class="btn btn-back" id="compSignOutBtn">&larr; Back</button>
+            <button type="submit" class="btn btn-primary" id="compSubmitBtn" disabled>Save &amp; Continue</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Step 3: Download Report-X Software (.exe) -->
+      <div id="stepDownload" style="display:none;text-align:center;">
+        <span class="step-badge ok">&#10003; Account Ready</span>
+        <h1>Download Report-X for Windows</h1>
+        <p class="sub" id="dlWelcome">Install Report-X on your PC, sign in with the same email, and start your 7-day full-access trial.</p>
+        <div class="dl-card">
+          <strong id="setupTitle">Report-X Setup Installer (.exe)</strong>
+          <span>Recommended for permanent lab PC installation with one-click auto updates.</span>
+          <a id="setupLink" class="btn btn-primary" href="https://github.com/Hammu605/Report-X/releases/latest" target="_blank" rel="noopener">Download Setup Installer</a>
+        </div>
+        <div class="dl-card" style="background:#f0fdfa;border-color:#99f6e4;">
+          <strong id="portableTitle">Report-X Portable (.exe)</strong>
+          <span>Double-click and run directly from any folder or USB drive — no install needed.</span>
+          <a id="portableLink" class="btn btn-teal" href="https://github.com/Hammu605/Report-X/releases/latest" target="_blank" rel="noopener">Download Portable Version</a>
+        </div>
+        <p style="font-size:12px;color:#475569;margin:14px 0 10px;">
+          Need help installing? WhatsApp <a href="https://wa.me/917529836605" target="_blank" rel="noopener">+91 75298 36605</a> or email <a href="mailto:harman56605@gmail.com">harman56605@gmail.com</a>.
+        </p>
+        <div class="row-btns">
+          <a class="btn" href="/">Back to Home</a>
+          <button type="button" class="btn" id="dlSignOutBtn">Switch Account</button>
+        </div>
+      </div>
+
+      <div id="webStatusBox" class="status"></div>
+      <div class="tiny-legal">
+        Need to delete an account? <a href="/#delete-account">Request Account Deletion</a> &bull;
+        <a href="/legal#terms" target="_blank" rel="noopener">Terms</a> &bull;
+        <a href="/legal#privacy" target="_blank" rel="noopener">Privacy</a>
+      </div>
+    </div>
+  </main>
 
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-    import { getAuth, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      updateProfile,
+      signOut,
+    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import { getFirestore, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     const app = initializeApp({
       apiKey: 'AIzaSyAD4cvPuZjP7kQMR2cBZEIa3sVks2bKLS8',
@@ -49,6 +247,7 @@
       appId: '1:967911160063:web:cc214a0259e1cbe27bb4ca',
     });
     const auth = getAuth(app);
+    const db = getFirestore(app);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
 
@@ -57,35 +256,41 @@
     const validPort = Number.isInteger(portNum) && portNum >= 1024 && portNum <= 65535;
     const stateRaw = params.get('state') || '';
     const state = /^[0-9a-f]{32}$/.test(stateRaw) ? stateRaw : '';
-    const googleBtn = document.getElementById('googleBtn');
-    const statusBox = document.getElementById('statusBox');
-    const fallbackBox = document.getElementById('fallbackBox');
-    const tokenBox = document.getElementById('tokenBox');
-    const copyBtn = document.getElementById('copyBtn');
+    const isDesktopBridge = Boolean(validPort && state);
 
-    function setStatus(ok, msg) {
-      statusBox.className = 'status ' + (ok ? 'ok' : 'err');
-      statusBox.textContent = msg;
-    }
+    const bridgeCard = document.getElementById('bridgeCard');
+    const webCard = document.getElementById('webCard');
 
-    copyBtn.addEventListener('click', () => {
-      tokenBox.select();
-      navigator.clipboard?.writeText(tokenBox.value);
-      setStatus(true, 'Token copied! Paste it into Report-X Desktop Settings.');
-    });
+    if (isDesktopBridge) {
+      // EXACT Electron desktop OAuth callback bridge preserved
+      document.getElementById('webTopbar').style.display = 'none';
+      bridgeCard.style.display = 'block';
+      const googleBtn = document.getElementById('googleBridgeBtn');
+      const statusBox = document.getElementById('bridgeStatusBox');
+      const fallbackBox = document.getElementById('fallbackBox');
+      const tokenBox = document.getElementById('tokenBox');
+      const copyBtn = document.getElementById('copyBtn');
 
-    googleBtn.addEventListener('click', async () => {
-      googleBtn.disabled = true;
-      setStatus(true, 'Opening Google sign-in...');
-      try {
-        const result = await signInWithPopup(auth, provider);
-        const cred = GoogleAuthProvider.credentialFromResult(result);
-        const idToken = cred && cred.idToken;
-        if (!idToken) throw new Error('Google did not return an ID token.');
+      const setStatus = (ok, msg) => {
+        statusBox.className = 'status ' + (ok ? 'ok' : 'err');
+        statusBox.textContent = msg;
+      };
 
-        tokenBox.value = idToken;
+      copyBtn.addEventListener('click', () => {
+        tokenBox.select();
+        navigator.clipboard?.writeText(tokenBox.value);
+        setStatus(true, 'Token copied! Paste it into Report-X Desktop Settings.');
+      });
 
-        if (validPort && state) {
+      googleBtn.addEventListener('click', async () => {
+        googleBtn.disabled = true;
+        setStatus(true, 'Opening Google sign-in...');
+        try {
+          const result = await signInWithPopup(auth, provider);
+          const cred = GoogleAuthProvider.credentialFromResult(result);
+          const idToken = cred && cred.idToken;
+          if (!idToken) throw new Error('Google did not return an ID token.');
+          tokenBox.value = idToken;
           setStatus(true, 'Signed in as ' + (result.user.email || 'Google user') + '. Returning to Report-X...');
           const form = document.createElement('form');
           form.method = 'POST';
@@ -104,15 +309,241 @@
           document.body.appendChild(form);
           form.submit();
           setTimeout(() => { fallbackBox.style.display = 'block'; }, 3000);
-        } else {
-          fallbackBox.style.display = 'block';
-          setStatus(true, 'Signed in! Copy the token below and paste it in Report-X.');
+        } catch (err) {
+          googleBtn.disabled = false;
+          setStatus(false, err && err.message ? err.message : 'Google Sign-In cancelled or failed.');
         }
-      } catch (err) {
-        googleBtn.disabled = false;
-        setStatus(false, err && err.message ? err.message : 'Google Sign-In cancelled or failed.');
+      });
+    } else {
+      // Web Login -> Register (Mandatory T&C) -> Download Report-X (.exe)
+      webCard.style.display = 'block';
+      const stepAuth = document.getElementById('stepAuth');
+      const stepComplete = document.getElementById('stepComplete');
+      const stepDownload = document.getElementById('stepDownload');
+      const tabLogin = document.getElementById('tabLogin');
+      const tabRegister = document.getElementById('tabRegister');
+      const authHeading = document.getElementById('authHeading');
+      const authSubtitle = document.getElementById('authSubtitle');
+      const loginForm = document.getElementById('loginForm');
+      const registerForm = document.getElementById('registerForm');
+      const webStatusBox = document.getElementById('webStatusBox');
+      const regPassword = document.getElementById('regPassword');
+      const regConfirm = document.getElementById('regConfirm');
+      const regTerms = document.getElementById('regTerms');
+      const regSubmitBtn = document.getElementById('regSubmitBtn');
+      const compTerms = document.getElementById('compTerms');
+      const compSubmitBtn = document.getElementById('compSubmitBtn');
+      const compLabName = document.getElementById('compLabName');
+      const compPhone = document.getElementById('compPhone');
+
+      function setWebStatus(ok, msg) {
+        if (!msg) { webStatusBox.className = 'status'; webStatusBox.textContent = ''; return; }
+        webStatusBox.className = 'status ' + (ok ? 'ok' : 'err');
+        webStatusBox.textContent = msg;
       }
-    });
+
+      function showStep(step) {
+        stepAuth.style.display = step === 'auth' ? 'block' : 'none';
+        stepComplete.style.display = step === 'complete' ? 'block' : 'none';
+        stepDownload.style.display = step === 'download' ? 'block' : 'none';
+      }
+
+      function switchAuthTab(mode) {
+        const isReg = mode === 'register';
+        tabLogin.classList.toggle('active', !isReg);
+        tabRegister.classList.toggle('active', isReg);
+        loginForm.style.display = isReg ? 'none' : 'block';
+        registerForm.style.display = isReg ? 'block' : 'none';
+        authHeading.textContent = isReg ? 'Create your Report-X Account' : 'Welcome back to Report-X';
+        authSubtitle.textContent = isReg
+          ? 'Register your laboratory, accept our policies, and download the Windows software.'
+          : 'Sign in with Gmail or email — next you can complete registration & download Report-X.';
+        setWebStatus(true, '');
+      }
+
+      tabLogin.addEventListener('click', () => switchAuthTab('login'));
+      tabRegister.addEventListener('click', () => switchAuthTab('register'));
+      if (params.get('mode') === 'register') switchAuthTab('register');
+
+      document.querySelectorAll('[data-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const inp = document.getElementById(btn.dataset.toggle);
+          const isPw = inp.type === 'password';
+          inp.type = isPw ? 'text' : 'password';
+          btn.textContent = isPw ? 'Hide' : 'Show';
+        });
+      });
+
+      function validateRegForm() {
+        const pw = regPassword.value;
+        const okLen = pw.length >= 8;
+        const okLetter = /[A-Za-z]/.test(pw);
+        const okNum = /[0-9]/.test(pw);
+        const okMatch = pw.length > 0 && pw === regConfirm.value;
+        const mark = (id, ok, txt) => {
+          const el = document.getElementById(id);
+          el.className = 'chk' + (ok ? ' ok' : '');
+          el.innerHTML = (ok ? '&#10003; ' : '&bull; ') + txt;
+        };
+        mark('chkLen', okLen, '8+ characters');
+        mark('chkLetter', okLetter, '1 letter');
+        mark('chkNum', okNum, '1 number');
+        mark('chkMatch', okMatch, 'Passwords match');
+        regSubmitBtn.disabled = !(okLen && okLetter && okNum && okMatch && regTerms.checked);
+      }
+
+      regPassword.addEventListener('input', validateRegForm);
+      regConfirm.addEventListener('input', validateRegForm);
+      regTerms.addEventListener('change', validateRegForm);
+      compTerms.addEventListener('change', () => { compSubmitBtn.disabled = !compTerms.checked; });
+
+      async function loadLatestReleaseLinks() {
+        try {
+          const r = await fetch('https://api.github.com/repos/Hammu605/Report-X/releases/latest');
+          if (!r.ok) return;
+          const data = await r.json();
+          const tag = data.tag_name || '';
+          const assets = Array.isArray(data.assets) ? data.assets : [];
+          const setupAsset = assets.find((a) => /setup.*\.exe$/i.test(a.name || ''));
+          const portableAsset = assets.find((a) => /portable.*\.exe$/i.test(a.name || ''));
+          if (setupAsset && setupAsset.browser_download_url) {
+            document.getElementById('setupLink').href = setupAsset.browser_download_url;
+            document.getElementById('setupTitle').textContent = 'Report-X Setup Installer (' + tag + ')';
+          }
+          if (portableAsset && portableAsset.browser_download_url) {
+            document.getElementById('portableLink').href = portableAsset.browser_download_url;
+            document.getElementById('portableTitle').textContent = 'Report-X Portable (' + tag + ')';
+          }
+        } catch (_) {}
+      }
+
+      async function routeSignedInUser(user, requireRegFlow) {
+        let profile = null;
+        try {
+          const snap = await getDoc(doc(db, 'users', user.uid, 'meta', 'profile'));
+          if (snap.exists()) profile = snap.data();
+        } catch (_) {}
+
+        if (profile && profile.termsAcceptedAt && !requireRegFlow) {
+          document.getElementById('dlWelcome').textContent =
+            'Welcome, ' + (profile.labName || user.displayName || user.email) + '! Download Report-X below and sign in with ' + (user.email || 'your email') + '.';
+          showStep('download');
+          setWebStatus(true, '');
+          loadLatestReleaseLinks();
+          return;
+        }
+
+        const label = (profile && profile.labName) || user.displayName || 'Lab Account';
+        document.getElementById('completeName').textContent = label;
+        document.getElementById('completeEmail').textContent = user.email || '';
+        document.getElementById('completeAvatar').textContent = (label[0] || 'R').toUpperCase();
+        if (profile && profile.labName) compLabName.value = profile.labName;
+        if (profile && profile.phone) compPhone.value = profile.phone;
+        compTerms.checked = Boolean(profile && profile.termsAcceptedAt);
+        compSubmitBtn.disabled = !compTerms.checked;
+        showStep('complete');
+        setWebStatus(true, '');
+      }
+
+      document.getElementById('webGoogleBtn').addEventListener('click', async () => {
+        setWebStatus(true, 'Opening Google sign-in...');
+        try {
+          const res = await signInWithPopup(auth, provider);
+          await routeSignedInUser(res.user, true);
+        } catch (err) {
+          setWebStatus(false, err && err.message ? err.message : 'Google Sign-In cancelled.');
+        }
+      });
+
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('loginEmail').value.trim();
+        const pw = document.getElementById('loginPassword').value;
+        setWebStatus(true, 'Signing in...');
+        try {
+          const res = await signInWithEmailAndPassword(auth, email, pw);
+          await routeSignedInUser(res.user, true);
+        } catch (err) {
+          setWebStatus(false, 'Incorrect email or password. If you are new, switch to "Create Account".');
+        }
+      });
+
+      registerForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!regTerms.checked) {
+          setWebStatus(false, 'Please accept the Terms and Conditions and Privacy Policy.');
+          return;
+        }
+        const labName = document.getElementById('regLabName').value.trim();
+        const email = document.getElementById('regEmail').value.trim();
+        const pw = regPassword.value;
+        regSubmitBtn.disabled = true;
+        setWebStatus(true, 'Creating your Report-X account...');
+        try {
+          const res = await createUserWithEmailAndPassword(auth, email, pw);
+          if (labName) {
+            try { await updateProfile(res.user, { displayName: labName }); } catch (_) {}
+          }
+          await setDoc(doc(db, 'users', res.user.uid, 'meta', 'profile'), {
+            uid: res.user.uid,
+            email: res.user.email || email,
+            labName: labName || 'Diagnostic Lab',
+            termsAcceptedAt: new Date().toISOString(),
+            termsVersion: '2026-12',
+            registeredVia: 'web',
+          }, { merge: true });
+          document.getElementById('dlWelcome').textContent =
+            'Account created for ' + (labName || email) + '! Download Report-X below and sign in on your Windows PC.';
+          showStep('download');
+          setWebStatus(true, 'Registration complete! Your Terms acceptance has been saved.');
+          loadLatestReleaseLinks();
+        } catch (err) {
+          regSubmitBtn.disabled = false;
+          setWebStatus(false, err && err.message ? err.message : 'Could not create account.');
+        }
+      });
+
+      document.getElementById('completeForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const user = auth.currentUser;
+        if (!user) return;
+        if (!compTerms.checked) {
+          setWebStatus(false, 'Please accept the Terms and Conditions and Privacy Policy.');
+          return;
+        }
+        const labName = compLabName.value.trim();
+        const phone = compPhone.value.trim();
+        compSubmitBtn.disabled = true;
+        setWebStatus(true, 'Saving lab registration...');
+        try {
+          await setDoc(doc(db, 'users', user.uid, 'meta', 'profile'), {
+            uid: user.uid,
+            email: user.email || '',
+            labName: labName || 'Diagnostic Lab',
+            phone,
+            termsAcceptedAt: new Date().toISOString(),
+            termsVersion: '2026-12',
+            registeredVia: 'web',
+          }, { merge: true });
+          document.getElementById('dlWelcome').textContent =
+            'Registration saved for ' + (labName || user.email) + '! Download Report-X for Windows below.';
+          showStep('download');
+          setWebStatus(true, 'Registration complete! Download links are ready below.');
+          loadLatestReleaseLinks();
+        } catch (err) {
+          compSubmitBtn.disabled = false;
+          setWebStatus(false, err && err.message ? err.message : 'Failed to save registration.');
+        }
+      });
+
+      const doSignOut = async () => {
+        await signOut(auth);
+        showStep('auth');
+        setWebStatus(true, '');
+      };
+      document.getElementById('compSignOutBtn').addEventListener('click', doSignOut);
+      document.getElementById('dlSignOutBtn').addEventListener('click', doSignOut);
+    }
   </script>
 </body>
 </html>

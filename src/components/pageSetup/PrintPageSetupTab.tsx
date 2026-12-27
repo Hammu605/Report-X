@@ -1,33 +1,95 @@
-import { useState } from 'react';
-import { FileText, ImagePlus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { FileText, ImagePlus, Info, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { labApi } from '../../lib/api';
 import { convertPdfLetterheadToImages } from '../../lib/pdfLetterheadConverter';
-import { clampMarginMm } from '../../lib/pageSetupPreview';
-import { formatAbnormalDisplay } from '../../shared/calculations';
-import type {
-  AbnormalColorScheme,
-  AbnormalSymbolStyle,
-  AbnormalValueStyle,
-  LabSettings,
-  PageSetupSignatory,
-} from '../../shared/types';
-import {
-  CM_DIMENSION_OPTIONS,
-  FONT_SIZE_OPTIONS,
-  INVOICE_FONT_OPTIONS,
-  LINE_SPACING_OPTIONS,
-  PADDING_MM_OPTIONS,
-} from './stateHelpers';
+import type { LabSettings, PageSetupSignatory } from '../../shared/types';
+import ScaledA4Frame from './ScaledA4Frame';
+import { CM_DIMENSION_OPTIONS, PADDING_MM_OPTIONS } from './stateHelpers';
+
+export type PreviewPaperMode = 'letterhead' | 'plain' | 'invoice';
+
+interface NumericMmInputProps {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onCommit: (next: number) => void;
+  ariaLabel?: string;
+}
+
+/**
+ * String-buffered numeric input so users can freely backspace, clear, and type
+ * multi-digit values (e.g. 12, 18, 20) without the value snapping mid-keystroke.
+ */
+function NumericMmInput({ label, value, min, max, onCommit, ariaLabel }: NumericMmInputProps) {
+  const [text, setText] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setText(String(value));
+    }
+  }, [value, focused]);
+
+  const commitValue = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setText(String(value));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setText(String(value));
+      return;
+    }
+    const clamped = Math.min(max, Math.max(min, Math.round(parsed)));
+    setText(String(clamped));
+    onCommit(clamped);
+  };
+
+  return (
+    <div>
+      <label className="block text-[11px] font-medium text-slate-600 mb-1">{label}</label>
+      <input
+        type="text"
+        inputMode="numeric"
+        aria-label={ariaLabel || label}
+        value={text}
+        onFocus={() => setFocused(true)}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/[^0-9]/g, '');
+          setText(digits);
+          const n = Number(digits);
+          if (digits !== '' && Number.isFinite(n) && n >= min && n <= max) {
+            onCommit(Math.round(n));
+          }
+        }}
+        onBlur={() => {
+          setFocused(false);
+          commitValue(text);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+      />
+      <div className="text-[10px] text-slate-400 mt-0.5">{min}–{max} mm</div>
+    </div>
+  );
+}
 
 interface PrintPageSetupTabProps {
   draft: LabSettings;
   signatories: PageSetupSignatory[];
-  previewPaper: 'letterhead' | 'plain';
-  setPreviewPaper: (paper: 'letterhead' | 'plain') => void;
+  previewPaper: PreviewPaperMode;
+  setPreviewPaper: (paper: PreviewPaperMode) => void;
   previewMode: 'box' | 'sheet';
   setPreviewMode: (mode: 'box' | 'sheet') => void;
   liveSheetHtml: string;
   updateField: <K extends keyof LabSettings>(key: K, val: LabSettings[K]) => void;
+  onSwitchToInvoiceTab?: () => void;
   onError: (msg: string | null) => void;
   onSave?: () => Promise<void> | void;
   onPersistPatch?: (patch: Partial<LabSettings>, toastMsg: string) => Promise<void>;
@@ -43,6 +105,7 @@ export default function PrintPageSetupTab({
   setPreviewMode,
   liveSheetHtml,
   updateField,
+  onSwitchToInvoiceTab,
   onError,
   onSave,
   onPersistPatch,
@@ -55,28 +118,25 @@ export default function PrintPageSetupTab({
   const sideMm = Math.max(0, Number(draft.sidePaddingMm ?? 5));
   const headerCm = Number((headerMm / 10).toFixed(1));
   const footerCm = Number((footerMm / 10).toFixed(1));
-
-  const fontPx = draft.fontSizePx ?? 10;
-  const lineSpacing = draft.lineSpacing ?? 0;
-  const abStyle = draft.abnormalValueStyle ?? 'bold';
-  const abSymbol = draft.abnormalSymbolStyle ?? 'off';
-  const abColor = draft.abnormalColorScheme ?? 'red';
   const fullPageUrl = draft.fullPageImageDataUrl ?? '';
 
   const pageWidthMm = draft.paperSize === 'A5' ? 148 : draft.paperSize === 'Letter' ? 216 : 210;
   const pageHeightMm = draft.paperSize === 'A5' ? 210 : draft.paperSize === 'Letter' ? 279 : 297;
 
-  // Reportify Pro Live Preview shows true 0.0 cm edge start (no artificial minimum height box)
-  const topPct = previewPaper === 'letterhead' ? Math.min(45, (headerMm / pageHeightMm) * 100) : 4;
-  const bottomPct = previewPaper === 'letterhead' ? Math.min(40, (footerMm / pageHeightMm) * 100) : 5;
+  const topPct =
+    previewPaper === 'letterhead'
+      ? Math.min(45, (headerMm / pageHeightMm) * 100)
+      : Math.min(20, ((draft.marginTopMm ?? 8) / pageHeightMm) * 100);
+  const bottomPct =
+    previewPaper === 'letterhead'
+      ? Math.min(40, (footerMm / pageHeightMm) * 100)
+      : Math.min(20, ((draft.marginBottomMm ?? 10) / pageHeightMm) * 100);
   const leftPct = Math.min(20, (sideMm / pageWidthMm) * 100);
   const rightPct = leftPct;
 
   const activeSignCount = signatories.filter(
     (s) => s.signatureImageDataUrl || s.title.trim() || s.subTitle.trim(),
   ).length;
-
-  const abnormalSample = formatAbnormalDisplay('high', abStyle, abSymbol, abColor);
 
   const handleUploadLetterhead = async () => {
     onError(null);
@@ -111,7 +171,7 @@ export default function PrintPageSetupTab({
 
   return (
     <div className="space-y-4">
-      {/* Reportify Pro Top Tab Header */}
+      {/* Top Tab Header */}
       <div className="bg-white border border-slate-200 rounded-xl px-5 py-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center">
@@ -120,14 +180,14 @@ export default function PrintPageSetupTab({
           <div>
             <h2 className="text-base font-bold text-slate-900">Print Page Setup</h2>
             <p className="text-xs text-slate-500">
-              {'Configure A4 letterhead image, page dimensions, Signature display, and Typography & abnormal values'}
+              Upload your pre-printed A4 letterhead image/PDF and align Header, Footer &amp; Blank Margins. Signatures remain OFF on pre-printed &amp; blank sheets.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5">
           <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-[11px] font-medium text-slate-600">
-            Setup status: {fullPageUrl ? 'A4 Letterhead Active' : 'Blank Paper'} • {activeSignCount} Signatory
+            Setup status: {fullPageUrl ? 'A4 Letterhead Active' : 'Blank Paper'} • {activeSignCount} Signatory (for Invoice A4)
           </span>
           {onSave && (
             <button
@@ -143,12 +203,12 @@ export default function PrintPageSetupTab({
         </div>
       </div>
 
+      {/* Main Split: Compact Controls Left (5 cols) + Large Crisp Scaled A4 Preview Right (7 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Controls */}
-        <div className="lg:col-span-7 space-y-4">
-          {/* Letterhead Image Card (Video 08 clean Choose file bar) */}
+        <div className="lg:col-span-5 space-y-4">
+          {/* 1. Uploaded Full-Page Letterhead Image/PDF */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-2.5">
-            <h3 className="text-sm font-bold text-slate-900">Letterhead Image</h3>
+            <h3 className="text-sm font-bold text-slate-900">Lab Letterhead Image / PDF</h3>
             <div className="flex items-center justify-between gap-2 px-3 py-2 border border-slate-200 rounded-lg bg-slate-50/70">
               <div className="flex items-center gap-3 min-w-0">
                 <button
@@ -189,23 +249,23 @@ export default function PrintPageSetupTab({
               )}
             </div>
             <p className="text-[11px] text-slate-500">
-              Upload an A4-sized letterhead image (PNG/JPG/WebP/SVG) or single-page PDF (21cm × 29.7cm) for your reports.
+              Pre-printed A4 letterhead image (PNG/JPG/WebP/SVG) or single-page PDF (21cm × 29.7cm). Signatures stay hidden automatically in Lab Letterhead mode.
             </p>
           </div>
 
-          {/* Page Dimensions Card (Video 08 3-Select Row: Side padding mm, Header height cm, Footer height cm) */}
+          {/* 2. Page Dimensions */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Page Dimensions</h3>
+              <h3 className="text-sm font-bold text-slate-900">Letterhead Page Dimensions</h3>
               <p className="text-xs text-slate-500">
-                Set Header height, Footer height, and Side padding so report content fits cleanly inside your letterhead
+                Set Header height, Footer height, and Side padding so report text stays neatly inside your pre-printed margins.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-medium text-slate-600 mb-1">Side padding (mm)</label>
                 <select
-                  value={PADDING_MM_OPTIONS.includes(sideMm as never) ? sideMm : sideMm}
+                  value={sideMm}
                   onChange={(e) => updateField('sidePaddingMm', Number(e.target.value))}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
                 >
@@ -256,256 +316,78 @@ export default function PrintPageSetupTab({
             </div>
           </div>
 
-          {/* Signature display Card (Video 08 2x2 Bordered Checkbox Cards) */}
+          {/* 3. Blank Paper Margins (Editable buffered inputs — No Letterhead / physical stationery) */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Signature display</h3>
+              <h3 className="text-sm font-bold text-slate-900">Blank Paper Margins (No Letterhead)</h3>
               <p className="text-xs text-slate-500">
-                Choose where to display signatures and doctor names on your reports
+                Top and bottom margins when printing in No Letterhead or Designed A4 mode. Type any number directly.
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[
-                {
-                  key: 'signatureOnLetterhead' as const,
-                  checked: draft.signatureOnLetterhead ?? true,
-                  label: 'Signature on Letterhead',
-                  hint: 'Show signature graphic on letterhead prints',
-                },
-                {
-                  key: 'doctorNameOnLetterhead' as const,
-                  checked: draft.doctorNameOnLetterhead ?? true,
-                  label: 'Doctor Name on Letterhead',
-                  hint: 'Show title & designation on letterhead prints',
-                },
-                {
-                  key: 'signatureOnPlain' as const,
-                  checked: draft.signatureOnPlain ?? false,
-                  label: 'Signature on Plain Print',
-                  hint: 'Show signature graphic when letterhead is OFF',
-                },
-                {
-                  key: 'doctorNameOnPlain' as const,
-                  checked: draft.doctorNameOnPlain ?? false,
-                  label: 'Doctor Name on Plain Print',
-                  hint: 'Show title & designation when letterhead is OFF',
-                },
-              ].map((item) => (
-                <label
-                  key={item.key}
-                  className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                    item.checked
-                      ? 'border-blue-300 bg-blue-50/50'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={item.checked}
-                    onChange={(e) => updateField(item.key, e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-blue-600"
-                  />
-                  <div>
-                    <div className="text-xs font-semibold text-slate-800">{item.label}</div>
-                    <div className="text-[11px] text-slate-500">{item.hint}</div>
-                  </div>
-                </label>
-              ))}
+            <div className="grid grid-cols-2 gap-3">
+              <NumericMmInput
+                label="Blank Paper Top (mm)"
+                value={draft.marginTopMm ?? 8}
+                min={4}
+                max={20}
+                onCommit={(v) => updateField('marginTopMm', v)}
+              />
+              <NumericMmInput
+                label="Blank Paper Bottom (mm)"
+                value={draft.marginBottomMm ?? 10}
+                min={4}
+                max={24}
+                onCommit={(v) => updateField('marginBottomMm', v)}
+              />
             </div>
           </div>
 
-          {/* Expandable Advanced Typography, Blank Paper Margins & Report Options */}
-          <details className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-            <summary className="text-sm font-bold text-slate-900 cursor-pointer select-none">
-              {'Typography & abnormal values, Blank Margins & Report Defaults'}
-            </summary>
-            <div className="pt-4 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Report Font</label>
-                  <select
-                    value={draft.fontFamily || 'Arial'}
-                    onChange={(e) => updateField('fontFamily', e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
-                  >
-                    {INVOICE_FONT_OPTIONS.map((f) => (
-                      <option key={f} value={f}>{f}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Font size (px)</label>
-                  <select
-                    value={fontPx}
-                    onChange={(e) => updateField('fontSizePx', Number(e.target.value))}
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
-                  >
-                    <option value={0}>Default (pt)</option>
-                    {FONT_SIZE_OPTIONS.map((sz) => (
-                      <option key={sz} value={sz}>{sz}px</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Line spacing</label>
-                  <select
-                    value={lineSpacing}
-                    onChange={(e) => updateField('lineSpacing', Number(e.target.value))}
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
-                  >
-                    {LINE_SPACING_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Default Layout</label>
-                  <select
-                    value={draft.printLayoutDefault ?? 'separate'}
-                    onChange={(e) =>
-                      updateField('printLayoutDefault', e.target.value as LabSettings['printLayoutDefault'])
-                    }
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
-                  >
-                    <option value="separate">Separate Pages</option>
-                    <option value="back_to_back">Back-to-back</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Abnormal emphasis</label>
-                  <select
-                    value={abStyle}
-                    onChange={(e) => updateField('abnormalValueStyle', e.target.value as AbnormalValueStyle)}
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
-                  >
-                    <option value="bold">Bold</option>
-                    <option value="bold-underline">Bold &amp; Underline</option>
-                    <option value="underline">Underline</option>
-                    <option value="none">Normal</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">High/Low indicator</label>
-                  <select
-                    value={abSymbol}
-                    onChange={(e) => updateField('abnormalSymbolStyle', e.target.value as AbnormalSymbolStyle)}
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
-                  >
-                    <option value="off">Off</option>
-                    <option value="arrows">Arrows (↑ / ↓)</option>
-                    <option value="letters">Letters (H / L)</option>
-                    <option value="triangles">Triangles (▲ / ▼)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Abnormal color</label>
-                  <select
-                    value={abColor}
-                    onChange={(e) => updateField('abnormalColorScheme', e.target.value as AbnormalColorScheme)}
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
-                  >
-                    <option value="red">Red</option>
-                    <option value="red-blue">Red (High) / Blue (Low)</option>
-                    <option value="red-green">Red / Green</option>
-                    <option value="off">Black only</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs flex items-center justify-between">
-                <span className="text-slate-500">Abnormal Sample Render:</span>
-                <span
-                  style={{
-                    color: abnormalSample.color,
-                    fontWeight: abnormalSample.fontWeight,
-                    textDecoration: abnormalSample.textDecoration,
-                  }}
+          {/* Clean link to Invoice / Designed A4 Tab */}
+          <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3.5 flex items-start gap-2.5 text-xs text-blue-900">
+            <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="leading-relaxed">
+                <strong>Signature display, Typography, Abnormal Values, Custom Header &amp; Bottom Lines</strong> are now cleanly organized under the <strong>Invoice</strong> tab (used for your 3rd Designed A4 report print mode).
+              </p>
+              {onSwitchToInvoiceTab && (
+                <button
+                  type="button"
+                  onClick={onSwitchToInvoiceTab}
+                  className="font-bold text-blue-700 hover:underline"
                 >
-                  18.5 {abnormalSample.symbol}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Blank Paper Top (mm)</label>
-                  <input
-                    type="number"
-                    min={4}
-                    max={20}
-                    value={draft.marginTopMm ?? 8}
-                    onChange={(e) =>
-                      updateField('marginTopMm', Math.min(20, Math.max(4, clampMarginMm(Number(e.target.value)))))
-                    }
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Blank Paper Bottom (mm)</label>
-                  <input
-                    type="number"
-                    min={4}
-                    max={24}
-                    value={draft.marginBottomMm ?? 10}
-                    onChange={(e) =>
-                      updateField('marginBottomMm', Math.min(24, Math.max(4, clampMarginMm(Number(e.target.value)))))
-                    }
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
-                  />
-                </div>
-                <div className="sm:col-span-2 flex flex-wrap items-center gap-4 pt-4">
-                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={draft.showDepartmentHeader ?? true}
-                      onChange={(e) => updateField('showDepartmentHeader', e.target.checked)}
-                    />
-                    Department Headings
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={draft.showBarcode ?? true}
-                      onChange={(e) => updateField('showBarcode', e.target.checked)}
-                    />
-                    Patient Barcode
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={draft.showTestMethod ?? true}
-                      onChange={(e) => updateField('showTestMethod', e.target.checked)}
-                    />
-                    Test Method
-                  </label>
-                </div>
-              </div>
+                  Open Invoice &amp; Designed A4 Settings &rarr;
+                </button>
+              )}
             </div>
-          </details>
+          </div>
         </div>
 
-        {/* Right Live Preview (Video 08: 100% sharp letterhead + solid gray Content box) */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 shadow-sm sticky top-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Right Large Scaled Live Preview (7 cols) */}
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 shadow-sm sticky top-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Live Preview</h3>
-              <p className="text-[11px] text-slate-500">Header {headerCm.toFixed(1)}cm • Footer {footerCm.toFixed(1)}cm</p>
+              <p className="text-[11px] text-slate-500">
+                {previewPaper === 'letterhead'
+                  ? `Lab Letterhead • Header ${headerCm.toFixed(1)}cm • Footer ${footerCm.toFixed(1)}cm • Side ${sideMm}mm`
+                  : previewPaper === 'invoice'
+                    ? 'Invoice (Designed A4) • Custom header, signatures & bottom lines'
+                    : `No Letterhead (Blank) • Top ${draft.marginTopMm ?? 8}mm • Bottom ${draft.marginBottomMm ?? 10}mm`}
+              </p>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setPreviewMode('box')}
-                  className={`px-2 py-1 rounded ${previewMode === 'box' ? 'bg-blue-600 text-white font-semibold' : 'text-slate-600'}`}
+                  className={`px-2.5 py-1 rounded ${previewMode === 'box' ? 'bg-blue-600 text-white font-semibold' : 'text-slate-600'}`}
                 >
                   Zones
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewMode('sheet')}
-                  className={`px-2 py-1 rounded ${previewMode === 'sheet' ? 'bg-blue-600 text-white font-semibold' : 'text-slate-600'}`}
+                  className={`px-2.5 py-1 rounded ${previewMode === 'sheet' ? 'bg-blue-600 text-white font-semibold' : 'text-slate-600'}`}
                 >
                   Full Report
                 </button>
@@ -514,83 +396,91 @@ export default function PrintPageSetupTab({
                 <button
                   type="button"
                   onClick={() => setPreviewPaper('letterhead')}
-                  className={`px-2 py-1 rounded ${previewPaper === 'letterhead' ? 'bg-slate-900 text-white font-semibold' : 'text-slate-600'}`}
+                  className={`px-2.5 py-1 rounded ${previewPaper === 'letterhead' ? 'bg-slate-900 text-white font-semibold' : 'text-slate-600'}`}
                 >
                   Letterhead
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewPaper('plain')}
-                  className={`px-2 py-1 rounded ${previewPaper === 'plain' ? 'bg-slate-900 text-white font-semibold' : 'text-slate-600'}`}
+                  className={`px-2.5 py-1 rounded ${previewPaper === 'plain' ? 'bg-slate-900 text-white font-semibold' : 'text-slate-600'}`}
                 >
                   Plain
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewPaper('invoice')}
+                  className={`px-2.5 py-1 rounded ${previewPaper === 'invoice' ? 'bg-slate-900 text-white font-semibold' : 'text-slate-600'}`}
+                >
+                  Invoice
                 </button>
               </div>
             </div>
           </div>
 
           {previewMode === 'box' ? (
-            <div
-              className="relative w-full mx-auto bg-white border border-slate-300 shadow-inner rounded-lg overflow-hidden"
-              style={{ aspectRatio: `${pageWidthMm} / ${pageHeightMm}`, maxWidth: '370px' }}
-            >
-              {previewPaper === 'letterhead' && fullPageUrl && (
-                <img
-                  src={fullPageUrl}
-                  alt="Letterhead template"
-                  className="absolute inset-0 w-full h-full object-fill pointer-events-none"
-                />
-              )}
-
-              {previewPaper === 'letterhead' && topPct > 0 && (
-                <div
-                  className="absolute top-0 left-0 right-0 flex items-center justify-center border-b border-dashed border-rose-400/80 pointer-events-none"
-                  style={{ height: `${topPct}%` }}
-                >
-                  <span className="px-2 py-0.5 rounded bg-white/85 text-[10px] font-bold text-rose-600 shadow-sm">
-                    Header ({headerCm.toFixed(1)} cm)
-                  </span>
-                </div>
-              )}
-
+            <div className="w-full rounded-xl border border-slate-300 bg-slate-200/70 p-4 flex justify-center">
               <div
-                className="absolute bg-slate-200/95 border border-slate-400/90 flex flex-col items-center justify-center text-center px-3 shadow-sm"
-                style={{
-                  top: `${topPct}%`,
-                  bottom: `${bottomPct}%`,
-                  left: `${leftPct}%`,
-                  right: `${rightPct}%`,
-                }}
+                className="relative w-full bg-white border border-slate-300 shadow-lg rounded-sm overflow-hidden"
+                style={{ aspectRatio: `${pageWidthMm} / ${pageHeightMm}`, maxWidth: '500px' }}
               >
-                <span className="text-xs font-bold text-slate-700">Content</span>
-                <span className="text-[10px] text-slate-500 mt-0.5">
-                  Side {sideMm}mm • {draft.paperSize || 'A4'}
-                </span>
-              </div>
+                {previewPaper === 'letterhead' && fullPageUrl && (
+                  <img
+                    src={fullPageUrl}
+                    alt="Letterhead template"
+                    className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+                  />
+                )}
 
-              {previewPaper === 'letterhead' && bottomPct > 0 && (
+                {previewPaper !== 'plain' && topPct > 0 && (
+                  <div
+                    className="absolute top-0 left-0 right-0 flex items-center justify-center border-b border-dashed border-rose-400/80 pointer-events-none bg-rose-50/30"
+                    style={{ height: `${topPct}%` }}
+                  >
+                    <span className="px-2 py-0.5 rounded bg-white/90 text-[10px] font-bold text-rose-600 shadow-sm">
+                      {previewPaper === 'letterhead' ? `Header (${headerCm.toFixed(1)} cm)` : 'Designed Header'}
+                    </span>
+                  </div>
+                )}
+
                 <div
-                  className="absolute bottom-0 left-0 right-0 flex items-center justify-center border-t border-dashed border-rose-400/80 pointer-events-none"
-                  style={{ height: `${bottomPct}%` }}
+                  className="absolute bg-slate-200/90 border border-slate-400/90 flex flex-col items-center justify-center text-center px-3 shadow-sm"
+                  style={{
+                    top: `${topPct}%`,
+                    bottom: `${bottomPct}%`,
+                    left: `${leftPct}%`,
+                    right: `${rightPct}%`,
+                  }}
                 >
-                  <span className="px-2 py-0.5 rounded bg-white/85 text-[10px] font-bold text-rose-600 shadow-sm">
-                    Footer ({footerCm.toFixed(1)} cm)
+                  <span className="text-sm font-bold text-slate-700">Content Area</span>
+                  <span className="text-[11px] text-slate-500 mt-0.5">
+                    Side {sideMm}mm • {draft.paperSize || 'A4'} ({pageWidthMm}×{pageHeightMm}mm)
                   </span>
                 </div>
-              )}
+
+                {previewPaper !== 'plain' && bottomPct > 0 && (
+                  <div
+                    className="absolute bottom-0 left-0 right-0 flex items-center justify-center border-t border-dashed border-rose-400/80 pointer-events-none bg-rose-50/30"
+                    style={{ height: `${bottomPct}%` }}
+                  >
+                    <span className="px-2 py-0.5 rounded bg-white/90 text-[10px] font-bold text-rose-600 shadow-sm">
+                      {previewPaper === 'letterhead' ? `Footer (${footerCm.toFixed(1)} cm)` : 'Designed Footer'}
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
-            <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-100 h-[470px]">
-              <iframe
-                title="Page Setup Live Preview"
-                srcDoc={liveSheetHtml}
-                className="w-full h-full border-0 bg-white"
-              />
-            </div>
+            <ScaledA4Frame
+              html={liveSheetHtml}
+              pageWidthMm={pageWidthMm}
+              pageHeightMm={pageHeightMm}
+              title="Page Setup Live Preview"
+            />
           )}
 
           <p className="text-[11px] text-slate-500 text-center">
-            Preview shows how your page will appear when printed. Adjust dimensions to fit your letterhead design.
+            True {draft.paperSize || 'A4'} scaled sheet preview — switch between Zones and Full Report to verify exact print placement.
           </p>
         </div>
       </div>

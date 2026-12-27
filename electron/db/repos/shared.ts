@@ -130,7 +130,8 @@ export const BACKUP_TABLES = [
 ] as const;
 
 export function generateReportToken(): string {
-  return randomBytes(18).toString('base64url');
+  // 9 random bytes -> 12 URL-safe base64url characters (72 bits entropy; non-enumerable)
+  return randomBytes(9).toString('base64url');
 }
 
 export function recordRecentHistory(

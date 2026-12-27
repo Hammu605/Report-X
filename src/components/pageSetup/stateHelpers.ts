@@ -64,35 +64,46 @@ export function parseSignatoriesState(settings: LabSettings): PageSetupSignatory
   return initial;
 }
 
+function parseLineItems(rawList: unknown): InvoiceHeaderLine[] {
+  if (!Array.isArray(rawList)) return [];
+  return rawList.map((l: Record<string, unknown>) => ({
+    text: String(l?.text ?? ''),
+    fontSizePx: Math.min(72, Math.max(8, Number(l?.fontSizePx) || 14)),
+    fontFamily: l?.fontFamily ? String(l.fontFamily) : 'Arial',
+    bold: Boolean(l?.bold),
+    italic: Boolean(l?.italic),
+    underline: Boolean(l?.underline),
+    align: (l?.align === 'center' || l?.align === 'right' ? l.align : 'left') as 'left' | 'center' | 'right',
+    color: String(l?.color ?? '#0f172a'),
+  }));
+}
+
 export function parseInvoiceState(settings: LabSettings): InvoiceHeaderConfig {
   try {
     const raw = settings.invoiceHeaderJson ? JSON.parse(settings.invoiceHeaderJson) : null;
     if (
       raw &&
       typeof raw === 'object' &&
-      (raw.logoImageDataUrl || raw.logoDataUrl || Array.isArray(raw.headerTexts))
+      (raw.logoImageDataUrl ||
+        raw.logoDataUrl ||
+        Array.isArray(raw.headerTexts) ||
+        Array.isArray(raw.footerTexts))
     ) {
       const rawHeight =
         raw.headerHeightCm ?? (Number.isFinite(Number(raw.headerHeightPx)) ? Number(raw.headerHeightPx) / 37.8 : 2.6);
       const rawPad =
         raw.headerPaddingMm ?? (Number.isFinite(Number(raw.innerMarginPx)) ? Number(raw.innerMarginPx) / 3.78 : 4);
+      const rawFooterH = raw.footerHeightCm ?? 1.6;
+      const rawFooterPad = raw.footerPaddingMm ?? 3;
       return {
         logoImageDataUrl: String(raw.logoImageDataUrl ?? raw.logoDataUrl ?? ''),
         logoSide: raw.logoSide === 'right' ? 'right' : 'left',
         headerHeightCm: Math.min(8, Math.max(1, Number(rawHeight) || 2.6)),
         headerPaddingMm: Math.min(25, Math.max(0, Number(rawPad) || 4)),
-        headerTexts: Array.isArray(raw.headerTexts)
-          ? raw.headerTexts.map((l: Record<string, unknown>) => ({
-              text: String(l?.text ?? ''),
-              fontSizePx: Math.min(72, Math.max(8, Number(l?.fontSizePx) || 14)),
-              fontFamily: l?.fontFamily ? String(l.fontFamily) : 'Arial',
-              bold: Boolean(l?.bold),
-              italic: Boolean(l?.italic),
-              underline: Boolean(l?.underline),
-              align: (l?.align === 'center' || l?.align === 'right' ? l.align : 'left') as 'left' | 'center' | 'right',
-              color: String(l?.color ?? '#0f172a'),
-            }))
-          : [],
+        headerTexts: parseLineItems(raw.headerTexts),
+        footerHeightCm: Math.min(8, Math.max(0.5, Number(rawFooterH) || 1.6)),
+        footerPaddingMm: Math.min(25, Math.max(0, Number(rawFooterPad) || 3)),
+        footerTexts: parseLineItems(raw.footerTexts),
       };
     }
   } catch {
@@ -108,6 +119,11 @@ export function parseInvoiceState(settings: LabSettings): InvoiceHeaderConfig {
       { ...DEFAULT_INVOICE_LINE(settings.address || ''), fontSizePx: 11, bold: false, color: '#475569' },
       { ...DEFAULT_INVOICE_LINE(settings.phones ? `Ph: ${settings.phones}` : ''), fontSizePx: 11, bold: false, color: '#475569' },
     ].filter((l) => l.text.trim().length > 0),
+    footerHeightCm: 1.6,
+    footerPaddingMm: 3,
+    footerTexts: settings.footerText
+      ? [{ ...DEFAULT_INVOICE_LINE(settings.footerText), fontSizePx: 10, bold: false, align: 'center', color: '#475569' }]
+      : [],
   };
 }
 

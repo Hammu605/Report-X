@@ -312,9 +312,11 @@ describe('v1.2 print templates and Reportify Pro Page Setup parity', () => {
     expect(pageSetupSource).toContain('Header height');
     expect(pageSetupSource).toContain('Footer height');
     expect(pageSetupSource).toContain('Side padding');
-    expect(pageSetupSource).toContain('Signature display');
-    expect(pageSetupSource).toContain('Typography & abnormal values');
     expect(pageSetupSource).toContain('Setup status');
+    const invoiceTabSource = fs.readFileSync(path.resolve(__dirname, '../src/components/pageSetup/InvoiceTab.tsx'), 'utf8');
+    expect(invoiceTabSource).toContain('Signature display');
+    expect(invoiceTabSource).toContain('Typography &amp; abnormal values');
+    expect(invoiceTabSource).toContain('Bottom Lines / Footer Text Items');
     expect(pageSetupSource).not.toContain('Accent Color');
     expect(pageSetupSource).not.toContain('Classic Split');
   });

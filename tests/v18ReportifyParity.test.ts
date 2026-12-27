@@ -795,4 +795,119 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
       store.close();
     }
   });
+
+  it('v1.8.7: supports 3-mode Print Preview with Invoice (Designed) bottom lines, editable buffered margins, short 12-char tokens & complete website', async () => {
+    const root = path.resolve(__dirname, '..');
+    const store = await SqliteStore.open(':memory:', os.tmpdir());
+    try {
+      const repo = new LabRepository(store);
+      const grp = repo.listTestGroups()[0];
+      const visit = repo.registerVisit({
+        patient: { title: 'Mr.', fullName: 'Designed Test', age: 30, ageUnit: 'Years', gender: 'Male', mobile: '9876543210' },
+        items: [{ kind: 'group', id: grp.id, itemDiscount: 0 }],
+        visitDiscount: 0,
+        payments: [],
+        partnerPriceApplied: false,
+      });
+      const detail = repo.getPatientDetail(visit.id);
+      expect(detail.reportToken).toMatch(/^[A-Za-z0-9_-]{12}$/);
+
+      const settings = makeBaseSettings({
+        fullPageImageDataUrl: 'data:image/png;base64,PREPRINTED_PHOTO',
+        signatureOnLetterhead: true,
+        doctorNameOnLetterhead: true,
+        signatoriesJson: JSON.stringify([
+          { signatureImageDataUrl: 'data:image/png;base64,DOC_SIG', title: 'Dr. Harman', subTitle: 'MD Path' },
+          { signatureImageDataUrl: '', title: 'D.M.L.T.', subTitle: 'Tech', hideOnLetterhead: true },
+        ]),
+        invoiceHeaderJson: JSON.stringify({
+          logoImageDataUrl: 'data:image/png;base64,DESIGNED_LOGO',
+          logoSide: 'left',
+          headerHeightCm: 2.6,
+          headerPaddingMm: 4,
+          headerTexts: [{ text: 'HARMAN DIAGNOSTICS', fontSizePx: 20, bold: true, italic: false, underline: false, align: 'left', color: '#1e4fc2' }],
+          footerHeightCm: 1.8,
+          footerPaddingMm: 3,
+          footerTexts: [{ text: 'Subject to Tohana Jurisdiction • 24x7 Lab', fontSizePx: 10, bold: true, italic: false, underline: false, align: 'center', color: '#0f172a' }],
+        }),
+      });
+
+      // Designed A4 report omits pre-printed photo, renders custom header + bottom lines + ALL signatories (including hideOnLetterhead!)
+      const designedHtml = buildReportPrintHtml(detail, settings, {
+        letterhead: true,
+        letterheadMode: 'designed',
+        showSignature: true,
+        layout: 'back_to_back',
+      });
+      expect(designedHtml).toContain('rx-designed-header');
+      expect(designedHtml).toContain('rx-designed-footer');
+      expect(designedHtml).toContain('HARMAN DIAGNOSTICS');
+      expect(designedHtml).toContain('Subject to Tohana Jurisdiction');
+      expect(designedHtml).toContain('DESIGNED_LOGO');
+      expect(designedHtml).not.toContain('PREPRINTED_PHOTO');
+      expect(designedHtml).toContain('Dr. Harman');
+      expect(designedHtml).toContain('D.M.L.T.');
+
+      // QR portal report honors letterheadMode: 'designed'
+      const qrDesigned = buildQrPortalReportHtml(detail, settings, {
+        letterhead: true,
+        letterheadMode: 'designed',
+        showSignature: true,
+      });
+      expect(qrDesigned).toContain('rx-designed-header');
+      expect(qrDesigned).toContain('Subject to Tohana Jurisdiction');
+
+      // Custom bottom lines render on A4, A5, 80mm, 58mm receipts
+      for (const fmt of ['a4', 'a5', '80mm', '58mm'] as const) {
+        expect(buildReceiptPrintHtml(detail, settings, fmt)).toContain('Subject to Tohana Jurisdiction');
+      }
+
+      // PrintPreviewModal 3-mode dropdown, hidden signature toggle on Lab Letterhead, Share buttons
+      const previewSrc = fs.readFileSync(path.join(root, 'src/components/PrintPreviewModal.tsx'), 'utf8');
+      expect(previewSrc).toContain('<option value="lab">Lab Letterhead</option>');
+      expect(previewSrc).toContain('<option value="plain">No Letterhead</option>');
+      expect(previewSrc).toContain('<option value="designed">Invoice (Designed)</option>');
+      expect(previewSrc).toContain("letterheadMode !== 'lab'");
+      expect(previewSrc).toContain('Copy Link');
+      expect(previewSrc).toContain('handleShareWhatsApp');
+
+      // PrintPageSetupTab uses buffered NumericMmInput + ScaledA4Frame + clean separation from InvoiceTab
+      const tabSrc = fs.readFileSync(path.join(root, 'src/components/pageSetup/PrintPageSetupTab.tsx'), 'utf8');
+      expect(tabSrc).toContain('function NumericMmInput');
+      expect(tabSrc).toContain('ScaledA4Frame');
+      expect(tabSrc).not.toContain('signatureOnLetterhead');
+
+      // Short token regex + accountDeletionRequests Firestore rule
+      const rulesSrc = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
+      expect(rulesSrc).toContain("^[A-Za-z0-9_-]{10,64}$");
+      expect(rulesSrc).toContain('match /accountDeletionRequests/{uid}');
+      expect(rulesSrc).toContain('verifiedViaPassword == true');
+
+      // Complete Report-X Homepage, Auth bridge + T&C registration + Legal pages
+      const indexHtml = fs.readFileSync(path.join(root, 'firebase-hosting/index.html'), 'utf8');
+      expect(indexHtml).toContain('+91 75298 36605');
+      expect(indexHtml).toContain('harman56605@gmail.com');
+      expect(indexHtml).toContain('accounts:signInWithPassword');
+      expect(indexHtml).toContain('accountDeletionRequests');
+      expect(indexHtml).toContain('Training');
+      expect(indexHtml).toContain('/partner');
+      expect(indexHtml).toContain('/legal#terms');
+      expect(indexHtml).toContain('^[A-Za-z0-9_-]{10,64}$');
+
+      const authHtml = fs.readFileSync(path.join(root, 'firebase-hosting/auth.html'), 'utf8');
+      expect(authHtml).toContain('http://127.0.0.1:');
+      expect(authHtml).toContain('I accept the');
+      expect(authHtml).toContain('Terms and Conditions');
+      expect(authHtml).toContain('Privacy Policy');
+      expect(authHtml).toContain('releases/latest');
+
+      const legalHtml = fs.readFileSync(path.join(root, 'firebase-hosting/legal.html'), 'utf8');
+      expect(legalHtml).toContain('Terms &amp; Conditions');
+      expect(legalHtml).toContain('Privacy Policy');
+      expect(legalHtml).toContain('Refund Policy');
+      expect(legalHtml).toContain('+91 75298 36605');
+    } finally {
+      store.close();
+    }
+  });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Printer, RotateCcw, Save, Undo2 } from 'lucide-react';
 import InvoiceTab from '../components/pageSetup/InvoiceTab';
-import PrintPageSetupTab from '../components/pageSetup/PrintPageSetupTab';
+import PrintPageSetupTab, { type PreviewPaperMode } from '../components/pageSetup/PrintPageSetupTab';
 import SignatureTab from '../components/pageSetup/SignatureTab';
 import { parseInvoiceState, parseSignatoriesState } from '../components/pageSetup/stateHelpers';
 import WatermarkTab from '../components/pageSetup/WatermarkTab';
@@ -35,8 +35,8 @@ export default function PageSetupPage({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
-  const [previewMode, setPreviewMode] = useState<'box' | 'sheet'>('box');
-  const [previewPaper, setPreviewPaper] = useState<'letterhead' | 'plain'>('letterhead');
+  const [previewMode, setPreviewMode] = useState<'box' | 'sheet'>('sheet');
+  const [previewPaper, setPreviewPaper] = useState<PreviewPaperMode>('letterhead');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -114,13 +114,34 @@ export default function PageSetupPage({
 
   const liveSheetHtml = useMemo(() => {
     if (!draft) return '';
+    if (previewPaper === 'invoice') {
+      return buildReportPrintHtml(getSamplePreviewVisit(false), draft, {
+        letterhead: true,
+        letterheadMode: 'designed',
+        showSignature: draft.showSignatureDefault,
+        showWatermark: true,
+        layout: 'back_to_back',
+      });
+    }
     return buildReportPrintHtml(getSamplePreviewVisit(false), draft, {
       letterhead: previewPaper === 'letterhead',
-      showSignature: true,
+      letterheadMode: previewPaper === 'letterhead' ? 'lab' : 'plain',
+      showSignature: false,
       showWatermark: true,
       layout: 'back_to_back',
     });
   }, [draft, previewPaper]);
+
+  const designedReportHtml = useMemo(() => {
+    if (!draft) return '';
+    return buildReportPrintHtml(getSamplePreviewVisit(false), draft, {
+      letterhead: true,
+      letterheadMode: 'designed',
+      showSignature: true,
+      showWatermark: true,
+      layout: 'back_to_back',
+    });
+  }, [draft]);
 
   if (!draft) {
     return <div className="p-8 text-sm text-slate-500">Loading Page Setup...</div>;
@@ -289,6 +310,7 @@ export default function PageSetupPage({
           setPreviewMode={setPreviewMode}
           liveSheetHtml={liveSheetHtml}
           updateField={updateField}
+          onSwitchToInvoiceTab={() => setActiveTab('invoice')}
           onError={setError}
           onSave={handleSave}
           onPersistPatch={persistPatchImmediately}
@@ -310,6 +332,10 @@ export default function PageSetupPage({
         <InvoiceTab
           invoiceCfg={invoiceCfg}
           setInvoiceCfg={setInvoiceCfg}
+          draft={draft}
+          updateField={updateField}
+          designedReportHtml={designedReportHtml}
+          onSwitchToSignatureTab={() => setActiveTab('signature')}
           onError={setError}
           onSave={handleSave}
           onPersistPatch={persistPatchImmediately}

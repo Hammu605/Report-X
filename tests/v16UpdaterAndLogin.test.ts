@@ -226,10 +226,10 @@ describe('v1.6 Blank-Screen ContextBridge Proxy Fix, Hardened Auto-Updater & Mul
       });
 
       const oldToken = visit.reportToken!;
-      expect(oldToken).toMatch(/^[A-Za-z0-9_-]{24,64}$/);
+      expect(oldToken).toMatch(/^[A-Za-z0-9_-]{10,64}$/);
 
       const newToken = repo.rotateVisitReportToken(visit.id);
-      expect(newToken).toMatch(/^[A-Za-z0-9_-]{24,64}$/);
+      expect(newToken).toMatch(/^[A-Za-z0-9_-]{10,64}$/);
       expect(newToken).not.toBe(oldToken);
 
       const refreshed = repo.getPatientDetail(visit.id);

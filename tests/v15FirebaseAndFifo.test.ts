@@ -110,7 +110,7 @@ describe('v1.5 Referred By Max-10 FIFO, Scannable QR Token & Multi-PC Cloud Sync
 
       expect(visit.refererName).toBe(`Dr. Referer ${i}`);
       expect(visit.reportToken).toBeTruthy();
-      expect(visit.reportToken!.length).toBeGreaterThanOrEqual(20);
+      expect(visit.reportToken!.length).toBe(12);
 
       repo.markSamplesCollected([visit.visitTests[0].id], undefined, `Collector ${i}`);
       repo.saveVisitResults(
@@ -171,12 +171,12 @@ describe('v1.5 Referred By Max-10 FIFO, Scannable QR Token & Multi-PC Cloud Sync
     });
 
     expect(html).toContain('<svg');
-    expect(visit.reportToken).toMatch(/^[A-Za-z0-9_-]{24,}$/);
+    expect(visit.reportToken).toMatch(/^[A-Za-z0-9_-]{12}$/);
     expect(QR_PORTAL_BASE_URL).toBe('https://report-x-lab.web.app');
 
-    // Verify Version 4-L QR encodes all 56+ bytes (zero silent truncation!) and respects quiet=4 (41x41 viewBox)
+    // Verify short 12-char token keeps QR URL compact (44 bytes vs 56+) and encodes faithfully inside 41x41 Version 4-L SVG
     const fullUrl = `${QR_PORTAL_BASE_URL}/?t=${visit.reportToken}`;
-    expect(fullUrl.length).toBeGreaterThanOrEqual(56);
+    expect(fullUrl.length).toBe(44);
     const qrSvg = renderQrSvg(fullUrl, 82);
     expect(qrSvg).toContain('viewBox="0 0 41 41"');
     expect(decodeQrV4LPayloadFromSvg(qrSvg)).toBe(fullUrl);

@@ -391,7 +391,7 @@ export default function PatientDetailPage({
             <button
               onClick={async () => {
                 setError(null);
-                if (!detail.reportToken || detail.reportToken.length < 20) {
+                if (!detail.reportToken || detail.reportToken.length < 10) {
                   setError('QR report token missing — reopen or re-register visit to generate a token.');
                   return;
                 }

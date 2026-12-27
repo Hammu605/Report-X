@@ -601,7 +601,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.6' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.7' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
       const hasAnyDirtyPayload =
         Boolean(dirty.settings) ||
@@ -657,7 +657,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
           async () => {
             await setDoc(doc(db, 'users', uid, 'visits', v.id), visitPayload);
             if (v.deletedAt) {
-              if (v.reportToken && /^[A-Za-z0-9_-]{24,64}$/.test(v.reportToken)) {
+              if (v.reportToken && /^[A-Za-z0-9_-]{10,64}$/.test(v.reportToken)) {
                 try {
                   const pubRef = doc(db, 'publicReports', v.reportToken);
                   const existing = await getDoc(pubRef);
@@ -672,7 +672,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
             }
 
             let targetToken = v.reportToken;
-            if (!targetToken || !/^[A-Za-z0-9_-]{24,64}$/.test(targetToken)) {
+            if (!targetToken || !/^[A-Za-z0-9_-]{10,64}$/.test(targetToken)) {
               targetToken = await labApi.rotateVisitReportToken(v.id);
               await setDoc(doc(db, 'users', uid, 'visits', v.id), {
                 ...visitPayload,
@@ -761,7 +761,7 @@ async function publishVisitPublicReportInternal(
   preloadedDetail?: import('../shared/types').VisitDetail,
 ): Promise<void> {
   const detail = preloadedDetail ?? (await labApi.getPatientDetail(visitId));
-  if (!detail.reportToken || detail.reportToken.length < 20) return;
+  if (!detail.reportToken || detail.reportToken.length < 10) return;
 
   let printableHtml = buildQrPortalReportHtml(detail, settings, previewOverrides);
   if (utf8ByteLength(printableHtml) > FIRESTORE_SAFE_DOC_BYTES - 20_000) {
@@ -811,7 +811,7 @@ export async function publishVisitQrReportFromPreview(
   const uid = services.auth.currentUser.uid;
 
   let detail = preloadedDetail ?? (await labApi.getPatientDetail(visitId));
-  if (!detail.reportToken || !/^[A-Za-z0-9_-]{24,64}$/.test(detail.reportToken)) {
+  if (!detail.reportToken || !/^[A-Za-z0-9_-]{10,64}$/.test(detail.reportToken)) {
     const token = await labApi.rotateVisitReportToken(visitId);
     detail = { ...detail, reportToken: token };
   }
@@ -846,7 +846,7 @@ export async function publishSingleVisitQrReport(visitId: string): Promise<boole
   const uid = auth.currentUser.uid;
   const settings = await labApi.getSettings();
   const detail = await labApi.getPatientDetail(visitId);
-  if (!detail.reportToken || !/^[A-Za-z0-9_-]{24,64}$/.test(detail.reportToken)) {
+  if (!detail.reportToken || !/^[A-Za-z0-9_-]{10,64}$/.test(detail.reportToken)) {
     await labApi.rotateVisitReportToken(visitId);
   }
   try {

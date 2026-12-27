@@ -1,104 +1,159 @@
-import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
-  ArrowDown,
-  ArrowUp,
-  Bold,
-  ImagePlus,
-  Italic,
-  Plus,
-  RefreshCw,
-  Save,
-  Trash2,
-  Type,
-  Underline,
-} from 'lucide-react';
+import { useState } from 'react';
+import { FileText, ImagePlus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { labApi } from '../../lib/api';
-import type { InvoiceHeaderConfig, InvoiceHeaderLine } from '../../shared/types';
+import { formatAbnormalDisplay } from '../../shared/calculations';
+import type {
+  AbnormalColorScheme,
+  AbnormalSymbolStyle,
+  AbnormalValueStyle,
+  InvoiceHeaderConfig,
+  InvoiceHeaderLine,
+  LabSettings,
+} from '../../shared/types';
+import RichLineItemsEditor from './RichLineItemsEditor';
+import ScaledA4Frame from './ScaledA4Frame';
 import {
   DEFAULT_INVOICE_LINE,
+  FONT_SIZE_OPTIONS,
   INVOICE_FONT_OPTIONS,
-  INVOICE_FONT_SIZE_OPTIONS,
   INVOICE_HEIGHT_CM_OPTIONS,
   INVOICE_MARGIN_MM_OPTIONS,
+  LINE_SPACING_OPTIONS,
 } from './stateHelpers';
 
 interface InvoiceTabProps {
   invoiceCfg: InvoiceHeaderConfig;
   setInvoiceCfg: (next: InvoiceHeaderConfig) => void;
+  draft: LabSettings;
+  updateField: <K extends keyof LabSettings>(key: K, val: LabSettings[K]) => void;
+  designedReportHtml?: string;
+  onSwitchToSignatureTab?: () => void;
   onError: (msg: string | null) => void;
   onSave?: () => Promise<void> | void;
-  onPersistPatch?: (patch: Partial<import('../../shared/types').LabSettings>, toastMsg: string) => Promise<void>;
+  onPersistPatch?: (patch: Partial<LabSettings>, toastMsg: string) => Promise<void>;
   saving?: boolean;
 }
 
-const COLOR_CHIPS = ['#0f172a', '#1e4fc2', '#dc2626', '#0f766e', '#7c3aed', '#475569'] as const;
+const FOOTER_HEIGHT_OPTIONS = [0.5, 1, 1.2, 1.5, 2, 2.5, 3, 4] as const;
 
 export default function InvoiceTab({
   invoiceCfg,
   setInvoiceCfg,
+  draft,
+  updateField,
+  designedReportHtml = '',
+  onSwitchToSignatureTab,
   onError,
   onSave,
   onPersistPatch,
   saving = false,
 }: InvoiceTabProps) {
+  const [previewKind, setPreviewKind] = useState<'header_footer' | 'full_a4'>('full_a4');
+  const footerTexts: InvoiceHeaderLine[] = invoiceCfg.footerTexts ?? [];
+  const footerHeightCm = invoiceCfg.footerHeightCm ?? 1.6;
+  const footerPaddingMm = invoiceCfg.footerPaddingMm ?? 3;
+
+  const fontPx = draft.fontSizePx ?? 10;
+  const lineSpacing = draft.lineSpacing ?? 0;
+  const abStyle = draft.abnormalValueStyle ?? 'bold';
+  const abSymbol = draft.abnormalSymbolStyle ?? 'off';
+  const abColor = draft.abnormalColorScheme ?? 'red';
+  const abnormalSample = formatAbnormalDisplay('high', abStyle, abSymbol, abColor);
+
+  const pageWidthMm = draft.paperSize === 'A5' ? 148 : draft.paperSize === 'Letter' ? 216 : 210;
+  const pageHeightMm = draft.paperSize === 'A5' ? 210 : draft.paperSize === 'Letter' ? 279 : 297;
+
   const handlePickLogo = async () => {
     onError(null);
     const dataUrl = await labApi.pickImageDataUrl();
     if (!dataUrl) return;
     const nextCfg = { ...invoiceCfg, logoImageDataUrl: dataUrl };
     if (onPersistPatch) {
-      await onPersistPatch({ invoiceHeaderJson: JSON.stringify(nextCfg) }, 'Invoice logo saved for all bills & receipts.');
+      await onPersistPatch(
+        { invoiceHeaderJson: JSON.stringify(nextCfg) },
+        'Invoice logo saved for all bills & designed A4 reports.',
+      );
     } else {
       setInvoiceCfg(nextCfg);
     }
   };
 
-  const updateLine = (idx: number, patch: Partial<InvoiceHeaderLine>) => {
+  const handleAddSampleFooter = () => {
     setInvoiceCfg({
       ...invoiceCfg,
-      headerTexts: invoiceCfg.headerTexts.map((line, i) => (i === idx ? { ...line, ...patch } : line)),
+      footerTexts: [
+        {
+          ...DEFAULT_INVOICE_LINE('Reports are for clinical correlation only. Not valid for medico-legal purposes.'),
+          fontSizePx: 10,
+          bold: false,
+          italic: true,
+          align: 'center',
+          color: '#475569',
+        },
+        {
+          ...DEFAULT_INVOICE_LINE('24x7 Sample Collection • Home Collection Available • Subject to Local Jurisdiction'),
+          fontSizePx: 10,
+          bold: true,
+          align: 'center',
+          color: '#0f172a',
+        },
+      ],
     });
   };
 
-  const moveLine = (idx: number, delta: -1 | 1) => {
-    const nextIdx = idx + delta;
-    if (nextIdx < 0 || nextIdx >= invoiceCfg.headerTexts.length) return;
-    const copy = [...invoiceCfg.headerTexts];
-    [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
-    setInvoiceCfg({ ...invoiceCfg, headerTexts: copy });
-  };
-
-  const addLine = () => {
-    setInvoiceCfg({
-      ...invoiceCfg,
-      headerTexts: [...invoiceCfg.headerTexts, DEFAULT_INVOICE_LINE('')],
-    });
-  };
+  const renderStyledLine = (line: InvoiceHeaderLine, idx: number) => (
+    <div
+      key={idx}
+      style={{
+        fontSize: `${line.fontSizePx}px`,
+        fontFamily: line.fontFamily ? `'${line.fontFamily}', Arial, sans-serif` : undefined,
+        fontWeight: line.bold ? 700 : 400,
+        fontStyle: line.italic ? 'italic' : 'normal',
+        textDecoration: line.underline ? 'underline' : 'none',
+        textAlign: line.align,
+        color: line.color,
+        lineHeight: 1.28,
+      }}
+    >
+      {line.text || '\u00A0'}
+    </div>
+  );
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto">
-      {/* Header Configuration */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+    <div className="space-y-5 max-w-6xl mx-auto">
+      {/* Top Banner */}
+      <div className="bg-white border border-slate-200 rounded-xl px-5 py-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center">
+            <FileText className="w-5 h-5" />
+          </div>
           <div>
-            <h2 className="text-base font-bold text-slate-900">Header Configuration</h2>
+            <h2 className="text-base font-bold text-slate-900">Invoice &amp; Designed A4 Report Page</h2>
             <p className="text-xs text-slate-500">
-              Configure your receipt / bill header height, margin, logo placement, and rich text lines
+              Design your complete A4 page (Header, Bottom Lines, Signatures, Typography &amp; Abnormal Values) — used on Bills AND as the 3rd Report Print mode!
             </p>
           </div>
-          {onSave && (
-            <button
-              type="button"
-              onClick={onSave}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm"
-            >
-              {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-              Save Invoice Settings
-            </button>
-          )}
+        </div>
+        {onSave && (
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm"
+          >
+            {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            Save Invoice Settings
+          </button>
+        )}
+      </div>
+
+      {/* Header Configuration */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <div className="pb-2 border-b border-slate-100">
+          <h3 className="text-sm font-bold text-slate-900">Header Configuration</h3>
+          <p className="text-xs text-slate-500">
+            Configure top logo, height, and margin for bills and designed A4 reports
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
@@ -206,249 +261,377 @@ export default function InvoiceTab({
       </div>
 
       {/* Header Text Items */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
+      <RichLineItemsEditor
+        title="Header Text Items"
+        subtitle="Add custom lab title, tagline, address, or phone rows with font, size, color, and alignment"
+        lines={invoiceCfg.headerTexts}
+        placeholderPrefix="Header line"
+        emptyLabel="No invoice header text items configured"
+        addButtonLabel="Add Text Item"
+        onChange={(headerTexts) => setInvoiceCfg({ ...invoiceCfg, headerTexts })}
+      />
+
+      {/* Bottom Lines / Footer Configuration */}
+      <div className="space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Header Text Items</h3>
-            <p className="text-xs text-slate-500">
-              Add custom lab title, tagline, address, or phone rows with font, size, color, and alignment
-            </p>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1.5">Footer / Bottom Area Height</label>
+            <select
+              value={footerHeightCm}
+              onChange={(e) =>
+                setInvoiceCfg({ ...invoiceCfg, footerHeightCm: Number(e.target.value) || 1.6 })
+              }
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+            >
+              {!FOOTER_HEIGHT_OPTIONS.includes(footerHeightCm as never) && (
+                <option value={footerHeightCm}>{footerHeightCm} cm</option>
+              )}
+              {FOOTER_HEIGHT_OPTIONS.map((cm) => (
+                <option key={cm} value={cm}>
+                  {cm} cm
+                </option>
+              ))}
+            </select>
           </div>
-          <button
-            type="button"
-            onClick={addLine}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-700"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Text Item
-          </button>
+          <div>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1.5">Footer / Bottom Padding</label>
+            <select
+              value={footerPaddingMm}
+              onChange={(e) =>
+                setInvoiceCfg({ ...invoiceCfg, footerPaddingMm: Number(e.target.value) || 0 })
+              }
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+            >
+              {!INVOICE_MARGIN_MM_OPTIONS.includes(footerPaddingMm as never) && (
+                <option value={footerPaddingMm}>{footerPaddingMm} mm</option>
+              )}
+              {INVOICE_MARGIN_MM_OPTIONS.map((mm) => (
+                <option key={mm} value={mm}>
+                  {mm} mm
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {invoiceCfg.headerTexts.length === 0 ? (
-          <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 text-center space-y-2.5 bg-slate-50/50">
-            <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
-              <Type className="w-5 h-5" />
-            </div>
-            <div className="text-xs font-medium text-slate-600">No invoice header text items configured</div>
-            <button
-              type="button"
-              onClick={addLine}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Your First Text Item
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {invoiceCfg.headerTexts.map((line, idx) => (
-              <div
-                key={idx}
-                className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/60"
-              >
-                <input
-                  value={line.text}
-                  onChange={(e) => updateLine(idx, { text: e.target.value })}
-                  placeholder={`Header line ${idx + 1}...`}
-                  className="flex-1 min-w-[200px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
-                />
-
-                {/* Alignment segmented toggle */}
-                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
-                  {[
-                    { id: 'left' as const, Icon: AlignLeft },
-                    { id: 'center' as const, Icon: AlignCenter },
-                    { id: 'right' as const, Icon: AlignRight },
-                  ].map(({ id, Icon }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => updateLine(idx, { align: id })}
-                      className={`p-1.5 rounded ${
-                        line.align === id ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                      title={`Align ${id}`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                    </button>
-                  ))}
-                </div>
-
-                {/* Bold / Italic / Underline segmented toggles */}
-                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => updateLine(idx, { bold: !line.bold })}
-                    className={`p-1.5 rounded ${line.bold ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'}`}
-                    title="Bold"
-                  >
-                    <Bold className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateLine(idx, { italic: !line.italic })}
-                    className={`p-1.5 rounded ${line.italic ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'}`}
-                    title="Italic"
-                  >
-                    <Italic className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateLine(idx, { underline: !line.underline })}
-                    className={`p-1.5 rounded ${line.underline ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'}`}
-                    title="Underline"
-                  >
-                    <Underline className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* Color Picker + Quick Swatches */}
-                <div className="flex items-center gap-1">
-                  <input
-                    type="color"
-                    value={line.color}
-                    onChange={(e) => updateLine(idx, { color: e.target.value })}
-                    className="w-7 h-7 rounded-full border border-slate-200 cursor-pointer p-0 bg-white"
-                    title="Text color"
-                  />
-                  {COLOR_CHIPS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => updateLine(idx, { color: c })}
-                      className={`w-3.5 h-3.5 rounded-full border ${
-                        line.color.toLowerCase() === c ? 'ring-2 ring-blue-500 ring-offset-1' : 'border-slate-300'
-                      }`}
-                      style={{ backgroundColor: c }}
-                      title={c}
-                    />
-                  ))}
-                </div>
-
-                {/* Font Family Selector */}
-                <select
-                  value={line.fontFamily || 'Arial'}
-                  onChange={(e) => updateLine(idx, { fontFamily: e.target.value })}
-                  className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
-                  title="Font family"
-                >
-                  {INVOICE_FONT_OPTIONS.map((font) => (
-                    <option key={font} value={font}>
-                      {font}
-                    </option>
-                  ))}
-                </select>
-
-                {/* Font Size Dropdown (up to 72px like Reportify Pro!) */}
-                <select
-                  value={line.fontSizePx}
-                  onChange={(e) => updateLine(idx, { fontSizePx: Number(e.target.value) || 14 })}
-                  className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
-                  title="Font size (px)"
-                >
-                  {!INVOICE_FONT_SIZE_OPTIONS.includes(line.fontSizePx as never) && (
-                    <option value={line.fontSizePx}>{line.fontSizePx}px</option>
-                  )}
-                  {INVOICE_FONT_SIZE_OPTIONS.map((px) => (
-                    <option key={px} value={px}>
-                      {px}px
-                    </option>
-                  ))}
-                </select>
-
-                <div className="flex items-center gap-1 ml-auto">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => moveLine(idx, -1)}
-                    className="p-1.5 rounded border border-slate-200 bg-white text-slate-500 disabled:opacity-35 hover:bg-slate-100"
-                    title="Move up"
-                  >
-                    <ArrowUp className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === invoiceCfg.headerTexts.length - 1}
-                    onClick={() => moveLine(idx, 1)}
-                    className="p-1.5 rounded border border-slate-200 bg-white text-slate-500 disabled:opacity-35 hover:bg-slate-100"
-                    title="Move down"
-                  >
-                    <ArrowDown className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setInvoiceCfg({
-                        ...invoiceCfg,
-                        headerTexts: invoiceCfg.headerTexts.filter((_, i) => i !== idx),
-                      })
-                    }
-                    className="p-1.5 rounded border border-rose-200 bg-white text-rose-600 hover:bg-rose-50"
-                    title="Delete line"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <RichLineItemsEditor
+          title="Bottom Lines / Footer Text Items"
+          subtitle="Design the bottom lines printed at the end of A4 reports and receipts (notes, timings, disclaimer, jurisdiction)"
+          lines={footerTexts}
+          placeholderPrefix="Bottom line"
+          emptyLabel="No custom bottom lines added yet"
+          addButtonLabel="Add Bottom Line"
+          onChange={(nextFooter) => setInvoiceCfg({ ...invoiceCfg, footerTexts: nextFooter })}
+          defaultNewLine={() => ({
+            ...DEFAULT_INVOICE_LINE(''),
+            fontSizePx: 10,
+            bold: false,
+            align: 'center',
+            color: '#475569',
+          })}
+          extraEmptyAction={{ label: 'Add Sample Footer', onClick: handleAddSampleFooter }}
+        />
       </div>
 
-      {/* Full-width Header Preview */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">Header Preview</h3>
-          <span className="text-[11px] text-slate-400">
-            Height {invoiceCfg.headerHeightCm}cm • Margin {invoiceCfg.headerPaddingMm}mm
-          </span>
+      {/* Signature Display (for Invoice / Designed A4 mode ONLY — never pre-printed photo!) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Signature display (Designed A4 mode)</h3>
+            <p className="text-xs text-slate-500">
+              Show doctor signature graphic and name on your app-designed Invoice A4 reports. Pre-printed Lab Letterheads keep signatures OFF automatically.
+            </p>
+          </div>
+          {onSwitchToSignatureTab && (
+            <button
+              type="button"
+              onClick={onSwitchToSignatureTab}
+              className="text-xs font-semibold text-blue-600 hover:underline"
+            >
+              Edit Signatory Names &amp; Images &rarr;
+            </button>
+          )}
         </div>
-
-        <div className="border border-slate-300 rounded-lg bg-white p-4">
-          <div
-            className="border-b-2 border-slate-900 flex items-center justify-between gap-4"
-            style={{
-              minHeight: `${invoiceCfg.headerHeightCm}cm`,
-              padding: `${invoiceCfg.headerPaddingMm}mm`,
-              flexDirection: invoiceCfg.logoSide === 'right' ? 'row-reverse' : 'row',
-            }}
-          >
-            {invoiceCfg.logoImageDataUrl && (
-              <img
-                src={invoiceCfg.logoImageDataUrl}
-                alt="Invoice Header Logo"
-                style={{
-                  maxHeight: `${Math.round(Math.max(1.2, invoiceCfg.headerHeightCm) * 32)}px`,
-                  maxWidth: '190px',
-                  width: 'auto',
-                  objectFit: 'contain',
-                }}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {[
+            {
+              key: 'signatureOnLetterhead' as const,
+              checked: draft.signatureOnLetterhead ?? true,
+              label: 'Signature Graphic on Designed A4',
+              hint: 'Render uploaded doctor/technician signature images on Invoice A4 reports',
+            },
+            {
+              key: 'doctorNameOnLetterhead' as const,
+              checked: draft.doctorNameOnLetterhead ?? true,
+              label: 'Doctor Name & Designation on Designed A4',
+              hint: 'Render title and qualification text below the signature line',
+            },
+          ].map((item) => (
+            <label
+              key={item.key}
+              className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                item.checked
+                  ? 'border-blue-300 bg-blue-50/50'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={item.checked}
+                onChange={(e) => updateField(item.key, e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-blue-600"
               />
-            )}
-            <div className="flex-1">
-              {invoiceCfg.headerTexts.map((line, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    fontSize: `${line.fontSizePx}px`,
-                    fontFamily: line.fontFamily ? `'${line.fontFamily}', Arial, sans-serif` : undefined,
-                    fontWeight: line.bold ? 700 : 400,
-                    fontStyle: line.italic ? 'italic' : 'normal',
-                    textDecoration: line.underline ? 'underline' : 'none',
-                    textAlign: line.align,
-                    color: line.color,
-                    lineHeight: 1.25,
-                  }}
-                >
-                  {line.text || '\u00A0'}
-                </div>
+              <div>
+                <div className="text-xs font-semibold text-slate-800">{item.label}</div>
+                <div className="text-[11px] text-slate-500">{item.hint}</div>
+              </div>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Typography & Abnormal Values (Designed A4 & Report Formatting) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900">Typography &amp; abnormal values</h3>
+          <p className="text-xs text-slate-500">
+            Control report font, spacing, high/low highlight styling, and optional report sections
+          </p>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">Report Font</label>
+            <select
+              value={draft.fontFamily || 'Arial'}
+              onChange={(e) => updateField('fontFamily', e.target.value)}
+              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+            >
+              {INVOICE_FONT_OPTIONS.map((f) => (
+                <option key={f} value={f}>{f}</option>
               ))}
-              {!invoiceCfg.logoImageDataUrl && invoiceCfg.headerTexts.length === 0 && (
-                <div className="text-center text-xs text-slate-400 py-4">
-                  Upload a logo and add header text items above to preview your receipt header.
-                </div>
-              )}
-            </div>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">Font size (px)</label>
+            <select
+              value={fontPx}
+              onChange={(e) => updateField('fontSizePx', Number(e.target.value))}
+              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+            >
+              <option value={0}>Default (pt)</option>
+              {FONT_SIZE_OPTIONS.map((sz) => (
+                <option key={sz} value={sz}>{sz}px</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">Line spacing</label>
+            <select
+              value={lineSpacing}
+              onChange={(e) => updateField('lineSpacing', Number(e.target.value))}
+              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+            >
+              {LINE_SPACING_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">Default Layout</label>
+            <select
+              value={draft.printLayoutDefault ?? 'separate'}
+              onChange={(e) =>
+                updateField('printLayoutDefault', e.target.value as LabSettings['printLayoutDefault'])
+              }
+              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+            >
+              <option value="separate">Separate Pages</option>
+              <option value="back_to_back">Back-to-back</option>
+            </select>
           </div>
         </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">Abnormal emphasis</label>
+            <select
+              value={abStyle}
+              onChange={(e) => updateField('abnormalValueStyle', e.target.value as AbnormalValueStyle)}
+              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+            >
+              <option value="bold">Bold</option>
+              <option value="bold-underline">Bold &amp; Underline</option>
+              <option value="underline">Underline</option>
+              <option value="none">Normal</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">High/Low indicator</label>
+            <select
+              value={abSymbol}
+              onChange={(e) => updateField('abnormalSymbolStyle', e.target.value as AbnormalSymbolStyle)}
+              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+            >
+              <option value="off">Off</option>
+              <option value="arrows">Arrows (↑ / ↓)</option>
+              <option value="letters">Letters (H / L)</option>
+              <option value="triangles">Triangles (▲ / ▼)</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">Abnormal color</label>
+            <select
+              value={abColor}
+              onChange={(e) => updateField('abnormalColorScheme', e.target.value as AbnormalColorScheme)}
+              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+            >
+              <option value="red">Red</option>
+              <option value="red-blue">Red (High) / Blue (Low)</option>
+              <option value="red-green">Red / Green</option>
+              <option value="off">Black only</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex items-center gap-1.5 text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.showDepartmentHeader ?? true}
+                onChange={(e) => updateField('showDepartmentHeader', e.target.checked)}
+              />
+              Department Headings
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.showBarcode ?? true}
+                onChange={(e) => updateField('showBarcode', e.target.checked)}
+              />
+              Patient Barcode
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.showTestMethod ?? true}
+                onChange={(e) => updateField('showTestMethod', e.target.checked)}
+              />
+              Test Method
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500">Abnormal Sample:</span>
+            <span
+              style={{
+                color: abnormalSample.color,
+                fontWeight: abnormalSample.fontWeight,
+                textDecoration: abnormalSample.textDecoration,
+              }}
+            >
+              18.5 {abnormalSample.symbol}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Full-width Header + Footer / Full A4 Designed Preview */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+              Designed Page Preview
+            </h3>
+            <span className="text-[11px] text-slate-400">
+              Header {invoiceCfg.headerHeightCm}cm / {invoiceCfg.headerPaddingMm}mm • Footer {footerHeightCm}cm / {footerPaddingMm}mm
+            </span>
+          </div>
+          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setPreviewKind('full_a4')}
+              className={`px-2.5 py-1 rounded ${previewKind === 'full_a4' ? 'bg-blue-600 text-white font-semibold' : 'text-slate-600'}`}
+            >
+              Full A4 Report
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewKind('header_footer')}
+              className={`px-2.5 py-1 rounded ${previewKind === 'header_footer' ? 'bg-blue-600 text-white font-semibold' : 'text-slate-600'}`}
+            >
+              Header &amp; Footer Bands
+            </button>
+          </div>
+        </div>
+
+        {previewKind === 'full_a4' && designedReportHtml ? (
+          <div className="max-w-[720px] mx-auto">
+            <ScaledA4Frame
+              html={designedReportHtml}
+              pageWidthMm={pageWidthMm}
+              pageHeightMm={pageHeightMm}
+              title="Designed A4 Report Preview"
+            />
+          </div>
+        ) : (
+          <div className="border border-slate-300 rounded-lg bg-white p-4 space-y-5">
+            <div>
+              <div className="text-[10px] font-bold text-slate-400 uppercase mb-1">Header Preview</div>
+              <div
+                className="border-b-2 border-slate-900 flex items-center justify-between gap-4"
+                style={{
+                  minHeight: `${invoiceCfg.headerHeightCm}cm`,
+                  padding: `${invoiceCfg.headerPaddingMm}mm`,
+                  flexDirection: invoiceCfg.logoSide === 'right' ? 'row-reverse' : 'row',
+                }}
+              >
+                {invoiceCfg.logoImageDataUrl && (
+                  <img
+                    src={invoiceCfg.logoImageDataUrl}
+                    alt="Invoice Header Logo"
+                    style={{
+                      maxHeight: `${Math.round(Math.max(1.2, invoiceCfg.headerHeightCm) * 32)}px`,
+                      maxWidth: '190px',
+                      width: 'auto',
+                      objectFit: 'contain',
+                    }}
+                  />
+                )}
+                <div className="flex-1">
+                  {invoiceCfg.headerTexts.map(renderStyledLine)}
+                  {!invoiceCfg.logoImageDataUrl && invoiceCfg.headerTexts.length === 0 && (
+                    <div className="text-center text-xs text-slate-400 py-4">
+                      Upload a logo and add header text items above to preview your header.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="py-5 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg bg-slate-50/50">
+              Bill items / Patient report results appear here
+            </div>
+
+            <div>
+              <div className="text-[10px] font-bold text-slate-400 uppercase mb-1">Bottom Lines / Footer Preview</div>
+              <div
+                className="border-t-2 border-slate-900 flex flex-col justify-center gap-0.5"
+                style={{
+                  minHeight: `${footerHeightCm}cm`,
+                  padding: `${footerPaddingMm}mm`,
+                }}
+              >
+                {footerTexts.length > 0 ? (
+                  footerTexts.map(renderStyledLine)
+                ) : (
+                  <div className="text-center text-xs text-slate-400">
+                    Add bottom lines above to show disclaimers, timings, or jurisdiction text here.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -8,7 +8,11 @@
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [
       { "source": "/partner", "destination": "/partner.html" },
-      { "source": "/auth", "destination": "/auth.html" }
+      { "source": "/auth", "destination": "/auth.html" },
+      { "source": "/legal", "destination": "/legal.html" },
+      { "source": "/terms", "destination": "/legal.html" },
+      { "source": "/privacy", "destination": "/legal.html" },
+      { "source": "/refund", "destination": "/legal.html" }
     ],
     "headers": [
       {

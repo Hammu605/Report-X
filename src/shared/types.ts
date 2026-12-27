@@ -33,7 +33,7 @@ export type RefererType =
   | 'Diagnostic Lab'
   | 'Other'
   | (string & {});
-export type ReportLetterheadMode = 'lab' | 'partner' | 'partner_blank' | 'plain';
+export type ReportLetterheadMode = 'lab' | 'partner' | 'partner_blank' | 'plain' | 'designed';
 
 export interface ShareMessageTemplates {
   whatsappReport: string;
@@ -82,6 +82,9 @@ export interface InvoiceHeaderConfig {
   headerHeightCm: number;
   headerPaddingMm: number;
   headerTexts: InvoiceHeaderLine[];
+  footerHeightCm?: number;
+  footerPaddingMm?: number;
+  footerTexts?: InvoiceHeaderLine[];
 }
 
 export interface LabSettings {

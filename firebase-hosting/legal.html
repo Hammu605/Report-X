@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Report-X — Terms, Privacy &amp; Policies</title>
+  <style>
+    :root {
+      --navy: #0f172a;
+      --blue: #1e4fc2;
+      --blue-soft: #eff6ff;
+      --teal: #0d9488;
+      --border: #e2e8f0;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f8fafc; color: var(--navy); line-height: 1.65; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .nav { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,0.95); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); padding: 12px 20px; }
+    .nav-inner { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; color: var(--navy); }
+    .brand:hover { text-decoration: none; }
+    .logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #2563eb, #0d9488); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+    .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 9px; font-size: 13px; font-weight: 600; border: 1px solid var(--border); background: #fff; color: var(--navy); cursor: pointer; }
+    .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn:hover { text-decoration: none; filter: brightness(0.97); }
+    .wrap { max-width: 980px; margin: 28px auto 64px; padding: 0 18px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .tab { padding: 9px 15px; border-radius: 999px; border: 1px solid var(--border); background: #fff; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; }
+    .tab.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 28px 30px; box-shadow: 0 4px 18px rgba(15,23,42,0.04); }
+    .panel { display: none; }
+    .panel.active { display: block; animation: fade .22s ease; }
+    @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.4px; }
+    h2 { margin: 22px 0 8px; font-size: 17px; color: #1e293b; }
+    .updated { font-size: 12.5px; color: #64748b; margin-bottom: 18px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    .callout { background: var(--blue-soft); border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px 16px; margin: 18px 0; font-size: 13.5px; color: #1e3a8a; }
+    footer { background: #0b1c48; color: #cbd5e1; padding: 28px 18px; text-align: center; font-size: 13px; }
+    footer a { color: #93c5fd; }
+    @media (max-width: 640px) { .card { padding: 20px 18px; } h1 { font-size: 22px; } }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="/"><span class="logo">RX</span><span>Report-X</span></a>
+      <div class="nav-links">
+        <a class="btn" href="/">Home</a>
+        <a class="btn" href="/partner">Partner Portal</a>
+        <a class="btn btn-primary" href="/auth?mode=register">Get Started</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="tabs" role="tablist">
+      <button class="tab" type="button" data-tab="terms">Terms &amp; Conditions</button>
+      <button class="tab" type="button" data-tab="privacy">Privacy Policy</button>
+      <button class="tab" type="button" data-tab="refund">Refund Policy</button>
+      <button class="tab" type="button" data-tab="security">Trust &amp; Security</button>
+      <button class="tab" type="button" data-tab="about">About Us</button>
+    </div>
+
+    <div class="card">
+      <section class="panel" id="panel-terms">
+        <h1>Terms &amp; Conditions</h1>
+        <div class="updated">Last updated: December 27, 2026 • Report-X Pathology Lab Software</div>
+        <p>By creating a Report-X account, downloading the Windows desktop application, or using the online QR Report &amp; Partner portals, you agree to these terms.</p>
+        <h2>1. Software License &amp; Permitted Use</h2>
+        <p>Report-X grants a non-exclusive, non-transferable license for lawful diagnostic laboratory management, patient registration, billing, and pathology reporting. You must not reverse engineer, resell, or bypass subscription/trial enforcement controls.</p>
+        <h2>2. 7-Day Free Trial &amp; Paid Subscriptions</h2>
+        <ul>
+          <li>Eligible laboratories receive one 7-day full-access free trial (strictly limited to 2 accounts per Windows PC hardware identifier).</li>
+          <li>Paid plans (1 Month: ₹350, 90 Days: ₹1,260, 1 Year: ₹4,999, subject to updated pricing shown inside the app) are activated after UPI payment verification.</li>
+          <li>Cloud sync and online QR report publishing require an active trial or paid subscription; local Windows SQLite data always remains yours.</li>
+        </ul>
+        <h2>3. Clinical Responsibility</h2>
+        <p>All lab reference ranges, calculations, abnormal flags, and finalized reports must be reviewed and authorized by a qualified pathologist or authorized laboratory professional before clinical release. Report-X is a workflow tool and does not substitute medical judgment.</p>
+        <h2>4. Partner Portals &amp; Account Integrity</h2>
+        <p>Lab owners are responsible for managing access credentials for referring doctors, clinics, and collection centers created via the Partner Portal, and for deleting or suspending inactive partner accounts promptly.</p>
+        <h2>5. Contact</h2>
+        <p>For questions or licensing support, call/WhatsApp <a href="tel:+917529836605">+91 75298 36605</a> or email <a href="mailto:harman56605@gmail.com">harman56605@gmail.com</a>.</p>
+      </section>
+
+      <section class="panel" id="panel-privacy">
+        <h1>Privacy Policy</h1>
+        <div class="updated">Last updated: December 27, 2026 • Report-X Pathology Lab Software</div>
+        <p>Report-X is designed offline-first so your laboratory retains maximum control over patient and billing records.</p>
+        <h2>1. Information We Collect</h2>
+        <ul>
+          <li><strong>Account Data:</strong> Lab name, verified Gmail/email address, display name, and subscription metadata for login, trial verification, and billing support.</li>
+          <li><strong>Cloud Sync Data (Optional when signed in):</strong> Encrypted-in-transit lab settings, test catalogue, recent autocomplete history (capped to 10 recent items per scope), and visit summaries stored strictly under your private account path.</li>
+          <li><strong>QR Patient Reports:</strong> When published for QR scanning, reports are indexed only by an unguessable secret random token (12+ characters). Public directory listing is disabled.</li>
+        </ul>
+        <h2>2. Passwords &amp; Security</h2>
+        <p>Account passwords are handled directly by Google Firebase Authentication. Report-X never stores plaintext user passwords in Firestore or emails.</p>
+        <h2>3. Account Deletion</h2>
+        <p>You may submit a password-verified <a href="/#delete-account">Account Deletion Request</a> directly from our homepage at any time. Once verified and processed, your account profile and cloud-synced records are removed.</p>
+        <h2>4. No Third-Party Data Sale</h2>
+        <p>We do not sell, rent, or trade laboratory or patient information to advertisers or third-party data brokers.</p>
+        <div class="callout">Privacy concerns? Contact our administrator directly at <a href="mailto:harman56605@gmail.com">harman56605@gmail.com</a> or <a href="tel:+917529836605">+91 75298 36605</a>.</div>
+      </section>
+
+      <section class="panel" id="panel-refund">
+        <h1>Refund Policy</h1>
+        <div class="updated">Last updated: December 27, 2026 • Report-X Pathology Lab Software</div>
+        <p>Every new lab is encouraged to test all features thoroughly using our <strong>7-Day Free Trial</strong> before purchasing a paid subscription.</p>
+        <ul>
+          <li><strong>Duplicate / Accidental Payment:</strong> If you accidentally pay twice for the same plan or submit an incorrect extra amount, contact us within 7 days with your UTR receipt for a full refund of the duplicate charge.</li>
+          <li><strong>Activated Subscription Plans:</strong> Once a 1-Month, 90-Day, or 1-Year license has been activated after UPI verification, fees are generally non-refundable for the active billing period, though unused plan issues caused by a verified software defect will be resolved or credited promptly.</li>
+          <li><strong>Processing Timeline:</strong> Approved refunds are returned to the original UPI/bank account within 5–7 business days.</li>
+        </ul>
+        <p>To raise a billing request, WhatsApp <a href="https://wa.me/917529836605">+91 75298 36605</a> or email <a href="mailto:harman56605@gmail.com">harman56605@gmail.com</a> with your registered Gmail and UTR number.</p>
+      </section>
+
+      <section class="panel" id="panel-security">
+        <h1>Trust &amp; Security</h1>
+        <div class="updated">Last updated: December 27, 2026 • Report-X Pathology Lab Software</div>
+        <ul>
+          <li><strong>Local-First SQLite Storage:</strong> Works fast even during internet outages. One-click JSON backup &amp; restore included.</li>
+          <li><strong>HTTPS &amp; Strict Firestore Rules:</strong> Every user’s lab data is isolated under their authenticated UID. Cross-lab reads and public report listings are blocked at the database rule level.</li>
+          <li><strong>Short Unguessable QR Tokens:</strong> Each patient QR report uses a cryptographic random base64url token (72 bits of entropy) so only the person with the printed QR link can open the PDF.</li>
+          <li><strong>SHA-256 Verified Releases:</strong> Windows Setup and Portable builds are published with checksums on GitHub Releases with older version tags preserved for safe rollback.</li>
+          <li><strong>Partner Access Control &amp; 7-Day Recovery Bin:</strong> Removing a partner instantly locks their portal credentials while retaining a 7-day reversible recovery window.</li>
+        </ul>
+      </section>
+
+      <section class="panel" id="panel-about">
+        <h1>About Report-X</h1>
+        <div class="updated">Built for Indian Pathology &amp; Diagnostic Laboratories</div>
+        <p>Report-X combines blazing-fast offline Windows PC reporting with modern cloud conveniences: custom pre-printed &amp; designed A4 letterheads, thermal/A4/A5 billing with dynamic UPI payment QR codes, QC / Westgard tracking, a web-based Partner Booking Portal, and instant phone QR report verification.</p>
+        <h2>Direct Support &amp; Demo</h2>
+        <ul>
+          <li><strong>Phone / WhatsApp:</strong> <a href="tel:+917529836605">+91 75298 36605</a></li>
+          <li><strong>Email:</strong> <a href="mailto:harman56605@gmail.com">harman56605@gmail.com</a></li>
+          <li><strong>Downloads:</strong> <a href="https://github.com/Hammu605/Report-X/releases/latest" target="_blank" rel="noopener">GitHub Releases (Windows Setup &amp; Portable)</a></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div>&copy; 2026 Report-X &bull; Support: <a href="tel:+917529836605">+91 75298 36605</a> &bull; <a href="mailto:harman56605@gmail.com">harman56605@gmail.com</a></div>
+  </footer>
+
+  <script>
+    (function () {
+      const valid = ['terms', 'privacy', 'refund', 'security', 'about'];
+      function selectTab(id) {
+        const key = valid.includes(id) ? id : 'terms';
+        document.querySelectorAll('.tab').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.tab === key);
+        });
+        document.querySelectorAll('.panel').forEach(function (p) {
+          p.classList.toggle('active', p.id === 'panel-' + key);
+        });
+      }
+      function fromRoute() {
+        const hash = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+        if (valid.includes(hash)) return hash;
+        const p = window.location.pathname.toLowerCase();
+        if (p.includes('privacy')) return 'privacy';
+        if (p.includes('refund')) return 'refund';
+        if (p.includes('security')) return 'security';
+        if (p.includes('about')) return 'about';
+        return 'terms';
+      }
+      document.querySelectorAll('.tab').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const id = btn.dataset.tab;
+          window.history.replaceState(null, '', '/legal#' + id);
+          selectTab(id);
+        });
+      });
+      window.addEventListener('hashchange', function () { selectTab(fromRoute()); });
+      selectTab(fromRoute());
+    })();
+  </script>
+</body>
+</html>
