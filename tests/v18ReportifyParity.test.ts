@@ -798,7 +798,8 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
 
   it('v1.8.7: supports 3-mode Print Preview with Invoice (Designed) bottom lines, editable buffered margins, short 12-char tokens & complete website', async () => {
     const root = path.resolve(__dirname, '..');
-    const store = await SqliteStore.open(':memory:', os.tmpdir());
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reportx-v187-'));
+    const store = await SqliteStore.open(path.join(dir, 'lab.sqlite'), path.join(dir, 'bak'));
     try {
       const repo = new LabRepository(store);
       const grp = repo.listTestGroups()[0];
@@ -908,6 +909,7 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
       expect(legalHtml).toContain('+91 75298 36605');
     } finally {
       store.close();
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
