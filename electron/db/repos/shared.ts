@@ -95,6 +95,7 @@ export interface UpsertRefererInput {
   partnerDiscountPercent?: number;
   letterheadEnabled?: boolean;
   letterheadDataUrl?: string;
+  letterheadFilesJson?: string;
   letterheadHeaderCm?: number;
   letterheadFooterCm?: number;
   partnerBookingEnabled?: boolean;

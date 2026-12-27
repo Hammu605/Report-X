@@ -1,11 +1,39 @@
 import { useEffect, useState } from 'react';
-import { Copy, Globe, ImagePlus, KeyRound, Percent, Printer, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Copy, FileText, Globe, ImagePlus, KeyRound, Percent, Printer, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { labApi } from '../../lib/api';
 import { getCloudSyncSnapshot } from '../../lib/firebaseSync';
 import { derivePartnerCode, getPartnerPortalUrl, syncRefererPartnerPortalProfile } from '../../lib/partnerPortalService';
 import { AUTH_PORTAL_BASE_URL } from '../../shared/firebaseConfig';
-import type { Referer, RefererType } from '../../shared/types';
+import type { PartnerLetterheadFile, Referer, RefererType } from '../../shared/types';
+import { EditableCombobox } from '../EditableCombobox';
 import PartnerLetterheadPreview from './PartnerLetterheadPreview';
+
+function parsePartnerLetterheadFiles(rawJson?: string, fallbackUrl?: string, fallbackLabel?: string): PartnerLetterheadFile[] {
+  let list: PartnerLetterheadFile[] = [];
+  if (rawJson && rawJson.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed)) {
+        list = parsed.filter((f) => f && typeof f.name === 'string');
+      }
+    } catch {
+      list = [];
+    }
+  }
+  const cleanUrl = (fallbackUrl ?? '').trim();
+  if (list.length === 0 && cleanUrl) {
+    list = [
+      {
+        id: 'legacy-primary',
+        name: `${(fallbackLabel || 'Partner').trim()} Letterhead`,
+        mimeType: cleanUrl.startsWith('data:application/pdf') ? 'application/pdf' : 'image/png',
+        dataUrl: cleanUrl,
+        addedAt: new Date().toISOString(),
+      },
+    ];
+  }
+  return list;
+}
 
 const REFERER_TYPES: readonly RefererType[] = [
   'Doctor',
@@ -51,6 +79,7 @@ export default function RefererEditorModal({
   const [portalPasscode, setPortalPasscode] = useState('');
   const [letterheadEnabled, setLetterheadEnabled] = useState(false);
   const [letterheadDataUrl, setLetterheadDataUrl] = useState('');
+  const [letterheadFiles, setLetterheadFiles] = useState<PartnerLetterheadFile[]>([]);
   const [letterheadHeaderCm, setLetterheadHeaderCm] = useState(3.5);
   const [letterheadFooterCm, setLetterheadFooterCm] = useState(2.0);
 
@@ -81,7 +110,14 @@ export default function RefererEditorModal({
       setPartnerLoginEnabled(Boolean(initial.partnerLoginEnabled));
       setPartnerBookingEnabled(Boolean(initial.partnerBookingEnabled));
       setLetterheadEnabled(Boolean(initial.letterheadEnabled));
-      setLetterheadDataUrl(initial.letterheadDataUrl ?? '');
+      const parsedFiles = parsePartnerLetterheadFiles(
+        initial.letterheadFilesJson,
+        initial.letterheadDataUrl,
+        initial.name || initial.clinic,
+      );
+      setLetterheadFiles(parsedFiles);
+      const firstImage = parsedFiles.find((f) => f.mimeType.startsWith('image/') && f.dataUrl)?.dataUrl ?? '';
+      setLetterheadDataUrl(initial.letterheadDataUrl || firstImage);
       setLetterheadHeaderCm(Number(initial.letterheadHeaderCm ?? 3.5));
       setLetterheadFooterCm(Number(initial.letterheadFooterCm ?? 2.0));
     } else {
@@ -100,6 +136,7 @@ export default function RefererEditorModal({
       setPartnerBookingEnabled(false);
       setLetterheadEnabled(false);
       setLetterheadDataUrl('');
+      setLetterheadFiles([]);
       setLetterheadHeaderCm(3.5);
       setLetterheadFooterCm(2.0);
     }
@@ -142,6 +179,7 @@ export default function RefererEditorModal({
         partnerBookingEnabled,
         letterheadEnabled,
         letterheadDataUrl: letterheadEnabled ? letterheadDataUrl : '',
+        letterheadFilesJson: letterheadEnabled ? JSON.stringify(letterheadFiles) : '[]',
         letterheadHeaderCm,
         letterheadFooterCm,
       });
@@ -206,17 +244,13 @@ export default function RefererEditorModal({
               </div>
               <div className="sm:col-span-4">
                 <label className="block text-xs font-medium text-slate-600 mb-1">Type *</label>
-                <select
+                <EditableCombobox
                   value={refererType}
-                  onChange={(e) => setRefererType(e.target.value as RefererType)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                >
-                  {REFERER_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setRefererType((val || 'Doctor') as RefererType)}
+                  options={[...REFERER_TYPES]}
+                  ariaLabel="Referer Type"
+                  placeholder="Select or type category"
+                />
               </div>
               <div className="sm:col-span-3">
                 <label className="block text-xs font-medium text-slate-600 mb-1">Commission (%)</label>
@@ -469,31 +503,120 @@ export default function RefererEditorModal({
                 <div className="lg:col-span-7 space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Partner Letterhead Image (A4 21 × 29.7 cm)
+                      Partner Letterhead Templates (Images &amp; PDF, A4 21 × 29.7 cm)
                     </label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={async () => {
-                          const url = await labApi.pickImageDataUrl();
-                          if (url) setLetterheadDataUrl(url);
+                          const picked = await labApi.pickLetterheadFiles();
+                          if (!picked || picked.length === 0) return;
+                          setLetterheadFiles((prev) => {
+                            const merged = [...prev, ...picked];
+                            if (!letterheadDataUrl) {
+                              const firstImg = merged.find((f) => f.mimeType.startsWith('image/') && f.dataUrl);
+                              if (firstImg) setLetterheadDataUrl(firstImg.dataUrl);
+                            }
+                            return merged;
+                          });
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
                       >
                         <ImagePlus className="w-3.5 h-3.5 text-blue-600" />
-                        {letterheadDataUrl ? 'Change Partner Letterhead' : 'Upload Partner Letterhead'}
+                        Upload Letterhead File(s)
                       </button>
-                      {letterheadDataUrl && (
+                      {(letterheadDataUrl || letterheadFiles.length > 0) && (
                         <button
                           type="button"
-                          onClick={() => setLetterheadDataUrl('')}
+                          onClick={() => {
+                            setLetterheadDataUrl('');
+                            setLetterheadFiles([]);
+                          }}
                           className="p-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
-                          title="Clear letterhead image"
+                          title="Clear all letterhead files"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
+
+                    {letterheadFiles.length > 0 && (
+                      <div className="mt-2.5 space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                        {letterheadFiles.map((file) => {
+                          const isImg = file.mimeType.startsWith('image/') && Boolean(file.dataUrl);
+                          const isActive = isImg && letterheadDataUrl === file.dataUrl;
+                          return (
+                            <div
+                              key={file.id}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${
+                                isActive
+                                  ? 'border-blue-300 bg-blue-50/60'
+                                  : 'border-slate-200 bg-white'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                {isImg ? (
+                                  <img
+                                    src={file.dataUrl}
+                                    alt={file.name}
+                                    className="w-7 h-9 rounded border border-slate-200 object-cover shrink-0 bg-white"
+                                  />
+                                ) : (
+                                  <div className="w-7 h-9 rounded border border-rose-200 bg-rose-50 flex items-center justify-center shrink-0">
+                                    <FileText className="w-3.5 h-3.5 text-rose-600" />
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <div className="font-medium text-slate-800 truncate">{file.name}</div>
+                                  <div className="text-[10px] text-slate-500">
+                                    {isImg ? 'Image (Print Ready)' : 'PDF Document'}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {isImg && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setLetterheadDataUrl(file.dataUrl)}
+                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold ${
+                                      isActive
+                                        ? 'bg-blue-600 text-white'
+                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                    }`}
+                                  >
+                                    {isActive && <CheckCircle2 className="w-3 h-3" />}
+                                    {isActive ? 'Default' : 'Set Default'}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const remaining = letterheadFiles.filter((x) => x.id !== file.id);
+                                    setLetterheadFiles(remaining);
+                                    if (isActive) {
+                                      const nextImg = remaining.find(
+                                        (x) => x.mimeType.startsWith('image/') && x.dataUrl,
+                                      );
+                                      setLetterheadDataUrl(nextImg?.dataUrl ?? '');
+                                    }
+                                  }}
+                                  className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                                  title="Remove template"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {letterheadFiles.some((f) => f.mimeType === 'application/pdf') && (
+                      <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                        PDF attached in list. Note: PNG/JPG/WebP images overlay directly behind printed A4 reports; multi-page PDF rasterization can be enabled once <code>pdfjs-dist</code> installation is approved.
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
@@ -535,6 +658,14 @@ export default function RefererEditorModal({
                 <div className="lg:col-span-5">
                   <PartnerLetterheadPreview
                     letterheadDataUrl={letterheadDataUrl}
+                    activeFileName={
+                      letterheadFiles.find((f) => f.dataUrl === letterheadDataUrl)?.name ??
+                      letterheadFiles[0]?.name
+                    }
+                    activeFileMimeType={
+                      letterheadFiles.find((f) => f.dataUrl === letterheadDataUrl)?.mimeType ??
+                      letterheadFiles[0]?.mimeType
+                    }
                     headerCm={letterheadHeaderCm}
                     footerCm={letterheadFooterCm}
                     partnerName={name || clinic}

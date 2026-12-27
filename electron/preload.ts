@@ -97,6 +97,9 @@ contextBridge.exposeInMainWorld('labApi', {
   shareWhatsApp: (mobile: string, message: string, pdfHtml: string, suggestedFilename: string) =>
     invoke('lab:shareWhatsApp', mobile, message, pdfHtml, suggestedFilename),
   pickImageDataUrl: () => invoke('lab:pickImageDataUrl'),
+  pickLetterheadFiles: () => invoke('lab:pickLetterheadFiles'),
+  getPatientPreviousResults: (patientId: string, excludeVisitId?: string) =>
+    invoke('lab:getPatientPreviousResults', patientId, excludeVisitId),
   backupExport: () => invoke('lab:backupExport'),
   backupImport: () => invoke('lab:backupImport'),
 });

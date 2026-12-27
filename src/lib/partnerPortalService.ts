@@ -66,6 +66,7 @@ export interface PartnerAccountDoc {
   partnerLoginEnabled: boolean;
   letterheadEnabled: boolean;
   letterheadDataUrl: string;
+  letterheadFiles?: Array<{ id: string; name: string; dataUrl: string }>;
   letterheadHeaderCm: number;
   letterheadFooterCm: number;
   accessCodeHash?: string;
@@ -166,6 +167,34 @@ export async function syncRefererPartnerPortalProfile(
   const emailPasswordHash =
     cleanPass.length >= 4 && emailLower ? await sha256Hex(`${emailLower}:${cleanPass}`) : undefined;
 
+  let syncedLetterheadFiles: Array<{ id: string; name: string; dataUrl: string }> = [];
+  if (referer.letterheadEnabled && referer.letterheadFilesJson) {
+    try {
+      const parsed = JSON.parse(referer.letterheadFilesJson) as Array<{
+        id?: string;
+        name?: string;
+        mimeType?: string;
+        dataUrl?: string;
+      }>;
+      if (Array.isArray(parsed)) {
+        let runningBytes = 0;
+        for (const item of parsed) {
+          const url = String(item?.dataUrl ?? '');
+          if (!url.startsWith('data:image/')) continue;
+          if (runningBytes + url.length > 650_000) break;
+          runningBytes += url.length;
+          syncedLetterheadFiles.push({
+            id: String(item?.id ?? syncedLetterheadFiles.length),
+            name: String(item?.name ?? `Template ${syncedLetterheadFiles.length + 1}`),
+            dataUrl: url,
+          });
+        }
+      }
+    } catch {
+      syncedLetterheadFiles = [];
+    }
+  }
+
   const docPayload: Record<string, unknown> = stripUndefinedDeep({
     partnerCode,
     labUid,
@@ -187,6 +216,7 @@ export async function syncRefererPartnerPortalProfile(
     partnerLoginEnabled: Boolean(referer.partnerLoginEnabled),
     letterheadEnabled: Boolean(referer.letterheadEnabled),
     letterheadDataUrl: referer.letterheadEnabled ? referer.letterheadDataUrl ?? '' : '',
+    letterheadFiles: referer.letterheadEnabled ? syncedLetterheadFiles : [],
     letterheadHeaderCm: Number(referer.letterheadHeaderCm ?? 3.5),
     letterheadFooterCm: Number(referer.letterheadFooterCm ?? 2.0),
     catalogGroups,
@@ -224,17 +254,75 @@ export async function syncRefererPartnerPortalProfile(
   return { synced: true, partnerCode };
 }
 
-export async function deleteRefererPartnerPortalProfile(referer: Referer): Promise<void> {
+export async function deleteRefererPartnerPortalProfile(
+  referer: Referer,
+  explicitLabUid?: string,
+): Promise<void> {
   const services = getFirebaseServices();
   if (!services || !services.auth.currentUser) return;
-  const labUid = services.auth.currentUser.uid;
+  const labUid = explicitLabUid || services.auth.currentUser.uid;
   const partnerCode = derivePartnerCode(labUid, referer.id);
 
+  const emailsToPurge = new Set<string>();
+  const localEmail = (referer.email ?? '').trim().toLowerCase();
+  if (localEmail) emailsToPurge.add(localEmail);
+
   await deleteDoc(doc(services.db, 'partnerAccounts', partnerCode)).catch(() => undefined);
-  const emailLower = (referer.email ?? '').trim().toLowerCase();
-  if (emailLower) {
-    const emailKey = await derivePartnerEmailKey(emailLower);
-    await deleteDoc(doc(services.db, 'partnerLoginIndex', emailKey)).catch(() => undefined);
+
+  // Also purge any matching Firestore docs by refererId (e.g. if labUid/code differed or stale copies existed)
+  try {
+    const qAcc = query(
+      collection(services.db, 'partnerAccounts'),
+      where('labUid', '==', labUid),
+      where('refererId', '==', referer.id),
+    );
+    const snap = await getDocs(qAcc);
+    for (const d of snap.docs) {
+      const data = d.data() as { emailLower?: string; email?: string };
+      const remoteEmail = String(data.emailLower || data.email || '').trim().toLowerCase();
+      if (remoteEmail) emailsToPurge.add(remoteEmail);
+      await deleteDoc(d.ref).catch(() => undefined);
+    }
+  } catch {
+    // Ignore query failure and continue purging known email hash
+  }
+
+  // Also scan partnerLoginIndex entries belonging to this labUid & partnerCode so changed/old emails never linger
+  try {
+    const qIdx = query(
+      collection(services.db, 'partnerLoginIndex'),
+      where('labUid', '==', labUid),
+      where('partnerCode', '==', partnerCode),
+    );
+    const idxSnap = await getDocs(qIdx);
+    for (const d of idxSnap.docs) {
+      await deleteDoc(d.ref).catch(() => undefined);
+    }
+  } catch {
+    // Ignore index query failure and purge direct email hash below
+  }
+
+  for (const em of emailsToPurge) {
+    const emailKey = await derivePartnerEmailKey(em);
+    if (emailKey) {
+      await deleteDoc(doc(services.db, 'partnerLoginIndex', emailKey)).catch(() => undefined);
+    }
+  }
+}
+
+export async function reconcileDeletedReferersInPortal(
+  referers: Referer[],
+  explicitLabUid?: string,
+): Promise<void> {
+  const deletedOrDisabled = referers.filter(
+    (r) => Boolean(r.deletedAt) || !r.partnerLoginEnabled,
+  );
+  for (const ref of deletedOrDisabled) {
+    if (ref.deletedAt || (!ref.partnerLoginEnabled && !ref.partnerBookingEnabled && !ref.letterheadEnabled)) {
+      await deleteRefererPartnerPortalProfile(ref, explicitLabUid);
+    } else if (!ref.partnerLoginEnabled) {
+      await syncRefererPartnerPortalProfile(ref).catch(() => undefined);
+    }
   }
 }
 

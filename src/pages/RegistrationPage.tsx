@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Phone, Plus, Printer, Receipt, RotateCcw, Search, Trash2, User, X } from 'lucide-react';
 import RecentComboboxInput from '../components/RecentComboboxInput';
+import { EditableCombobox } from '../components/EditableCombobox';
 import { labApi } from '../lib/api';
 import { clampVisitDiscount } from '../lib/clinicalHelpers';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
@@ -390,15 +391,21 @@ export default function RegistrationPage({
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-slate-600 mb-1">Title</label>
-                <select
+                <EditableCombobox
                   value={title}
-                  onChange={(e) => applyTitleGender(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                >
-                  {['Mr.', 'Mrs.', 'Ms.', 'Master', 'Baby', 'Dr.', ''].map((t) => (
-                    <option key={t} value={t}>{t || 'None'}</option>
-                  ))}
-                </select>
+                  onChange={applyTitleGender}
+                  ariaLabel="Title"
+                  placeholder="Title (e.g. Mr.)"
+                  options={[
+                    'Mr.',
+                    'Mrs.',
+                    'Ms.',
+                    'Master',
+                    'Baby',
+                    'Dr.',
+                    { value: '', label: 'None' },
+                  ]}
+                />
               </div>
 
               <div className="sm:col-span-4">

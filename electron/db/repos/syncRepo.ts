@@ -97,6 +97,7 @@ export class SyncRepo {
       partnerDiscountPercent: Number(r.partner_discount_percent ?? 0),
       letterheadEnabled: Number(r.letterhead_enabled ?? 0) === 1,
       letterheadDataUrl: String(r.letterhead_data_url ?? ''),
+      letterheadFilesJson: String(r.letterhead_files_json ?? '[]'),
       letterheadHeaderCm: Number(r.letterhead_header_cm ?? 4.0),
       letterheadFooterCm: Number(r.letterhead_footer_cm ?? 2.5),
       partnerBookingEnabled: Number(r.partner_booking_enabled ?? 0) === 1,
@@ -568,10 +569,10 @@ export class SyncRepo {
           `INSERT INTO referers (
              id, name, referer_type, phone, email, address, clinic, commission_percent, notes,
              show_name_in_report, partner_price_enabled, partner_discount_percent,
-             letterhead_enabled, letterhead_data_url, letterhead_header_cm, letterhead_footer_cm,
+             letterhead_enabled, letterhead_data_url, letterhead_files_json, letterhead_header_cm, letterhead_footer_cm,
              partner_booking_enabled, partner_login_enabled,
              created_at, updated_at, deleted_at, sync_dirty
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name, referer_type = excluded.referer_type, phone = excluded.phone,
              email = excluded.email, address = excluded.address, clinic = excluded.clinic,
@@ -581,6 +582,7 @@ export class SyncRepo {
              partner_discount_percent = excluded.partner_discount_percent,
              letterhead_enabled = excluded.letterhead_enabled,
              letterhead_data_url = excluded.letterhead_data_url,
+             letterhead_files_json = excluded.letterhead_files_json,
              letterhead_header_cm = excluded.letterhead_header_cm,
              letterhead_footer_cm = excluded.letterhead_footer_cm,
              partner_booking_enabled = excluded.partner_booking_enabled,
@@ -601,6 +603,7 @@ export class SyncRepo {
             Math.min(100, Math.max(0, Number(ref.partnerDiscountPercent) || 0)),
             ref.letterheadEnabled ? 1 : 0,
             ref.letterheadDataUrl ?? '',
+            ref.letterheadFilesJson ?? '[]',
             Number(ref.letterheadHeaderCm ?? 4.0) || 4.0,
             Number(ref.letterheadFooterCm ?? 2.5) || 2.5,
             ref.partnerBookingEnabled ? 1 : 0,

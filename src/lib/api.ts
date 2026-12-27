@@ -192,6 +192,11 @@ export interface LabApiBridge {
     suggestedFilename: string,
   ): Promise<{ pdfPath: string; url: string }>;
   pickImageDataUrl(): Promise<string | null>;
+  pickLetterheadFiles(): Promise<import('../shared/types').PartnerLetterheadFile[]>;
+  getPatientPreviousResults(
+    patientId: string,
+    excludeVisitId?: string,
+  ): Promise<Record<string, import('../shared/types').PreviousParamValue[]>>;
   backupExport(): Promise<{ saved: boolean; filePath?: string }>;
   backupImport(): Promise<{ restored: boolean; filePath?: string }>;
 }

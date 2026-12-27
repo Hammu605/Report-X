@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, shell } from 'electron';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AccountSessionManager } from './accountSession';
@@ -99,6 +100,9 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:findReturning', (_e, query: string) => getRepo().findReturningByMobileOrQuery(query));
   ipcMain.handle('lab:listPatients', (_e, filters) => getRepo().listPatients(filters));
   ipcMain.handle('lab:getPatientDetail', (_e, visitId: string) => getRepo().getPatientDetail(visitId));
+  ipcMain.handle('lab:getPatientPreviousResults', (_e, patientId: string, excludeVisitId?: string) =>
+    getRepo().getPatientPreviousResults(patientId, excludeVisitId),
+  );
 
   ipcMain.handle('lab:registerVisit', (_e, input) => getRepo().registerVisit(input));
   ipcMain.handle('lab:addBillingItem', (_e, visitId: string, item) => getRepo().addBillingItemToVisit(visitId, item));
@@ -248,16 +252,9 @@ function registerIpcHandlers(): void {
     },
   );
 
-  ipcMain.handle('lab:pickImageDataUrl', async () => {
-    const res = await dialog.showOpenDialog({
-      title: 'Select Image',
-      properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] }],
-    });
-    if (res.canceled || res.filePaths.length === 0) return null;
-    const file = res.filePaths[0];
-    const ext = path.extname(file).toLowerCase().slice(1);
-    const raw = fs.readFileSync(file);
+  function compressImageFileToDataUrl(filePath: string): string {
+    const ext = path.extname(filePath).toLowerCase().slice(1);
+    const raw = fs.readFileSync(filePath);
     if (ext === 'svg') {
       return `data:image/svg+xml;base64,${raw.toString('base64')}`;
     }
@@ -279,6 +276,55 @@ function registerIpcHandlers(): void {
     }
     const mime = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
     return `data:${mime};base64,${raw.toString('base64')}`;
+  }
+
+  ipcMain.handle('lab:pickImageDataUrl', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Select Image',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] }],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    return compressImageFileToDataUrl(res.filePaths[0]);
+  });
+
+  ipcMain.handle('lab:pickLetterheadFiles', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Select Partner Letterhead Image(s) or PDF',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Letterheads (Images & PDF)', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg', 'pdf'] },
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] },
+        { name: 'PDF Documents', extensions: ['pdf'] },
+      ],
+    });
+    if (res.canceled || res.filePaths.length === 0) return [];
+    const now = new Date().toISOString();
+    return res.filePaths.map((filePath) => {
+      const ext = path.extname(filePath).toLowerCase().slice(1);
+      const name = path.basename(filePath);
+      const stat = fs.statSync(filePath);
+      if (ext === 'pdf') {
+        const rawPdf = fs.readFileSync(filePath);
+        return {
+          id: randomUUID(),
+          name,
+          mimeType: 'application/pdf',
+          dataUrl:
+            rawPdf.byteLength <= 350 * 1024 ? `data:application/pdf;base64,${rawPdf.toString('base64')}` : '',
+          sizeBytes: stat.size,
+          addedAt: now,
+        };
+      }
+      return {
+        id: randomUUID(),
+        name,
+        mimeType: ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`,
+        dataUrl: compressImageFileToDataUrl(filePath),
+        sizeBytes: stat.size,
+        addedAt: now,
+      };
+    });
   });
 
   ipcMain.handle('lab:backupExport', async () => {

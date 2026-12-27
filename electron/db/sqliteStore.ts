@@ -712,6 +712,7 @@ export class SqliteStore {
     this.ensureColumn('referers', 'partner_discount_percent', 'REAL NOT NULL DEFAULT 0');
     this.ensureColumn('referers', 'letterhead_enabled', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('referers', 'letterhead_data_url', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('referers', 'letterhead_files_json', "TEXT NOT NULL DEFAULT '[]'");
     this.ensureColumn('referers', 'letterhead_header_cm', 'REAL NOT NULL DEFAULT 4.0');
     this.ensureColumn('referers', 'letterhead_footer_cm', 'REAL NOT NULL DEFAULT 2.5');
     this.ensureColumn('referers', 'partner_booking_enabled', 'INTEGER NOT NULL DEFAULT 0');

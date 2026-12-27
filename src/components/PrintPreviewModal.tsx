@@ -74,9 +74,33 @@ export default function PrintPreviewModal({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const partnerLetterheadImages = useMemo(() => {
+    try {
+      const parsed = JSON.parse(visitReferer?.letterheadFilesJson ?? '[]') as Array<{
+        id?: string;
+        name?: string;
+        mimeType?: string;
+        dataUrl?: string;
+      }>;
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (f) => f && typeof f.dataUrl === 'string' && f.dataUrl.startsWith('data:image/'),
+      ) as Array<{ id: string; name: string; dataUrl: string }>;
+    } catch {
+      return [];
+    }
+  }, [visitReferer?.letterheadFilesJson]);
+  const [selectedPartnerLhUrl, setSelectedPartnerLhUrl] = useState<string>(
+    visitReferer?.letterheadDataUrl || '',
+  );
+
   useEffect(() => {
     setActiveVisit(detail);
   }, [detail]);
+
+  useEffect(() => {
+    setSelectedPartnerLhUrl(visitReferer?.letterheadDataUrl || partnerLetterheadImages[0]?.dataUrl || '');
+  }, [visitReferer?.id, visitReferer?.letterheadDataUrl, partnerLetterheadImages]);
 
   useEffect(() => {
     setLayout(detail.printMode ?? 'separate');
@@ -90,16 +114,19 @@ export default function PrintPreviewModal({
     setReceiptFormat(settings.receiptFormatDefault);
   }, [settings]);
 
+  const effectivePartnerLhUrl =
+    selectedPartnerLhUrl || visitReferer?.letterheadDataUrl || partnerLetterheadImages[0]?.dataUrl || '';
+
   const partnerPrintExtras = useMemo(
     () => ({
       letterheadMode,
-      customLetterheadDataUrl: visitReferer?.letterheadDataUrl,
+      customLetterheadDataUrl: effectivePartnerLhUrl,
       customHeaderHeightMm: Math.round((visitReferer?.letterheadHeaderCm ?? 3.5) * 10),
       customFooterHeightMm: Math.round((visitReferer?.letterheadFooterCm ?? 2.0) * 10),
       hideRefererName: visitReferer?.showNameInReport === false,
       showDepartmentHeader: activeSettings.showDepartmentHeader ?? true,
     }),
-    [letterheadMode, visitReferer, activeSettings.showDepartmentHeader],
+    [letterheadMode, effectivePartnerLhUrl, visitReferer, activeSettings.showDepartmentHeader],
   );
 
   const html = useMemo(() => {
@@ -242,29 +269,45 @@ export default function PrintPreviewModal({
             {(kind === 'report' || kind === 'batch') && (
               <>
                 {visitReferer?.letterheadEnabled ? (
-                  <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
-                    {(
-                      [
-                        ['plain', 'No Letterhead'],
-                        ['lab', 'Lab Letterhead'],
-                        ['partner', 'Partner Letterhead'],
-                        ['partner_blank', 'Partner Blank Margin'],
-                      ] as Array<[ReportLetterheadMode, string]>
-                    ).map(([m, label]) => (
-                      <button
-                        key={m}
-                        onClick={() => {
-                          setLetterheadMode(m);
-                          setShowSignature(m === 'plain' ? false : activeSettings.showSignatureDefault);
-                        }}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${
-                          letterheadMode === m ? 'bg-blue-600 text-white' : 'text-slate-600'
-                        }`}
+                  <>
+                    <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
+                      {(
+                        [
+                          ['plain', 'No Letterhead'],
+                          ['lab', 'Lab Letterhead'],
+                          ['partner', 'Partner Letterhead'],
+                          ['partner_blank', 'Partner Blank Margin'],
+                        ] as Array<[ReportLetterheadMode, string]>
+                      ).map(([m, label]) => (
+                        <button
+                          key={m}
+                          onClick={() => {
+                            setLetterheadMode(m);
+                            setShowSignature(m === 'plain' ? false : activeSettings.showSignatureDefault);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-md text-xs font-medium ${
+                            letterheadMode === m ? 'bg-blue-600 text-white' : 'text-slate-600'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {letterheadMode === 'partner' && partnerLetterheadImages.length > 1 && (
+                      <select
+                        value={effectivePartnerLhUrl}
+                        onChange={(e) => setSelectedPartnerLhUrl(e.target.value)}
+                        title="Choose partner letterhead template"
+                        className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
                       >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                        {partnerLetterheadImages.map((img, idx) => (
+                          <option key={img.id} value={img.dataUrl}>
+                            {img.name || `Template ${idx + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </>
                 ) : (
                   <div className="inline-flex border border-slate-200 rounded-lg p-0.5 bg-slate-50">
                     <button

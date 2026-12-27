@@ -46,6 +46,7 @@ import type {
 } from '../shared/types';
 import { labApi, registerMutationHook } from './api';
 import { syncGlobalCatalogueToLocal } from './globalCatalogueService';
+import { reconcileDeletedReferersInPortal } from './partnerPortalService';
 
 export interface CloudUserInfo {
   uid: string;
@@ -577,6 +578,12 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       pushCollection('categories', dirty.categories, dirty.cleanTargets.categories, succeededClean.categories);
       pushCollection('referers', dirty.referers, dirty.cleanTargets.referers, succeededClean.referers);
+      if (dirty.referers.some((r) => Boolean(r.deletedAt) || !r.partnerLoginEnabled)) {
+        trackWrite(
+          'partnerPortal/reconcileDeleted',
+          () => reconcileDeletedReferersInPortal(dirty.referers, uid),
+        );
+      }
       pushCollection('testGroups', dirty.testGroups, dirty.cleanTargets.testGroups, succeededClean.testGroups);
       pushCollection('testPackages', dirty.testPackages, dirty.cleanTargets.testPackages, succeededClean.testPackages);
       pushCollection('patients', dirty.patients, dirty.cleanTargets.patients, succeededClean.patients);
@@ -585,7 +592,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.3' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.4' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
       const hasAnyDirtyPayload =
         Boolean(dirty.settings) ||

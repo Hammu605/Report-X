@@ -217,7 +217,7 @@ service cloud.firestore {
     // Email-hash lookup index so Partners can sign in on the web portal with Email + Password
     match /partnerLoginIndex/{emailHash} {
       allow get: if emailHash.matches('^[a-f0-9]{64}$');
-      allow list: if false;
+      allow list: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);
       allow create: if isSignedIn() && (isAdmin() || request.resource.data.labUid == request.auth.uid);
       allow update: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);
       allow delete: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);

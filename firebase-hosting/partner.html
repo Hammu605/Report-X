@@ -65,6 +65,13 @@
     .pill-green { background: #dcfce7; color: #166534; }
     .pill-amber { background: #fef3c7; color: #92400e; }
     .pill-blue { background: #dbeafe; color: #1e40af; }
+    .pv-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pv-pills { display: inline-flex; flex-wrap: wrap; gap: 2px; border: 1px solid var(--border); border-radius: 9px; padding: 3px; background: #f8fafc; }
+    .pv-pill { padding: 6px 10px; border: 0; border-radius: 7px; font-size: 12px; font-weight: 600; color: #475569; background: transparent; cursor: pointer; font-family: inherit; }
+    .pv-pill.active { background: var(--primary); color: #fff; }
+    .pv-toggle { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; background: #f8fafc; color: #475569; }
+    .pv-toggle.on { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+    .pv-toggle.wm-on { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
 
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
@@ -211,7 +218,15 @@
                 <div class="grid-4">
                   <div>
                     <label class="field-label">Title</label>
-                    <select id="bTitle"><option value="Mr.">Mr.</option><option value="Mrs.">Mrs.</option><option value="Ms.">Ms.</option><option value="Master">Master</option><option value="Baby">Baby</option><option value="Dr.">Dr.</option></select>
+                    <input class="input" id="bTitle" list="bTitleOptions" value="Mr." placeholder="Mr. / Type custom..." />
+                    <datalist id="bTitleOptions">
+                      <option value="Mr."></option>
+                      <option value="Mrs."></option>
+                      <option value="Ms."></option>
+                      <option value="Master"></option>
+                      <option value="Baby"></option>
+                      <option value="Dr."></option>
+                    </datalist>
                   </div>
                   <div>
                     <label class="field-label">Full Name *</label>
@@ -321,12 +336,31 @@
           </div>
 
           <div class="card" id="reportViewerCard" style="display:none;">
-            <div class="mobile-stack" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
-              <strong id="viewerTitle">Patient Report Viewer</strong>
-              <div class="mobile-stack" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-                <select id="lhModeSelect" style="width:auto;"></select>
-                <button class="btn btn-primary" id="printViewerBtn" type="button">Print / Download PDF</button>
-                <button class="btn" id="closeViewerBtn" type="button">Close</button>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:12px;">
+              <div class="mobile-stack" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                <strong id="viewerTitle" style="font-size:15px;">Patient Report Viewer</strong>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                  <button class="btn" id="printViewerBtn" type="button">Print</button>
+                  <button class="btn btn-primary" id="downloadViewerBtn" type="button">Download PDF</button>
+                  <button class="btn" id="closeViewerBtn" type="button">Close</button>
+                </div>
+              </div>
+              <div class="pv-toolbar">
+                <div class="pv-pills" id="lhModeBar">
+                  <button type="button" class="pv-pill active" data-lh-mode="lab">Lab Letterhead</button>
+                  <button type="button" class="pv-pill" data-lh-mode="partner" id="btnLhPartner" style="display:none;">Partner Letterhead</button>
+                  <button type="button" class="pv-pill" data-lh-mode="partner_blank" id="btnLhPartnerBlank" style="display:none;">Partner Blank Margin</button>
+                  <button type="button" class="pv-pill" data-lh-mode="plain">No Letterhead</button>
+                </div>
+                <select id="partnerLhTemplateSelect" style="width:auto;display:none;padding:6px 9px;font-size:12px;" title="Select Partner Letterhead Template"></select>
+                <button type="button" class="pv-toggle on" id="sigToggleBtn">Signature: ON</button>
+                <button type="button" class="pv-toggle wm-on" id="wmToggleBtn">Watermark: ON</button>
+                <div class="pv-pills" id="zoomBar">
+                  <button type="button" class="pv-pill active" data-zoom="fit">Fit</button>
+                  <button type="button" class="pv-pill" data-zoom="75">75%</button>
+                  <button type="button" class="pv-pill" data-zoom="100">100%</button>
+                  <button type="button" class="pv-pill" data-zoom="125">125%</button>
+                </div>
               </div>
             </div>
             <div class="frame-viewport" id="partnerFrameViewport">
@@ -383,7 +417,19 @@
     (function () {
       var PROJECT_ID = 'report-x-77e45';
       var STORAGE_KEY = 'rx_partner_session_v2';
-      var state = { partner: null, bookings: [], selected: [], pickMode: 'groups', step: 1, viewerBaseHtml: '' };
+      var state = {
+        partner: null,
+        bookings: [],
+        selected: [],
+        pickMode: 'groups',
+        step: 1,
+        viewerBaseHtml: '',
+        viewerMode: 'lab',
+        viewerShowSignature: true,
+        viewerShowWatermark: true,
+        viewerZoom: 'fit',
+        viewerPartnerLhUrl: ''
+      };
 
       function el(id) { return document.getElementById(id); }
       function esc(v) {
@@ -433,8 +479,15 @@
         var fr = el('partnerReportFrame');
         var viewW = vp.clientWidth || window.innerWidth - 36;
         var desktopW = 794;
-        if (viewW < desktopW) {
-          var scale = Math.max(0.35, viewW / desktopW);
+        var zoomMode = state.viewerZoom || 'fit';
+        var scale = 1;
+        if (zoomMode === 'fit') {
+          scale = viewW < desktopW ? Math.max(0.35, viewW / desktopW) : 1;
+        } else {
+          scale = Math.max(0.35, Math.min(1.5, Number(zoomMode) / 100 || 1));
+        }
+
+        if (zoomMode !== 'fit' || viewW < desktopW) {
           fr.style.width = desktopW + 'px';
           fr.style.transform = 'scale(' + scale + ')';
           var docH = 1123;
@@ -446,12 +499,14 @@
           } catch (_) {}
           fr.style.height = docH + 'px';
           fr.style.minHeight = docH + 'px';
+          sc.style.width = Math.ceil(desktopW * scale) + 'px';
           sc.style.height = Math.ceil(docH * scale) + 'px';
         } else {
           fr.style.width = '100%';
           fr.style.transform = 'none';
           fr.style.height = '72vh';
           fr.style.minHeight = '72vh';
+          sc.style.width = '100%';
           sc.style.height = 'auto';
         }
       }
@@ -515,7 +570,7 @@
           if (!pByCode) throw new Error('Partner account not found.');
           if (!pByCode.partnerLoginEnabled) throw new Error('Partner login is disabled for this account.');
           var codeHash = await sha256Hex(partnerCode + ':' + pass);
-          if (pByCode.accessCodeHash && pByCode.accessCodeHash !== codeHash) {
+          if (!pByCode.accessCodeHash || pByCode.accessCodeHash !== codeHash) {
             throw new Error('Incorrect email/code or password.');
           }
           return pByCode;
@@ -531,16 +586,36 @@
           throw new Error('Partner login is currently disabled by your parent laboratory.');
         }
         var expectedEmailHash = await sha256Hex(emailLower + ':' + pass);
-        if (idxDoc.passwordHash && idxDoc.passwordHash !== expectedEmailHash) {
+        if (!idxDoc.passwordHash || idxDoc.passwordHash !== expectedEmailHash) {
           throw new Error('Incorrect password. Please try again.');
         }
         var partner = await fetchDoc('partnerAccounts', idxDoc.partnerCode);
         if (!partner) throw new Error('Partner profile missing.');
+        if (!partner.partnerLoginEnabled) {
+          throw new Error('Partner login is currently disabled by your parent laboratory.');
+        }
         return partner;
+      }
+
+      function forceLogoutWithReason(msg) {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        state.partner = null;
+        el('appView').style.display = 'none';
+        el('loginView').style.display = 'flex';
+        if (msg) {
+          el('loginErr').textContent = msg;
+          el('loginErr').style.display = 'block';
+        }
       }
 
       async function loadBookings() {
         if (!state.partner) return;
+        var livePartner = await fetchDoc('partnerAccounts', state.partner.partnerCode);
+        if (!livePartner || !livePartner.partnerLoginEnabled) {
+          forceLogoutWithReason('Your Partner Portal access was removed or disabled by the parent lab.');
+          return;
+        }
+        state.partner = livePartner;
         var url = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents:runQuery';
         var body = {
           structuredQuery: {
@@ -638,6 +713,105 @@
         });
       }
 
+      function getPartnerLetterheadTemplates() {
+        if (!state.partner) return [];
+        var list = Array.isArray(state.partner.letterheadFiles) ? state.partner.letterheadFiles.slice() : [];
+        if (list.length === 0 && state.partner.letterheadDataUrl) {
+          list.push({ id: 'primary', name: 'Partner Letterhead', dataUrl: state.partner.letterheadDataUrl });
+        }
+        return list.filter(function (f) { return f && f.dataUrl; });
+      }
+
+      function buildViewerStyledHtml() {
+        var html = state.viewerBaseHtml || '';
+        if (!html) return '';
+        var mode = state.viewerMode || 'lab';
+        var extraCss = [];
+        if (!state.viewerShowSignature) {
+          extraCss.push('.rx-sig-block{display:none !important;}');
+        }
+        if (!state.viewerShowWatermark) {
+          extraCss.push('.rx-watermark{display:none !important;}');
+        }
+        var partnerLhUrl = state.viewerPartnerLhUrl || (state.partner && state.partner.letterheadDataUrl) || '';
+        var hCm = (state.partner && state.partner.letterheadHeaderCm) || 3.5;
+        var fCm = (state.partner && state.partner.letterheadFooterCm) || 2.0;
+
+        if (mode === 'partner' && partnerLhUrl) {
+          extraCss.push('.rx-lab-header,.rx-page-footer{display:none !important;}');
+          extraCss.push('@page{size:A4 portrait;margin:0;}');
+          extraCss.push('.sheet{padding:' + hCm + 'cm 10mm ' + fCm + 'cm 10mm !important;}');
+          extraCss.push('body{background:#fff !important;}');
+          extraCss.push('@media print{.sheet{padding:' + hCm + 'cm 10mm ' + fCm + 'cm 10mm !important;}}');
+          var bgImg = '<img src="' + partnerLhUrl + '" alt="Partner Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />';
+          html = html.replace('<body>', '<body>' + bgImg);
+        } else if (mode === 'partner_blank' && state.partner) {
+          extraCss.push('.rx-lab-header,.rx-page-footer{display:none !important;}');
+          extraCss.push('@page{size:A4 portrait;margin:' + hCm + 'cm 10mm ' + fCm + 'cm 10mm;}');
+          extraCss.push('.sheet{padding:' + hCm + 'cm 10mm ' + fCm + 'cm 10mm !important;}');
+          extraCss.push('@media print{.sheet{padding:0 !important;}}');
+        } else if (mode === 'plain') {
+          extraCss.push('.rx-lab-header,.rx-page-footer{display:none !important;}');
+          extraCss.push('@page{size:A4 portrait;margin:35mm 10mm 22mm 10mm;}');
+          extraCss.push('.sheet{padding:12mm 10mm !important;}body{background:#fff !important;}');
+          extraCss.push('@media print{.sheet{padding:0 !important;}}');
+        }
+        if (extraCss.length > 0) {
+          html = html.replace('</head>', '<style>' + extraCss.join('\n') + '</style></head>');
+        }
+        return html;
+      }
+
+      function syncViewerControlsUi() {
+        Array.prototype.forEach.call(document.querySelectorAll('[data-lh-mode]'), function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-lh-mode') === state.viewerMode);
+        });
+        var sigBtn = el('sigToggleBtn');
+        sigBtn.textContent = 'Signature: ' + (state.viewerShowSignature ? 'ON' : 'OFF');
+        sigBtn.classList.toggle('on', state.viewerShowSignature);
+        var wmBtn = el('wmToggleBtn');
+        wmBtn.textContent = 'Watermark: ' + (state.viewerShowWatermark ? 'ON' : 'OFF');
+        wmBtn.classList.toggle('wm-on', state.viewerShowWatermark);
+        Array.prototype.forEach.call(document.querySelectorAll('[data-zoom]'), function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-zoom') === state.viewerZoom);
+        });
+        var tplSel = el('partnerLhTemplateSelect');
+        if (tplSel) {
+          var tpls = getPartnerLetterheadTemplates();
+          tplSel.style.display = state.viewerMode === 'partner' && tpls.length > 1 ? 'inline-block' : 'none';
+        }
+      }
+
+      function renderViewerFrame() {
+        var html = buildViewerStyledHtml();
+        if (!html) return;
+        syncViewerControlsUi();
+        el('partnerReportFrame').srcdoc = html;
+      }
+
+      function printCleanViewerHtml() {
+        var html = buildViewerStyledHtml();
+        if (!html) return;
+        var printFrame = document.createElement('iframe');
+        printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+        document.body.appendChild(printFrame);
+        printFrame.onload = function () {
+          setTimeout(function () {
+            try {
+              printFrame.contentWindow.focus();
+              printFrame.contentWindow.print();
+            } catch (_) {
+              var win = window.open('', '_blank');
+              if (win) { win.document.write(html); win.document.close(); setTimeout(function () { win.print(); }, 250); }
+            }
+            setTimeout(function () {
+              if (printFrame.parentNode) printFrame.parentNode.removeChild(printFrame);
+            }, 3000);
+          }, 250);
+        };
+        printFrame.srcdoc = html;
+      }
+
       async function openPartnerReportViewer(token, patientName) {
         var url = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents/publicReports/' + encodeURIComponent(token);
         var res = await fetch(url);
@@ -651,32 +825,25 @@
         Object.keys(doc.fields || {}).forEach(function (k) { data[k] = decodeVal(doc.fields[k]); });
         state.viewerBaseHtml = data.printableHtml || '';
         el('viewerTitle').textContent = 'Report: ' + (patientName || token);
-        var lhSelect = el('lhModeSelect');
-        lhSelect.innerHTML = '<option value="lab">Lab Letterhead</option>';
-        if (state.partner && state.partner.letterheadEnabled) {
-          if (state.partner.letterheadDataUrl) lhSelect.innerHTML += '<option value="partner">My Partner Letterhead</option>';
-          lhSelect.innerHTML += '<option value="partner_blank">My Blank Margin</option>';
-        }
-        lhSelect.innerHTML += '<option value="plain">No Letterhead</option>';
-        applyViewerLetterhead('lab');
+
+        var tpls = getPartnerLetterheadTemplates();
+        var canPartner = Boolean(state.partner && state.partner.letterheadEnabled);
+        el('btnLhPartner').style.display = canPartner && tpls.length > 0 ? 'inline-block' : 'none';
+        el('btnLhPartnerBlank').style.display = canPartner ? 'inline-block' : 'none';
+
+        var tplSel = el('partnerLhTemplateSelect');
+        tplSel.innerHTML = tpls.map(function (t) {
+          return '<option value="' + esc(t.dataUrl) + '">' + esc(t.name || 'Template') + '</option>';
+        }).join('');
+        state.viewerPartnerLhUrl = tpls[0] ? tpls[0].dataUrl : '';
+        if (tplSel && state.viewerPartnerLhUrl) tplSel.value = state.viewerPartnerLhUrl;
+
+        state.viewerMode = 'lab';
+        state.viewerShowSignature = true;
+        state.viewerShowWatermark = true;
+        renderViewerFrame();
         el('reportViewerCard').style.display = 'block';
         fitPartnerViewerFrame();
-      }
-
-      function applyViewerLetterhead(mode) {
-        var html = state.viewerBaseHtml || '';
-        if (!html) return;
-        if (mode === 'partner' && state.partner && state.partner.letterheadDataUrl) {
-          var bgStyle = '<style>@page{margin:' + (state.partner.letterheadHeaderCm || 3.5) + 'cm 10mm ' + (state.partner.letterheadFooterCm || 2) + 'cm 10mm;}body{background:url("' + state.partner.letterheadDataUrl + '") no-repeat center top / 100% 100%;}</style>';
-          html = html.replace('</head>', bgStyle + '</head>');
-        } else if (mode === 'partner_blank' && state.partner) {
-          var blankStyle = '<style>@page{margin:' + (state.partner.letterheadHeaderCm || 3.5) + 'cm 10mm ' + (state.partner.letterheadFooterCm || 2) + 'cm 10mm;}</style>';
-          html = html.replace('</head>', blankStyle + '</head>');
-        } else if (mode === 'plain') {
-          var plainStyle = '<style>@page{margin:8mm 10mm 10mm 10mm;}body{background:none !important;}</style>';
-          html = html.replace('</head>', plainStyle + '</head>');
-        }
-        el('partnerReportFrame').srcdoc = html;
       }
 
       function renderCatalogPicker() {
@@ -763,7 +930,7 @@
         el('loginView').style.display = 'none';
         el('appView').style.display = 'flex';
         el('sideBrandTitle').textContent = partner.labName || 'Partner Portal';
-        el('sideLabName').textContent = partner.labTagline || 'Partner Booking & Reports';
+        el('sideLabName').textContent = partner.partnerName || partner.labTagline || 'Partner Booking & Reports';
         var logoBox = el('sideLogoBox');
         if (partner.labLogoDataUrl) {
           logoBox.style.background = '#fff';
@@ -892,10 +1059,37 @@
       el('testFilter').addEventListener('input', renderCatalogPicker);
       el('estSearch').addEventListener('input', renderEstimate);
       el('refreshBookingsBtn').addEventListener('click', loadBookings);
-      el('lhModeSelect').addEventListener('change', function () { applyViewerLetterhead(el('lhModeSelect').value); });
-      el('printViewerBtn').addEventListener('click', function () {
-        try { el('partnerReportFrame').contentWindow.focus(); el('partnerReportFrame').contentWindow.print(); } catch (_) { window.print(); }
+      Array.prototype.forEach.call(document.querySelectorAll('[data-lh-mode]'), function (btn) {
+        btn.addEventListener('click', function () {
+          state.viewerMode = btn.getAttribute('data-lh-mode') || 'lab';
+          renderViewerFrame();
+          fitPartnerViewerFrame();
+        });
       });
+      el('partnerLhTemplateSelect').addEventListener('change', function () {
+        state.viewerPartnerLhUrl = el('partnerLhTemplateSelect').value;
+        renderViewerFrame();
+        fitPartnerViewerFrame();
+      });
+      el('sigToggleBtn').addEventListener('click', function () {
+        state.viewerShowSignature = !state.viewerShowSignature;
+        renderViewerFrame();
+        fitPartnerViewerFrame();
+      });
+      el('wmToggleBtn').addEventListener('click', function () {
+        state.viewerShowWatermark = !state.viewerShowWatermark;
+        renderViewerFrame();
+        fitPartnerViewerFrame();
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-zoom]'), function (btn) {
+        btn.addEventListener('click', function () {
+          state.viewerZoom = btn.getAttribute('data-zoom') || 'fit';
+          syncViewerControlsUi();
+          fitPartnerViewerFrame();
+        });
+      });
+      el('printViewerBtn').addEventListener('click', printCleanViewerHtml);
+      el('downloadViewerBtn').addEventListener('click', printCleanViewerHtml);
       el('closeViewerBtn').addEventListener('click', function () { el('reportViewerCard').style.display = 'none'; });
 
       el('submitBookingBtn').addEventListener('click', async function () {

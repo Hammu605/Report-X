@@ -394,6 +394,7 @@ export class CatalogueRepo {
         partnerDiscountPercent: Number(r.partner_discount_percent ?? 0),
         letterheadEnabled: Number(r.letterhead_enabled ?? 0) === 1,
         letterheadDataUrl: String(r.letterhead_data_url ?? ''),
+        letterheadFilesJson: String(r.letterhead_files_json ?? '[]'),
         letterheadHeaderCm: Number(r.letterhead_header_cm ?? 4.0),
         letterheadFooterCm: Number(r.letterhead_footer_cm ?? 2.5),
         partnerBookingEnabled: Number(r.partner_booking_enabled ?? 0) === 1,
@@ -414,6 +415,7 @@ export class CatalogueRepo {
     const partnerDiscountPercent = Math.min(100, Math.max(0, Number(input.partnerDiscountPercent) || 0));
     const letterheadEnabled = input.letterheadEnabled ? 1 : 0;
     const letterheadDataUrl = input.letterheadDataUrl ?? '';
+    const letterheadFilesJson = input.letterheadFilesJson ?? '[]';
     const letterheadHeaderCm = Math.min(10.5, Math.max(0, Number(input.letterheadHeaderCm ?? 4.0) || 0));
     const letterheadFooterCm = Math.min(10.5, Math.max(0, Number(input.letterheadFooterCm ?? 2.5) || 0));
     const partnerBookingEnabled = input.partnerBookingEnabled ? 1 : 0;
@@ -424,7 +426,7 @@ export class CatalogueRepo {
       this.store.run(
         `UPDATE referers SET name = ?, referer_type = ?, phone = ?, email = ?, address = ?, clinic = ?,
          commission_percent = ?, notes = ?, show_name_in_report = ?, partner_price_enabled = ?, partner_discount_percent = ?,
-         letterhead_enabled = ?, letterhead_data_url = ?, letterhead_header_cm = ?, letterhead_footer_cm = ?,
+         letterhead_enabled = ?, letterhead_data_url = ?, letterhead_files_json = ?, letterhead_header_cm = ?, letterhead_footer_cm = ?,
          partner_booking_enabled = ?, partner_login_enabled = ?,
          updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
         [
@@ -441,6 +443,7 @@ export class CatalogueRepo {
           partnerDiscountPercent,
           letterheadEnabled,
           letterheadDataUrl,
+          letterheadFilesJson,
           letterheadHeaderCm,
           letterheadFooterCm,
           partnerBookingEnabled,
@@ -454,9 +457,9 @@ export class CatalogueRepo {
         `INSERT INTO referers (
            id, name, referer_type, phone, email, address, clinic, commission_percent, notes,
            show_name_in_report, partner_price_enabled, partner_discount_percent,
-           letterhead_enabled, letterhead_data_url, letterhead_header_cm, letterhead_footer_cm,
+           letterhead_enabled, letterhead_data_url, letterhead_files_json, letterhead_header_cm, letterhead_footer_cm,
            partner_booking_enabled, partner_login_enabled, created_at, updated_at, sync_dirty
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         [
           id,
           input.name.trim(),
@@ -472,6 +475,7 @@ export class CatalogueRepo {
           partnerDiscountPercent,
           letterheadEnabled,
           letterheadDataUrl,
+          letterheadFilesJson,
           letterheadHeaderCm,
           letterheadFooterCm,
           partnerBookingEnabled,

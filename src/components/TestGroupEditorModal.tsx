@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Globe2, Plus, Send, Trash2, X } from 'lucide-react';
+import { EditableCombobox } from './EditableCombobox';
 import { daysToDisplayAgeUnit, displayAgeUnitToDays } from '../lib/ageRangeUnits';
 import { validateTestGroupInput } from '../lib/catalogueValidation';
 import { getCloudSyncSnapshot } from '../lib/firebaseSync';
@@ -265,17 +266,13 @@ export default function TestGroupEditorModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
-              <input
-                list="reportx-categories"
+              <EditableCombobox
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                onChange={setCategory}
+                options={categories}
+                ariaLabel="Category"
+                placeholder="Select or type department"
               />
-              <datalist id="reportx-categories">
-                {categories.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-600 mb-1">Name on Report (Print Title)</label>
@@ -323,11 +320,43 @@ export default function TestGroupEditorModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Sample Type</label>
-              <input value={sampleType} onChange={(e) => setSampleType(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+              <EditableCombobox
+                value={sampleType}
+                onChange={setSampleType}
+                ariaLabel="Sample Type"
+                placeholder="Select or type sample"
+                options={[
+                  'Serum (SST)',
+                  'EDTA Whole Blood',
+                  'Plasma (Fluoride)',
+                  'Citrate Plasma',
+                  'Urine',
+                  'Stool',
+                  'Swab',
+                  'Sputum',
+                  'CSF / Fluid',
+                ]}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Default Method</label>
-              <input value={defaultMethod} onChange={(e) => setDefaultMethod(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+              <EditableCombobox
+                value={defaultMethod}
+                onChange={setDefaultMethod}
+                ariaLabel="Default Method"
+                placeholder="Select or type method"
+                options={[
+                  'Automated Analyzer',
+                  'Colorimetric / Photometry',
+                  'CLIA / Chemiluminescence',
+                  'ELISA',
+                  'Immunoturbidimetry',
+                  'ISE',
+                  'Microscopy',
+                  'Rapid Card / ICT',
+                  'HPLC',
+                ]}
+              />
             </div>
             <div className="sm:col-span-4">
               <label className="block text-xs font-medium text-slate-600 mb-1">Default Remarks / Interpretation (pre-filled when ordered)</label>

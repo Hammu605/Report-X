@@ -8,8 +8,10 @@ import type {
   Patient,
   Payment,
   PaymentInput,
+  PreviousParamValue,
   PrintLayoutMode,
   RegisterVisitInput,
+  ResultFlag,
   VisitBillingItem,
   VisitDetail,
   VisitListRow,
@@ -570,6 +572,62 @@ export class PatientsVisitsRepo {
       createdAt: String(v.created_at),
       updatedAt: String(v.updated_at),
     };
+  }
+
+  /**
+   * Returns historical non-empty parameter values from previous visits of the same patient,
+   * keyed by parameter_id (most recent first, capped per parameter).
+   */
+  getPatientPreviousResults(
+    patientId: string,
+    excludeVisitId?: string,
+  ): Record<string, PreviousParamValue[]> {
+    const cleanPatientId = String(patientId ?? '').trim();
+    if (!cleanPatientId) return {};
+    const rows = this.store.queryAll<Record<string, unknown>>(
+      `SELECT
+         tr.parameter_id,
+         tr.parameter_name,
+         tr.value,
+         tr.unit,
+         tr.flag,
+         v.id AS visit_id,
+         v.invoice_no,
+         v.visit_date,
+         vt.completed_at
+       FROM test_results tr
+       JOIN visit_tests vt ON vt.id = tr.visit_test_id
+       JOIN visits v ON v.id = vt.visit_id
+       WHERE v.patient_id = ?
+         ${excludeVisitId ? 'AND v.id != ?' : ''}
+         AND v.deleted_at IS NULL
+         AND vt.deleted_at IS NULL
+         AND tr.deleted_at IS NULL
+         AND TRIM(COALESCE(tr.value, '')) != ''
+       ORDER BY COALESCE(vt.completed_at, v.visit_date) DESC, tr.created_at DESC
+       LIMIT 250`,
+      excludeVisitId ? [cleanPatientId, excludeVisitId] : [cleanPatientId],
+    );
+
+    const out: Record<string, PreviousParamValue[]> = {};
+    for (const r of rows) {
+      const paramId = String(r.parameter_id ?? '').trim();
+      if (!paramId) continue;
+      if (!out[paramId]) out[paramId] = [];
+      if (out[paramId].length >= 6) continue;
+      out[paramId].push({
+        parameterId: paramId,
+        parameterName: String(r.parameter_name ?? ''),
+        value: String(r.value ?? ''),
+        unit: String(r.unit ?? ''),
+        flag: String(r.flag ?? 'normal') as ResultFlag,
+        visitId: String(r.visit_id ?? ''),
+        invoiceNo: String(r.invoice_no ?? ''),
+        visitDate: String(r.visit_date ?? ''),
+        reportedAt: r.completed_at ? String(r.completed_at) : undefined,
+      });
+    }
+    return out;
   }
 
   updateVisitDetails(

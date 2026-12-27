@@ -13,12 +13,14 @@ import {
 } from 'lucide-react';
 import PrintPreviewModal from '../components/PrintPreviewModal';
 import RecentComboboxInput from '../components/RecentComboboxInput';
+import { EditableCombobox } from '../components/EditableCombobox';
+import { PreviousValueBadge } from '../components/PreviousValueBadge';
 import { labApi } from '../lib/api';
 import { applyDerivedAndFlags, computeFillProgress, DEFAULT_MARK_ALL_COMPLETE } from '../lib/clinicalHelpers';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatDateTimeShort, isoToLocalDateTimeInput, localInputToIsoString } from '../lib/format';
 import { validateDlcSum } from '../shared/calculations';
-import type { LabSettings, VisitDetail, VisitTestDetail } from '../shared/types';
+import type { LabSettings, PreviousParamValue, VisitDetail, VisitTestDetail } from '../shared/types';
 
 interface FillReportPageProps {
   visitId: string;
@@ -40,6 +42,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
   const [recentRemarks, setRecentRemarks] = useState<string[]>([]);
   const [togglingPageBreakId, setTogglingPageBreakId] = useState<string | null>(null);
   const [singlePreviewId, setSinglePreviewId] = useState<string | null>(null);
+  const [prevResultsByParam, setPrevResultsByParam] = useState<Record<string, PreviousParamValue[]>>({});
   const [error, setError] = useState<string | null>(null);
 
   const syncFromVisit = (visit: VisitDetail) => {
@@ -64,6 +67,10 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
       syncFromVisit(d);
       setSettings(s);
       setRecentRemarks(recRemarks);
+      labApi
+        .getPatientPreviousResults(d.patientId, d.id)
+        .then(setPrevResultsByParam)
+        .catch(() => undefined);
       const exp: Record<string, boolean> = {};
       d.visitTests.forEach((vt) => {
         exp[vt.id] = true;
@@ -487,6 +494,7 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
                               result={r}
                               isDerived={isDerived}
                               locked={vt.approved}
+                              prevHistory={prevResultsByParam[r.parameterId]}
                               noteOpen={Boolean(noteOpen[r.id] || r.note)}
                               onToggleNote={() => setNoteOpen((n) => ({ ...n, [r.id]: !n[r.id] }))}
                               onChangeValue={(val) => updateValue(vt.id, r.id, val)}
@@ -626,6 +634,7 @@ function FragmentRow({
   result: r,
   isDerived,
   locked,
+  prevHistory,
   noteOpen,
   onToggleNote,
   onChangeValue,
@@ -637,6 +646,7 @@ function FragmentRow({
   result: VisitTestDetail['results'][number];
   isDerived: boolean;
   locked: boolean;
+  prevHistory?: PreviousParamValue[];
   noteOpen: boolean;
   onToggleNote: () => void;
   onChangeValue: (v: string) => void;
@@ -661,19 +671,17 @@ function FragmentRow({
         <td className="py-2 pr-3">
           <div className="flex items-center gap-2">
             {r.inputType === 'select' && r.options.length > 0 ? (
-              <select
+              <EditableCombobox
                 value={r.value}
                 disabled={locked}
-                data-result-input={!locked ? 'true' : undefined}
+                dataResultInput={!locked ? 'true' : undefined}
+                ariaLabel={r.parameterName}
+                placeholder="Select or type..."
+                options={r.options}
                 onKeyDown={(e) => handleResultInputKeyDown(e, true)}
-                onChange={(e) => onChangeValue(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white disabled:bg-slate-50"
-              >
-                <option value="">Select...</option>
-                {r.options.map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
+                onChange={onChangeValue}
+                className="w-full"
+              />
             ) : (
               <input
                 value={r.value}
@@ -703,6 +711,12 @@ function FragmentRow({
               </span>
             )}
           </div>
+          <PreviousValueBadge
+            history={prevHistory}
+            locked={locked}
+            isDerived={isDerived}
+            onUseValue={onChangeValue}
+          />
           {noteOpen && (
             <input
               value={r.note}

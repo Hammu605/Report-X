@@ -25,7 +25,14 @@ export type AbnormalColorScheme = 'off' | 'red-blue' | 'red' | 'red-green';
 export type WatermarkMode = 'off' | 'text' | 'image';
 export type ReportType = 'PARAMETERS' | 'PLAIN_TEXT';
 export type TaxMode = 'exempt' | 'exclusive' | 'inclusive';
-export type RefererType = 'Doctor' | 'Clinic' | 'Hospital' | 'Collection Center' | 'Diagnostic Lab' | 'Other';
+export type RefererType =
+  | 'Doctor'
+  | 'Clinic'
+  | 'Hospital'
+  | 'Collection Center'
+  | 'Diagnostic Lab'
+  | 'Other'
+  | (string & {});
 export type ReportLetterheadMode = 'lab' | 'partner' | 'partner_blank' | 'plain';
 
 export interface ShareMessageTemplates {
@@ -180,6 +187,27 @@ export interface LabSettings {
   updatedAt: string;
 }
 
+export interface PartnerLetterheadFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+  sizeBytes?: number;
+  addedAt: string;
+}
+
+export interface PreviousParamValue {
+  parameterId: string;
+  parameterName: string;
+  value: string;
+  unit: string;
+  flag: ResultFlag;
+  visitId: string;
+  invoiceNo: string;
+  visitDate: string;
+  reportedAt?: string;
+}
+
 export interface Referer {
   id: string;
   name: string;
@@ -195,6 +223,7 @@ export interface Referer {
   partnerDiscountPercent?: number;
   letterheadEnabled?: boolean;
   letterheadDataUrl?: string;
+  letterheadFilesJson?: string;
   letterheadHeaderCm?: number;
   letterheadFooterCm?: number;
   partnerBookingEnabled?: boolean;

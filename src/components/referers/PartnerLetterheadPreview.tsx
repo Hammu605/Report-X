@@ -1,5 +1,7 @@
 interface PartnerLetterheadPreviewProps {
   letterheadDataUrl?: string;
+  activeFileName?: string;
+  activeFileMimeType?: string;
   headerCm: number;
   footerCm: number;
   partnerName?: string;
@@ -7,6 +9,8 @@ interface PartnerLetterheadPreviewProps {
 
 export default function PartnerLetterheadPreview({
   letterheadDataUrl,
+  activeFileName,
+  activeFileMimeType,
   headerCm,
   footerCm,
   partnerName,
@@ -14,6 +18,7 @@ export default function PartnerLetterheadPreview({
   const pageHeightCm = 29.7;
   const topPct = Math.min(42, Math.max(0, (headerCm / pageHeightCm) * 100));
   const bottomPct = Math.min(40, Math.max(0, (footerCm / pageHeightCm) * 100));
+  const isPdfActive = activeFileMimeType === 'application/pdf' || (!letterheadDataUrl && Boolean(activeFileName));
 
   return (
     <div className="space-y-2">
@@ -33,6 +38,12 @@ export default function PartnerLetterheadPreview({
             alt={partnerName || 'Partner Letterhead'}
             className="absolute inset-0 w-full h-full object-fill pointer-events-none"
           />
+        )}
+        {!letterheadDataUrl && isPdfActive && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-rose-50/70 px-3 text-center">
+            <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">PDF TEMPLATE</span>
+            <span className="text-[10px] text-slate-700 font-medium mt-1 truncate max-w-full">{activeFileName}</span>
+          </div>
         )}
 
         {topPct > 0 && (

@@ -495,4 +495,146 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
     expect(rules).toContain('partnerBookings');
     expect(rules).not.toContain('allow update, delete:');
   });
+
+  it('fetches historical patient results, persists multi-file partner letterheads, and keeps partner portal viewer/auth contracts intact', async () => {
+    const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), 'reportx-v184-a-'));
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'reportx-v184-b-'));
+    const store1 = await SqliteStore.open(path.join(dir1, 'lab.sqlite'), path.join(dir1, 'bak'));
+    const store2 = await SqliteStore.open(path.join(dir2, 'lab.sqlite'), path.join(dir2, 'bak'));
+    try {
+      const repo1 = new LabRepository(store1);
+      const repo2 = new LabRepository(store2);
+
+      // 1) Multi-file letterhead persistence + sync across stores
+      const filesPayload = [
+        {
+          id: 'lh-1',
+          name: 'City-Header.png',
+          mimeType: 'image/png',
+          dataUrl: 'data:image/png;base64,LH_PNG_1',
+          addedAt: '2026-12-27T10:00:00.000Z',
+        },
+        {
+          id: 'lh-2',
+          name: 'City-Scan.pdf',
+          mimeType: 'application/pdf',
+          dataUrl: '',
+          addedAt: '2026-12-27T10:01:00.000Z',
+        },
+      ];
+      const savedRef = repo1.upsertReferer({
+        name: 'City Diagnostic Partner',
+        refererType: 'Custom Diagnostic Hub',
+        phone: '9988776655',
+        email: 'city@partner.in',
+        clinic: 'City Center',
+        commissionPercent: 10,
+        notes: '',
+        letterheadEnabled: true,
+        letterheadDataUrl: 'data:image/png;base64,LH_PNG_1',
+        letterheadFilesJson: JSON.stringify(filesPayload),
+        letterheadHeaderCm: 4.0,
+        letterheadFooterCm: 2.5,
+        partnerLoginEnabled: true,
+      });
+      expect(savedRef.refererType).toBe('Custom Diagnostic Hub');
+      expect(JSON.parse(savedRef.letterheadFilesJson ?? '[]')).toHaveLength(2);
+
+      const bundle = repo1.exportDirtySyncBundle();
+      repo2.applyRemoteSyncBundle(bundle);
+      const restoredRef = repo2.listReferers().find((r) => r.id === savedRef.id);
+      expect(restoredRef?.letterheadDataUrl).toBe('data:image/png;base64,LH_PNG_1');
+      expect(JSON.parse(restoredRef?.letterheadFilesJson ?? '[]')).toHaveLength(2);
+
+      // 2) Historical patient results lookup (excludes active visit)
+      const groups = repo1.listTestGroups().filter((g) => g.parameters.length > 0);
+      expect(groups.length).toBeGreaterThan(0);
+      const grp = groups[0];
+      const param = grp.parameters[0];
+
+      const vOld = repo1.registerVisit({
+        patient: {
+          title: 'Mrs.',
+          fullName: 'Harpreet Kaur',
+          age: 42,
+          ageUnit: 'Years',
+          gender: 'Female',
+          mobile: '9811122233',
+        },
+        visitDate: '2025-05-10T09:00:00.000Z',
+        partnerPriceApplied: false,
+        items: [{ kind: 'group', id: grp.id, itemDiscount: 0 }],
+        visitDiscount: 0,
+        payments: [],
+      });
+      repo1.saveVisitResults(
+        vOld.id,
+        [
+          {
+            visitTestId: vOld.visitTests[0].id,
+            remarks: '',
+            status: 'completed',
+            results: [{ resultId: vOld.visitTests[0].results[0].id, value: '11.4', note: '' }],
+          },
+        ],
+        true,
+        '2025-05-10T11:00:00.000Z',
+      );
+
+      const vCurrent = repo1.registerVisit({
+        existingPatientId: vOld.patientId,
+        patient: {
+          title: 'Mrs.',
+          fullName: 'Harpreet Kaur',
+          age: 43,
+          ageUnit: 'Years',
+          gender: 'Female',
+          mobile: '9811122233',
+        },
+        visitDate: '2026-12-27T09:00:00.000Z',
+        partnerPriceApplied: false,
+        items: [{ kind: 'group', id: grp.id, itemDiscount: 0 }],
+        visitDiscount: 0,
+        payments: [],
+      });
+      repo1.saveVisitResults(
+        vCurrent.id,
+        [
+          {
+            visitTestId: vCurrent.visitTests[0].id,
+            remarks: '',
+            status: 'completed',
+            results: [{ resultId: vCurrent.visitTests[0].results[0].id, value: '13.2', note: '' }],
+          },
+        ],
+        true,
+      );
+
+      const historyMap = repo1.getPatientPreviousResults(vOld.patientId, vCurrent.id);
+      expect(historyMap[param.id]).toBeDefined();
+      expect(historyMap[param.id].length).toBe(1);
+      expect(historyMap[param.id][0].value).toBe('11.4');
+      expect(historyMap[param.id][0].visitId).toBe(vOld.id);
+
+      // 3) Partner Portal HTML + Firestore rules contracts
+      const partnerHtml = fs.readFileSync(path.resolve(__dirname, '../firebase-hosting/partner.html'), 'utf8');
+      expect(partnerHtml).toContain("el('sideLabName').textContent = partner.partnerName");
+      expect(partnerHtml).toContain('!pByCode.accessCodeHash ||');
+      expect(partnerHtml).toContain('!idxDoc.passwordHash ||');
+      expect(partnerHtml).toContain('forceLogoutWithReason');
+      expect(partnerHtml).toContain('data-lh-mode="partner_blank"');
+      expect(partnerHtml).toContain('id="sigToggleBtn"');
+      expect(partnerHtml).toContain('id="wmToggleBtn"');
+      expect(partnerHtml).toContain('data-zoom="100"');
+      expect(partnerHtml).toContain('list="bTitleOptions"');
+      expect(partnerHtml).toContain('printCleanViewerHtml');
+
+      const rules = fs.readFileSync(path.resolve(__dirname, '../firestore.rules'), 'utf8');
+      expect(rules).toContain('partnerLoginIndex');
+      expect(rules).toContain('resource.data.labUid == request.auth.uid');
+    } finally {
+      store1.close();
+      store2.close();
+    }
+  });
 });

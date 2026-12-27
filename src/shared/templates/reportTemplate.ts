@@ -25,13 +25,13 @@ function renderLetterheadHeader(settings: LabSettings, accentColor: string): str
 
   if (settings.bannerDataUrl || style === 'custom_banner') {
     if (settings.bannerDataUrl) {
-      return `
-        <div style="margin-bottom:10px;">
-          <img src="${esc(settings.bannerDataUrl)}" alt="${esc(settings.labName)}" style="width:100%;max-height:115px;object-fit:contain;display:block;" />
-          ${settings.nablNumber ? `<div style="text-align:right;font-size:10px;font-weight:700;color:${accentColor};margin-top:2px;">NABL / Reg No: ${esc(settings.nablNumber)}</div>` : ''}
-          <div style="border-top:2.5px solid ${accentColor};border-bottom:1px solid ${accentColor};height:4px;margin-top:5px;"></div>
-        </div>
-      `;
+    return `
+      <div class="rx-lab-header" style="margin-bottom:10px;">
+        <img src="${esc(settings.bannerDataUrl)}" alt="${esc(settings.labName)}" style="width:100%;max-height:115px;object-fit:contain;display:block;" />
+        ${settings.nablNumber ? `<div style="text-align:right;font-size:10px;font-weight:700;color:${accentColor};margin-top:2px;">NABL / Reg No: ${esc(settings.nablNumber)}</div>` : ''}
+        <div style="border-top:2.5px solid ${accentColor};border-bottom:1px solid ${accentColor};height:4px;margin-top:5px;"></div>
+      </div>
+    `;
     }
   }
 
@@ -41,7 +41,7 @@ function renderLetterheadHeader(settings: LabSettings, accentColor: string): str
       .map((c) => esc(c))
       .join(' • ');
     return `
-      <div style="text-align:center;padding-bottom:10px;border-bottom:2.5px solid ${accentColor};margin-bottom:10px;">
+      <div class="rx-lab-header" style="text-align:center;padding-bottom:10px;border-bottom:2.5px solid ${accentColor};margin-bottom:10px;">
         <div style="display:flex;justify-content:center;align-items:center;gap:12px;">
           ${settings.logoDataUrl ? logoHtml : ''}
           <div>
@@ -57,7 +57,7 @@ function renderLetterheadHeader(settings: LabSettings, accentColor: string): str
 
   if (style === 'minimal') {
     return `
-      <div style="display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:8px;border-bottom:1.5px solid ${accentColor};margin-bottom:10px;">
+      <div class="rx-lab-header" style="display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:8px;border-bottom:1.5px solid ${accentColor};margin-bottom:10px;">
         <div>
           <div style="font-size:18px;font-weight:800;color:${accentColor};line-height:1.1;">${esc(settings.labName)}</div>
           ${nablLine}
@@ -71,7 +71,7 @@ function renderLetterheadHeader(settings: LabSettings, accentColor: string): str
   }
 
   return `
-    <div style="padding-bottom:7px;margin-bottom:10px;border-bottom:1px solid ${accentColor};box-shadow:0 -3px 0 0 ${accentColor} inset;">
+    <div class="rx-lab-header" style="padding-bottom:7px;margin-bottom:10px;border-bottom:1px solid ${accentColor};box-shadow:0 -3px 0 0 ${accentColor} inset;">
       <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:7px;">
         <div style="display:flex;align-items:center;gap:12px;">
           ${logoHtml}
@@ -315,7 +315,7 @@ function renderSignatureBlock(
       .filter(Boolean);
     if (cells.length === 0) return '';
     return `
-      <div style="display:flex;justify-content:${cells.length === 1 ? 'flex-end' : 'space-between'};align-items:flex-end;gap:16px;${sigMargin}">
+      <div class="rx-sig-block" style="display:flex;justify-content:${cells.length === 1 ? 'flex-end' : 'space-between'};align-items:flex-end;gap:16px;${sigMargin}">
         ${cells.join('')}
       </div>
     `;
@@ -342,14 +342,14 @@ function renderSignatureBlock(
     );
     if (primary && secondary) {
       return `
-        <div style="display:flex;justify-content:space-between;align-items:flex-end;${sigMargin}">
+        <div class="rx-sig-block" style="display:flex;justify-content:space-between;align-items:flex-end;${sigMargin}">
           ${primary}
           ${secondary}
         </div>
       `;
     }
     return `
-      <div style="display:flex;justify-content:flex-end;${sigMargin}">
+      <div class="rx-sig-block" style="display:flex;justify-content:flex-end;${sigMargin}">
         ${primary || secondary}
       </div>
     `;
@@ -357,7 +357,7 @@ function renderSignatureBlock(
 
   if (!primary) return '';
   return `
-    <div style="display:flex;justify-content:flex-end;${sigMargin}">
+    <div class="rx-sig-block" style="display:flex;justify-content:flex-end;${sigMargin}">
       ${primary}
     </div>
   `;
@@ -399,7 +399,7 @@ function renderReportSections(
   const footerRightText = (settings.footerRightText ?? '').trim();
   const allowBottomFooter = !options.hideFooter && (options.letterhead || Boolean(options.compactDigital)) && !cfg.hasFullPageLetterhead;
   const renderFooterBar = (pageLabel: string) =>
-    `<div style="margin-top:10px;border-top:1px solid #475569;padding-top:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9.5px;color:#334155;">
+    `<div class="rx-page-footer" style="margin-top:10px;border-top:1px solid #475569;padding-top:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9.5px;color:#334155;">
        <span>${esc(footerText)}</span>
        <span style="text-align:right;">${footerRightText ? esc(footerRightText) : ''}${
          settings.showPageNumbers !== false ? `${footerRightText ? ' • ' : ''}${esc(pageLabel)}` : ''
@@ -529,12 +529,12 @@ function buildWatermarksHtml(settings: LabSettings, showWatermark = true): strin
     const fontSize = safeNum(settings.watermarkFontSizePx, 48, 18, 110);
     const fontWeight = settings.watermarkFontWeight === 'normal' ? '400' : '800';
     const color = safeHexColor(settings.watermarkColor, '#64748b');
-    return `<div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) rotate(${angle}deg);font-family:${fontFamily};font-size:${fontSize}px;font-weight:${fontWeight};color:${color};opacity:${opacity};letter-spacing:2px;pointer-events:none;z-index:0;white-space:nowrap;">${esc(text)}</div>`;
+    return `<div class="rx-watermark" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) rotate(${angle}deg);font-family:${fontFamily};font-size:${fontSize}px;font-weight:${fontWeight};color:${color};opacity:${opacity};letter-spacing:2px;pointer-events:none;z-index:0;white-space:nowrap;">${esc(text)}</div>`;
   }
 
   const watermarkUrl = settings.watermarkDataUrl || settings.logoDataUrl;
   return watermarkUrl
-    ? `<img src="${esc(watermarkUrl)}" alt="" style="position:fixed;top:52%;left:50%;transform:translate(-50%,-50%) rotate(${angle}deg);width:280px;opacity:${opacity};pointer-events:none;z-index:0;" />`
+    ? `<img class="rx-watermark" src="${esc(watermarkUrl)}" alt="" style="position:fixed;top:52%;left:50%;transform:translate(-50%,-50%) rotate(${angle}deg);width:280px;opacity:${opacity};pointer-events:none;z-index:0;" />`
     : '';
 }
 

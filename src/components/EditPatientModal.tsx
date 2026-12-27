@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import RecentComboboxInput from './RecentComboboxInput';
+import { EditableCombobox } from './EditableCombobox';
 import { labApi } from '../lib/api';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { isoToLocalDateTimeInput, localInputToIsoString } from '../lib/format';
@@ -157,15 +158,22 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
         <div className="grid grid-cols-12 gap-3">
           <div className="col-span-3">
             <label className="block text-xs font-medium text-slate-600 mb-1">Title</label>
-            <select
+            <EditableCombobox
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-            >
-              {['Mr.', 'Mrs.', 'Ms.', 'Master', 'Baby', 'Dr.', ''].map((t) => (
-                <option key={t || 'none'} value={t}>{t || 'None'}</option>
-              ))}
-            </select>
+              onChange={setTitle}
+              ariaLabel="Title"
+              placeholder="Title..."
+              inputClassName="px-2.5 py-2"
+              options={[
+                'Mr.',
+                'Mrs.',
+                'Ms.',
+                'Master',
+                'Baby',
+                'Dr.',
+                { value: '', label: 'None' },
+              ]}
+            />
           </div>
           <div className="col-span-9">
             <label className="block text-xs font-medium text-slate-600 mb-1">Full Name *</label>

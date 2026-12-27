@@ -8,6 +8,7 @@ import type {
   LabSettings,
   Patient,
   PaymentInput,
+  PreviousParamValue,
   PrintLayoutMode,
   QcControl,
   QcEntry,
@@ -115,6 +116,9 @@ export class LabRepository {
   }
   getPatientDetail(visitId: string): VisitDetail {
     return this.patientsVisitsRepo.getPatientDetail(visitId);
+  }
+  getPatientPreviousResults(patientId: string, excludeVisitId?: string): Record<string, PreviousParamValue[]> {
+    return this.patientsVisitsRepo.getPatientPreviousResults(patientId, excludeVisitId);
   }
   updateVisitDetails(
     visitId: string,
