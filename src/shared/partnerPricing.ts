@@ -1,5 +1,24 @@
 import type { BarcodeSheetDefaults, Referer, ShareMessageTemplates } from './types';
 
+export const PARTNER_RECOVERY_DAYS = 7;
+export const PARTNER_RECOVERY_MS = PARTNER_RECOVERY_DAYS * 24 * 60 * 60 * 1000;
+
+export function isRefererRecoveryExpired(deletedAt?: string | null, nowMs = Date.now()): boolean {
+  if (!deletedAt) return false;
+  const deletedMs = Date.parse(deletedAt);
+  if (Number.isNaN(deletedMs)) return false;
+  return nowMs - deletedMs >= PARTNER_RECOVERY_MS;
+}
+
+export function getRefererRecoveryRemainingDays(deletedAt?: string | null, nowMs = Date.now()): number {
+  if (!deletedAt) return PARTNER_RECOVERY_DAYS;
+  const deletedMs = Date.parse(deletedAt);
+  if (Number.isNaN(deletedMs)) return PARTNER_RECOVERY_DAYS;
+  const remainingMs = deletedMs + PARTNER_RECOVERY_MS - nowMs;
+  if (remainingMs <= 0) return 0;
+  return Math.min(PARTNER_RECOVERY_DAYS, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+}
+
 export interface PartnerEffectivePriceResult {
   unitPrice: number;
   discountBadgeLabel: string | null;

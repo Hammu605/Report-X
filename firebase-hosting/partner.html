@@ -568,7 +568,9 @@
           partnerCode = idTrim.toUpperCase();
           var pByCode = await fetchDoc('partnerAccounts', partnerCode);
           if (!pByCode) throw new Error('Partner account not found.');
-          if (!pByCode.partnerLoginEnabled) throw new Error('Partner login is disabled for this account.');
+          if (pByCode.recoveryDeletedAt || !pByCode.partnerLoginEnabled) {
+            throw new Error('Partner login is disabled or removed by the parent laboratory.');
+          }
           var codeHash = await sha256Hex(partnerCode + ':' + pass);
           if (!pByCode.accessCodeHash || pByCode.accessCodeHash !== codeHash) {
             throw new Error('Incorrect email/code or password.');
@@ -582,7 +584,7 @@
         if (!idxDoc || !idxDoc.partnerCode) {
           throw new Error('No partner account found for this email. Ensure your lab saved your Email & synced with Google.');
         }
-        if (!idxDoc.partnerLoginEnabled) {
+        if (!idxDoc.partnerLoginEnabled || idxDoc.recoveryDeletedAt) {
           throw new Error('Partner login is currently disabled by your parent laboratory.');
         }
         var expectedEmailHash = await sha256Hex(emailLower + ':' + pass);
@@ -591,7 +593,7 @@
         }
         var partner = await fetchDoc('partnerAccounts', idxDoc.partnerCode);
         if (!partner) throw new Error('Partner profile missing.');
-        if (!partner.partnerLoginEnabled) {
+        if (!partner.partnerLoginEnabled || partner.recoveryDeletedAt) {
           throw new Error('Partner login is currently disabled by your parent laboratory.');
         }
         return partner;
@@ -611,7 +613,7 @@
       async function loadBookings() {
         if (!state.partner) return;
         var livePartner = await fetchDoc('partnerAccounts', state.partner.partnerCode);
-        if (!livePartner || !livePartner.partnerLoginEnabled) {
+        if (!livePartner || !livePartner.partnerLoginEnabled || livePartner.recoveryDeletedAt) {
           forceLogoutWithReason('Your Partner Portal access was removed or disabled by the parent lab.');
           return;
         }
@@ -1155,14 +1157,14 @@
           var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
           if (saved && saved.partnerCode) {
             fetchDoc('partnerAccounts', saved.partnerCode).then(async function (p) {
-              if (!p || !p.partnerLoginEnabled) {
+              if (!p || !p.partnerLoginEnabled || p.recoveryDeletedAt) {
                 try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
                 return;
               }
               if (p.emailLower) {
                 var eHash = await sha256Hex(p.emailLower);
                 var idx = await fetchDoc('partnerLoginIndex', eHash);
-                if (!idx || !idx.partnerLoginEnabled) {
+                if (!idx || !idx.partnerLoginEnabled || idx.recoveryDeletedAt) {
                   try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
                   return;
                 }

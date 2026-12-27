@@ -244,11 +244,23 @@ export class LabRepository {
   listReferers(): Referer[] {
     return this.catalogueRepo.listReferers();
   }
+  listDeletedReferers(): Referer[] {
+    return this.catalogueRepo.listDeletedReferers();
+  }
   upsertReferer(input: UpsertRefererInput): Referer {
     return this.catalogueRepo.upsertReferer(input);
   }
   deleteReferer(id: string): void {
     this.catalogueRepo.deleteReferer(id);
+  }
+  restoreReferer(id: string): Referer {
+    return this.catalogueRepo.restoreReferer(id);
+  }
+  purgeRefererPermanently(id: string): Referer | null {
+    return this.catalogueRepo.purgeRefererPermanently(id);
+  }
+  purgeExpiredDeletedReferers(nowMs?: number): Referer[] {
+    return this.catalogueRepo.purgeExpiredDeletedReferers(nowMs);
   }
   getRefererCommissionReport(range: '7d' | '30d' | 'all'): RefererCommissionRow[] {
     return this.qcAnalyticsBackupRepo.getRefererCommissionReport(range);

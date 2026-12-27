@@ -46,7 +46,7 @@ import type {
 } from '../shared/types';
 import { labApi, registerMutationHook } from './api';
 import { syncGlobalCatalogueToLocal } from './globalCatalogueService';
-import { reconcileDeletedReferersInPortal } from './partnerPortalService';
+import { deleteRefererPartnerPortalProfile, reconcileDeletedReferersInPortal } from './partnerPortalService';
 
 export interface CloudUserInfo {
   uid: string;
@@ -494,6 +494,14 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
       await labApi.setSyncState(`last_pulled_at_${uid}`, nextCursor);
       if (!isEpochActive(myEpoch, uid)) return;
 
+      // 1b. Auto-purge expired (>7-day) recovery partners locally and permanently remove from Firestore
+      const expiredReferers = await labApi.purgeExpiredDeletedReferers().catch(() => []);
+      if (expiredReferers.length > 0 && isEpochActive(myEpoch, uid)) {
+        await Promise.all(
+          expiredReferers.map((exp) => deleteRefererPartnerPortalProfile(exp, uid, true).catch(() => undefined)),
+        );
+      }
+
       // 2. PUSH local dirty changes with per-write error isolation & 1 MiB size checks
       const dirty = await labApi.exportDirtySyncBundle();
       const succeededClean: SyncBundleCleanTargets = {
@@ -592,7 +600,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.4' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.5' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
       const hasAnyDirtyPayload =
         Boolean(dirty.settings) ||

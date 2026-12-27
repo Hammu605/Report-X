@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isRefererRecoveryExpired } from '../../../src/shared/partnerPricing';
 import type {
   LabSettings,
   Patient,
@@ -560,6 +561,9 @@ export class SyncRepo {
       }
 
       for (const ref of bundle.referers ?? []) {
+        if (ref.deletedAt && isRefererRecoveryExpired(ref.deletedAt)) {
+          continue;
+        }
         const existing = this.store.queryOne<{ updated_at: string }>(
           'SELECT updated_at FROM referers WHERE id = ?',
           [ref.id],

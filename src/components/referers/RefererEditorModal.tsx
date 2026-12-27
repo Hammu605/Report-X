@@ -3,6 +3,7 @@ import { CheckCircle2, Copy, FileText, Globe, ImagePlus, KeyRound, Percent, Prin
 import { labApi } from '../../lib/api';
 import { getCloudSyncSnapshot } from '../../lib/firebaseSync';
 import { derivePartnerCode, getPartnerPortalUrl, syncRefererPartnerPortalProfile } from '../../lib/partnerPortalService';
+import { expandLetterheadFilesWithPdfPages } from '../../lib/pdfLetterheadConverter';
 import { AUTH_PORTAL_BASE_URL } from '../../shared/firebaseConfig';
 import type { PartnerLetterheadFile, Referer, RefererType } from '../../shared/types';
 import { EditableCombobox } from '../EditableCombobox';
@@ -84,6 +85,7 @@ export default function RefererEditorModal({
   const [letterheadFooterCm, setLetterheadFooterCm] = useState(2.0);
 
   const [saving, setSaving] = useState(false);
+  const [convertingPdf, setConvertingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -508,11 +510,31 @@ export default function RefererEditorModal({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
+                        disabled={convertingPdf}
                         onClick={async () => {
+                          setError(null);
                           const picked = await labApi.pickLetterheadFiles();
                           if (!picked || picked.length === 0) return;
+                          const hasPdf = picked.some(
+                            (f) => f.mimeType === 'application/pdf' || /\.pdf$/i.test(f.name),
+                          );
+                          let finalFiles = picked;
+                          if (hasPdf) {
+                            setConvertingPdf(true);
+                            try {
+                              finalFiles = await expandLetterheadFilesWithPdfPages(picked);
+                            } catch (pdfErr) {
+                              setError(
+                                pdfErr instanceof Error
+                                  ? `PDF conversion failed: ${pdfErr.message}`
+                                  : 'Failed to convert PDF letterhead pages.',
+                              );
+                            } finally {
+                              setConvertingPdf(false);
+                            }
+                          }
                           setLetterheadFiles((prev) => {
-                            const merged = [...prev, ...picked];
+                            const merged = [...prev, ...finalFiles];
                             if (!letterheadDataUrl) {
                               const firstImg = merged.find((f) => f.mimeType.startsWith('image/') && f.dataUrl);
                               if (firstImg) setLetterheadDataUrl(firstImg.dataUrl);
@@ -520,10 +542,14 @@ export default function RefererEditorModal({
                             return merged;
                           });
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700"
                       >
-                        <ImagePlus className="w-3.5 h-3.5 text-blue-600" />
-                        Upload Letterhead File(s)
+                        {convertingPdf ? (
+                          <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin" />
+                        ) : (
+                          <ImagePlus className="w-3.5 h-3.5 text-blue-600" />
+                        )}
+                        {convertingPdf ? 'Converting PDF...' : 'Upload Letterhead File(s)'}
                       </button>
                       {(letterheadDataUrl || letterheadFiles.length > 0) && (
                         <button
@@ -609,12 +635,6 @@ export default function RefererEditorModal({
                             </div>
                           );
                         })}
-                      </div>
-                    )}
-
-                    {letterheadFiles.some((f) => f.mimeType === 'application/pdf') && (
-                      <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
-                        PDF attached in list. Note: PNG/JPG/WebP images overlay directly behind printed A4 reports; multi-page PDF rasterization can be enabled once <code>pdfjs-dist</code> installation is approved.
                       </div>
                     )}
                   </div>

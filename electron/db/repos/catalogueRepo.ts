@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isRefererRecoveryExpired } from '../../../src/shared/partnerPricing';
 import type {
   ParameterReferenceRange,
   Referer,
@@ -376,32 +377,44 @@ export class CatalogueRepo {
     this.store.persist();
   }
 
+  private mapRefererRow(r: Record<string, unknown>): Referer {
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      refererType: (String(r.referer_type ?? 'Doctor') as Referer['refererType']),
+      phone: String(r.phone ?? ''),
+      email: String(r.email ?? ''),
+      address: String(r.address ?? ''),
+      clinic: String(r.clinic ?? ''),
+      commissionPercent: Number(r.commission_percent ?? 0),
+      notes: String(r.notes ?? ''),
+      showNameInReport: Number(r.show_name_in_report ?? 1) === 1,
+      partnerPriceEnabled: Number(r.partner_price_enabled ?? 0) === 1,
+      partnerDiscountPercent: Number(r.partner_discount_percent ?? 0),
+      letterheadEnabled: Number(r.letterhead_enabled ?? 0) === 1,
+      letterheadDataUrl: String(r.letterhead_data_url ?? ''),
+      letterheadFilesJson: String(r.letterhead_files_json ?? '[]'),
+      letterheadHeaderCm: Number(r.letterhead_header_cm ?? 4.0),
+      letterheadFooterCm: Number(r.letterhead_footer_cm ?? 2.5),
+      partnerBookingEnabled: Number(r.partner_booking_enabled ?? 0) === 1,
+      partnerLoginEnabled: Number(r.partner_login_enabled ?? 0) === 1,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+      deletedAt: r.deleted_at ? String(r.deleted_at) : null,
+    };
+  }
+
   listReferers(): Referer[] {
     return this.store
       .queryAll<Record<string, unknown>>('SELECT * FROM referers WHERE deleted_at IS NULL ORDER BY name ASC')
-      .map((r) => ({
-        id: String(r.id),
-        name: String(r.name),
-        refererType: (String(r.referer_type ?? 'Doctor') as Referer['refererType']),
-        phone: String(r.phone ?? ''),
-        email: String(r.email ?? ''),
-        address: String(r.address ?? ''),
-        clinic: String(r.clinic ?? ''),
-        commissionPercent: Number(r.commission_percent ?? 0),
-        notes: String(r.notes ?? ''),
-        showNameInReport: Number(r.show_name_in_report ?? 1) === 1,
-        partnerPriceEnabled: Number(r.partner_price_enabled ?? 0) === 1,
-        partnerDiscountPercent: Number(r.partner_discount_percent ?? 0),
-        letterheadEnabled: Number(r.letterhead_enabled ?? 0) === 1,
-        letterheadDataUrl: String(r.letterhead_data_url ?? ''),
-        letterheadFilesJson: String(r.letterhead_files_json ?? '[]'),
-        letterheadHeaderCm: Number(r.letterhead_header_cm ?? 4.0),
-        letterheadFooterCm: Number(r.letterhead_footer_cm ?? 2.5),
-        partnerBookingEnabled: Number(r.partner_booking_enabled ?? 0) === 1,
-        partnerLoginEnabled: Number(r.partner_login_enabled ?? 0) === 1,
-        createdAt: String(r.created_at),
-        updatedAt: String(r.updated_at),
-      }));
+      .map((r) => this.mapRefererRow(r));
+  }
+
+  listDeletedReferers(): Referer[] {
+    this.purgeExpiredDeletedReferers();
+    return this.store
+      .queryAll<Record<string, unknown>>('SELECT * FROM referers WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC')
+      .map((r) => this.mapRefererRow(r));
   }
 
   upsertReferer(input: UpsertRefererInput): Referer {
@@ -492,6 +505,47 @@ export class CatalogueRepo {
   deleteReferer(id: string): void {
     const now = new Date().toISOString();
     this.store.run('UPDATE referers SET deleted_at = ?, updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, now, id]);
+    writeAuditLog(this.store, 'referer', id, 'SOFT_DELETE', 'Moved referer/partner to 7-day recovery bin');
     this.store.persist();
+  }
+
+  restoreReferer(id: string): Referer {
+    const now = new Date().toISOString();
+    const row = this.store.queryOne<Record<string, unknown>>('SELECT * FROM referers WHERE id = ?', [id]);
+    if (!row) throw new Error('Partner record no longer exists or has already expired.');
+    this.store.run('UPDATE referers SET deleted_at = NULL, updated_at = ?, sync_dirty = 1 WHERE id = ?', [now, id]);
+    writeAuditLog(this.store, 'referer', id, 'RESTORE', `Restored referer ${String(row.name ?? id)} from recovery bin`);
+    this.store.persist();
+    const restored = this.listReferers().find((r) => r.id === id);
+    if (!restored) throw new Error('Failed to restore partner');
+    return restored;
+  }
+
+  purgeRefererPermanently(id: string): Referer | null {
+    const row = this.store.queryOne<Record<string, unknown>>('SELECT * FROM referers WHERE id = ?', [id]);
+    if (!row) return null;
+    const snapshot = this.mapRefererRow(row);
+    this.store.transaction(() => {
+      // Preserve historical snapshot names on visits while removing foreign ID reference
+      this.store.run('UPDATE visits SET referer_id = NULL WHERE referer_id = ?', [id]);
+      this.store.run('DELETE FROM referers WHERE id = ?', [id]);
+      writeAuditLog(this.store, 'referer', id, 'PURGE', `Permanently purged referer ${snapshot.name}`);
+    });
+    this.store.persist();
+    return snapshot;
+  }
+
+  purgeExpiredDeletedReferers(nowMs = Date.now()): Referer[] {
+    const deletedRows = this.store.queryAll<Record<string, unknown>>(
+      'SELECT * FROM referers WHERE deleted_at IS NOT NULL',
+    );
+    const expired: Referer[] = [];
+    for (const r of deletedRows) {
+      const deletedAt = r.deleted_at ? String(r.deleted_at) : null;
+      if (!isRefererRecoveryExpired(deletedAt, nowMs)) continue;
+      const purged = this.purgeRefererPermanently(String(r.id));
+      if (purged) expired.push(purged);
+    }
+    return expired;
   }
 }

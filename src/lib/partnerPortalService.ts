@@ -11,7 +11,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { AUTH_PORTAL_BASE_URL } from '../shared/firebaseConfig';
-import { resolvePartnerLinePrice } from '../shared/partnerPricing';
+import { isRefererRecoveryExpired, resolvePartnerLinePrice } from '../shared/partnerPricing';
 import type {
   LabSettings,
   PartnerBookingRecord,
@@ -214,6 +214,7 @@ export async function syncRefererPartnerPortalProfile(
     partnerDiscountPercent: discountPct,
     partnerBookingEnabled: Boolean(referer.partnerBookingEnabled),
     partnerLoginEnabled: Boolean(referer.partnerLoginEnabled),
+    recoveryDeletedAt: '',
     letterheadEnabled: Boolean(referer.letterheadEnabled),
     letterheadDataUrl: referer.letterheadEnabled ? referer.letterheadDataUrl ?? '' : '',
     letterheadFiles: referer.letterheadEnabled ? syncedLetterheadFiles : [],
@@ -244,6 +245,7 @@ export async function syncRefererPartnerPortalProfile(
       partnerCode,
       labUid,
       partnerLoginEnabled: Boolean(referer.partnerLoginEnabled),
+      recoveryDeletedAt: '',
       updatedAtIso: new Date().toISOString(),
     };
     if (emailPasswordHash) {
@@ -254,9 +256,88 @@ export async function syncRefererPartnerPortalProfile(
   return { synced: true, partnerCode };
 }
 
+/**
+ * Immediately blocks Partner Portal login & online bookings when a partner is moved
+ * to the 7-day Recovery Bin, while preserving their hashes, pricing & templates so
+ * restoring within 7 days brings everything back online seamlessly.
+ */
+export async function suspendRefererInPortal(
+  referer: Referer,
+  explicitLabUid?: string,
+): Promise<void> {
+  const services = getFirebaseServices();
+  if (!services || !services.auth.currentUser) return;
+  const labUid = explicitLabUid || services.auth.currentUser.uid;
+  const partnerCode = derivePartnerCode(labUid, referer.id);
+  const nowIso = new Date().toISOString();
+  const recoveryDeletedAt = referer.deletedAt || nowIso;
+
+  const emailsToSuspend = new Set<string>();
+  const localEmail = (referer.email ?? '').trim().toLowerCase();
+  if (localEmail) emailsToSuspend.add(localEmail);
+
+  const suspendPatch = {
+    partnerLoginEnabled: false,
+    partnerBookingEnabled: false,
+    recoveryDeletedAt,
+    updatedAtIso: nowIso,
+  };
+
+  await updateDoc(doc(services.db, 'partnerAccounts', partnerCode), suspendPatch).catch(() => undefined);
+
+  try {
+    const qAcc = query(collection(services.db, 'partnerAccounts'), where('labUid', '==', labUid));
+    const snap = await getDocs(qAcc);
+    for (const d of snap.docs) {
+      const data = d.data() as { refererId?: string; emailLower?: string; email?: string };
+      if (d.id !== partnerCode && data.refererId !== referer.id) continue;
+      const remoteEmail = String(data.emailLower || data.email || '').trim().toLowerCase();
+      if (remoteEmail) emailsToSuspend.add(remoteEmail);
+      await updateDoc(d.ref, suspendPatch).catch(() => undefined);
+    }
+  } catch {
+    // Continue suspending index docs directly
+  }
+
+  try {
+    const qIdx = query(collection(services.db, 'partnerLoginIndex'), where('labUid', '==', labUid));
+    const idxSnap = await getDocs(qIdx);
+    for (const d of idxSnap.docs) {
+      const data = d.data() as { partnerCode?: string };
+      if (data.partnerCode !== partnerCode) continue;
+      await updateDoc(d.ref, {
+        partnerLoginEnabled: false,
+        recoveryDeletedAt,
+        updatedAtIso: nowIso,
+      }).catch(() => undefined);
+    }
+  } catch {
+    // Fallback to direct email hash updates
+  }
+
+  for (const em of emailsToSuspend) {
+    const emailKey = await derivePartnerEmailKey(em);
+    if (emailKey) {
+      await setDoc(
+        doc(services.db, 'partnerLoginIndex', emailKey),
+        {
+          emailLower: em,
+          partnerCode,
+          labUid,
+          partnerLoginEnabled: false,
+          recoveryDeletedAt,
+          updatedAtIso: nowIso,
+        },
+        { merge: true },
+      ).catch(() => undefined);
+    }
+  }
+}
+
 export async function deleteRefererPartnerPortalProfile(
   referer: Referer,
   explicitLabUid?: string,
+  deleteRefererMirrorDoc = true,
 ): Promise<void> {
   const services = getFirebaseServices();
   if (!services || !services.auth.currentUser) return;
@@ -269,16 +350,13 @@ export async function deleteRefererPartnerPortalProfile(
 
   await deleteDoc(doc(services.db, 'partnerAccounts', partnerCode)).catch(() => undefined);
 
-  // Also purge any matching Firestore docs by refererId (e.g. if labUid/code differed or stale copies existed)
+  // Use single-field labUid query (no composite index required) + in-memory match
   try {
-    const qAcc = query(
-      collection(services.db, 'partnerAccounts'),
-      where('labUid', '==', labUid),
-      where('refererId', '==', referer.id),
-    );
+    const qAcc = query(collection(services.db, 'partnerAccounts'), where('labUid', '==', labUid));
     const snap = await getDocs(qAcc);
     for (const d of snap.docs) {
-      const data = d.data() as { emailLower?: string; email?: string };
+      const data = d.data() as { refererId?: string; emailLower?: string; email?: string };
+      if (d.id !== partnerCode && data.refererId !== referer.id) continue;
       const remoteEmail = String(data.emailLower || data.email || '').trim().toLowerCase();
       if (remoteEmail) emailsToPurge.add(remoteEmail);
       await deleteDoc(d.ref).catch(() => undefined);
@@ -287,15 +365,12 @@ export async function deleteRefererPartnerPortalProfile(
     // Ignore query failure and continue purging known email hash
   }
 
-  // Also scan partnerLoginIndex entries belonging to this labUid & partnerCode so changed/old emails never linger
   try {
-    const qIdx = query(
-      collection(services.db, 'partnerLoginIndex'),
-      where('labUid', '==', labUid),
-      where('partnerCode', '==', partnerCode),
-    );
+    const qIdx = query(collection(services.db, 'partnerLoginIndex'), where('labUid', '==', labUid));
     const idxSnap = await getDocs(qIdx);
     for (const d of idxSnap.docs) {
+      const data = d.data() as { partnerCode?: string };
+      if (data.partnerCode !== partnerCode) continue;
       await deleteDoc(d.ref).catch(() => undefined);
     }
   } catch {
@@ -308,6 +383,10 @@ export async function deleteRefererPartnerPortalProfile(
       await deleteDoc(doc(services.db, 'partnerLoginIndex', emailKey)).catch(() => undefined);
     }
   }
+
+  if (deleteRefererMirrorDoc) {
+    await deleteDoc(doc(services.db, 'users', labUid, 'referers', referer.id)).catch(() => undefined);
+  }
 }
 
 export async function reconcileDeletedReferersInPortal(
@@ -318,8 +397,12 @@ export async function reconcileDeletedReferersInPortal(
     (r) => Boolean(r.deletedAt) || !r.partnerLoginEnabled,
   );
   for (const ref of deletedOrDisabled) {
-    if (ref.deletedAt || (!ref.partnerLoginEnabled && !ref.partnerBookingEnabled && !ref.letterheadEnabled)) {
-      await deleteRefererPartnerPortalProfile(ref, explicitLabUid);
+    if (ref.deletedAt && isRefererRecoveryExpired(ref.deletedAt)) {
+      await deleteRefererPartnerPortalProfile(ref, explicitLabUid, true);
+    } else if (ref.deletedAt) {
+      await suspendRefererInPortal(ref, explicitLabUid);
+    } else if (!ref.partnerLoginEnabled && !ref.partnerBookingEnabled && !ref.letterheadEnabled) {
+      await suspendRefererInPortal(ref, explicitLabUid);
     } else if (!ref.partnerLoginEnabled) {
       await syncRefererPartnerPortalProfile(ref).catch(() => undefined);
     }

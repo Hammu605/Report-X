@@ -9,6 +9,9 @@ import {
   DEFAULT_BARCODE_SHEET,
   formatRupeesInWords,
   getRefererPricingConfig,
+  getRefererRecoveryRemainingDays,
+  isRefererRecoveryExpired,
+  PARTNER_RECOVERY_DAYS,
   parseBarcodeSheetDefaults,
   parseShareMessageTemplates,
   resolvePartnerLinePrice,
@@ -628,10 +631,56 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
       expect(partnerHtml).toContain('data-zoom="100"');
       expect(partnerHtml).toContain('list="bTitleOptions"');
       expect(partnerHtml).toContain('printCleanViewerHtml');
+      expect(partnerHtml).toContain('recoveryDeletedAt');
 
       const rules = fs.readFileSync(path.resolve(__dirname, '../firestore.rules'), 'utf8');
       expect(rules).toContain('partnerLoginIndex');
       expect(rules).toContain('resource.data.labUid == request.auth.uid');
+
+      // 4) 7-Day Partner Recovery Bin: soft-delete, history preservation, restore & auto-purge
+      repo1.deleteReferer(savedRef.id);
+      expect(repo1.listReferers().some((r) => r.id === savedRef.id)).toBe(false);
+      const inBin = repo1.listDeletedReferers().find((r) => r.id === savedRef.id);
+      expect(inBin).toBeDefined();
+      expect(inBin?.email).toBe('city@partner.in');
+      expect(inBin?.partnerLoginEnabled).toBe(true);
+      expect(getRefererRecoveryRemainingDays(inBin?.deletedAt)).toBe(PARTNER_RECOVERY_DAYS);
+      expect(isRefererRecoveryExpired(inBin?.deletedAt)).toBe(false);
+
+      // Restore within 7 days brings everything back intact
+      const restored = repo1.restoreReferer(savedRef.id);
+      expect(restored.deletedAt).toBeNull();
+      expect(restored.email).toBe('city@partner.in');
+      expect(JSON.parse(restored.letterheadFilesJson ?? '[]')).toHaveLength(2);
+      expect(repo1.listReferers().some((r) => r.id === savedRef.id)).toBe(true);
+
+      // Delete again and simulate 8 days later -> auto-purged permanently while visit snapshot name stays
+      repo1.registerVisit({
+        patient: {
+          title: 'Mr.',
+          fullName: 'Rohan Lal',
+          age: 29,
+          ageUnit: 'Years',
+          gender: 'Male',
+          mobile: '9911002200',
+        },
+        refererId: savedRef.id,
+        partnerPriceApplied: false,
+        items: [{ kind: 'group', id: grp.id, itemDiscount: 0 }],
+        visitDiscount: 0,
+        payments: [],
+      });
+      repo1.deleteReferer(savedRef.id);
+      const futureMs = Date.now() + 8 * 24 * 60 * 60 * 1000;
+      const purged = repo1.purgeExpiredDeletedReferers(futureMs);
+      expect(purged.some((p) => p.id === savedRef.id)).toBe(true);
+      expect(repo1.listDeletedReferers().some((r) => r.id === savedRef.id)).toBe(false);
+      const orphanVisits = repo1.listPatients({}).filter((v) => v.refererName === 'City Diagnostic Partner');
+      expect(orphanVisits.length).toBeGreaterThan(0);
+
+      // 5) pdfjs-dist installed in package.json for client-side PDF letterhead conversion
+      const pkgJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'));
+      expect(pkgJson.dependencies['pdfjs-dist']).toBeDefined();
     } finally {
       store1.close();
       store2.close();

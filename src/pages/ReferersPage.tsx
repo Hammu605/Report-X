@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArchiveRestore,
   Building2,
+  Clock,
   Edit3,
   Eye,
   EyeOff,
@@ -9,6 +11,7 @@ import {
   Mail,
   Phone,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -16,7 +19,13 @@ import RefererEditorModal from '../components/referers/RefererEditorModal';
 import { labApi } from '../lib/api';
 import { getCloudSyncSnapshot, scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR } from '../lib/format';
-import { deleteRefererPartnerPortalProfile, derivePartnerCode } from '../lib/partnerPortalService';
+import {
+  deleteRefererPartnerPortalProfile,
+  derivePartnerCode,
+  suspendRefererInPortal,
+  syncRefererPartnerPortalProfile,
+} from '../lib/partnerPortalService';
+import { getRefererRecoveryRemainingDays, PARTNER_RECOVERY_DAYS } from '../shared/partnerPricing';
 import type { Referer, RefererType } from '../shared/types';
 
 const REFERER_TYPES: ReadonlyArray<'ALL' | RefererType> = [
@@ -31,6 +40,8 @@ const REFERER_TYPES: ReadonlyArray<'ALL' | RefererType> = [
 
 export default function ReferersPage() {
   const [referers, setReferers] = useState<Referer[]>([]);
+  const [deletedReferers, setDeletedReferers] = useState<Referer[]>([]);
+  const [viewMode, setViewMode] = useState<'active' | 'recovery'>('active');
   const [stats, setStats] = useState<Record<string, { visits: number; revenue: number; commission: number }>>({});
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | RefererType>('ALL');
@@ -38,13 +49,26 @@ export default function ReferersPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Referer | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Referer | null>(null);
+  const [purgeTarget, setPurgeTarget] = useState<Referer | null>(null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const cloud = getCloudSyncSnapshot();
 
   const load = async () => {
-    const [refs, st] = await Promise.all([labApi.listReferers(), labApi.getRefererCommissionReport('all')]);
+    const expired = await labApi.purgeExpiredDeletedReferers().catch(() => []);
+    if (expired.length > 0) {
+      await Promise.all(
+        expired.map((e) => deleteRefererPartnerPortalProfile(e, undefined, true).catch(() => undefined)),
+      );
+    }
+    const [refs, delRefs, st] = await Promise.all([
+      labApi.listReferers(),
+      labApi.listDeletedReferers(),
+      labApi.getRefererCommissionReport('all'),
+    ]);
     setReferers(refs);
+    setDeletedReferers(delRefs);
     const map: Record<string, { visits: number; revenue: number; commission: number }> = {};
     for (const s of st) {
       map[s.refererId] = {
@@ -80,10 +104,42 @@ export default function ReferersPage() {
     setDeleting(true);
     try {
       await labApi.deleteReferer(deleteTarget.id);
-      await deleteRefererPartnerPortalProfile(deleteTarget).catch(() => undefined);
+      await suspendRefererInPortal(deleteTarget).catch(() => undefined);
       scheduleBackgroundSync();
-      setToast(`Deleted ${deleteTarget.name} and revoked Partner Portal login.`);
+      setToast(
+        `Moved ${deleteTarget.name} to ${PARTNER_RECOVERY_DAYS}-day Recovery Bin and immediately blocked Portal login.`,
+      );
       setDeleteTarget(null);
+      await load();
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleRestorePartner = async (r: Referer) => {
+    setRestoringId(r.id);
+    try {
+      const restored = await labApi.restoreReferer(r.id);
+      if (restored.partnerLoginEnabled || restored.partnerBookingEnabled || restored.letterheadEnabled) {
+        await syncRefererPartnerPortalProfile(restored).catch(() => undefined);
+      }
+      scheduleBackgroundSync();
+      setToast(`Restored ${restored.name} with full history, pricing, letterhead & portal login!`);
+      await load();
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
+  const handleConfirmPurge = async () => {
+    if (!purgeTarget) return;
+    setDeleting(true);
+    try {
+      const purged = await labApi.purgeRefererPermanently(purgeTarget.id);
+      await deleteRefererPartnerPortalProfile(purged ?? purgeTarget, undefined, true).catch(() => undefined);
+      scheduleBackgroundSync();
+      setToast(`Permanently deleted ${purgeTarget.name} from local database & Firebase.`);
+      setPurgeTarget(null);
       await load();
     } finally {
       setDeleting(false);
@@ -99,16 +155,44 @@ export default function ReferersPage() {
             Manage doctors, clinics, hospitals, collection centers, partner discounts, letterhead rights &amp; portal access
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditing(null);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-sm"
-        >
-          <Plus className="w-4 h-4" /> Add Referer
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('active')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                viewMode === 'active' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Active ({referers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('recovery')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                viewMode === 'recovery'
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : deletedReferers.length > 0
+                    ? 'text-amber-700 hover:bg-amber-50'
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ArchiveRestore className="w-3.5 h-3.5" />
+              Recovery Bin ({deletedReferers.length})
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Add Referer
+          </button>
+        </div>
       </div>
 
       {toast && (
@@ -116,6 +200,93 @@ export default function ReferersPage() {
           {toast}
         </div>
       )}
+
+      {viewMode === 'recovery' ? (
+        <div className="space-y-3">
+          <div className="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <strong>7-Day Partner Recovery Bin:</strong> Deleted partners lose Partner Portal login{' '}
+              <strong>immediately</strong>, while all their pricing, commissions, visits &amp; letterhead templates are
+              safely preserved for {PARTNER_RECOVERY_DAYS} days before permanent erasure.
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-[11px] font-semibold uppercase text-slate-400 bg-slate-50 border-b border-slate-200">
+                    <th className="py-3 px-4">NAME &amp; CLINIC</th>
+                    <th className="py-3 px-4">CONTACT</th>
+                    <th className="py-3 px-4">SAVED HISTORY</th>
+                    <th className="py-3 px-4">AUTO-PURGE TIMER</th>
+                    <th className="py-3 px-4 text-right">ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {deletedReferers.map((r) => {
+                    const st = stats[r.id] ?? { visits: 0, revenue: 0, commission: 0 };
+                    const daysLeft = getRefererRecoveryRemainingDays(r.deletedAt);
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-50">
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-900">{r.name}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {r.refererType || 'Doctor'} {r.clinic ? `• ${r.clinic}` : ''}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-600">
+                          <div>{r.email || '-'}</div>
+                          <div className="text-slate-400">{r.phone || ''}</div>
+                        </td>
+                        <td className="py-3 px-4 text-xs">
+                          <div className="font-semibold text-slate-800">{st.visits} past visits</div>
+                          <div className="text-emerald-700 font-medium">
+                            {formatCurrencyINR(st.commission)} ({r.commissionPercent}%)
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">
+                            <Clock className="w-3 h-3" />
+                            {daysLeft} day{daysLeft === 1 ? '' : 's'} left • Login Blocked
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
+                          <button
+                            type="button"
+                            disabled={restoringId === r.id}
+                            onClick={() => handleRestorePartner(r)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            {restoringId === r.id ? 'Restoring...' : 'Restore'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPurgeTarget(r)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete Forever
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {deletedReferers.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-sm text-slate-400">
+                        Recovery Bin is empty. Deleted partners appear here for {PARTNER_RECOVERY_DAYS} days.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
 
       {/* Search & Reportify Pro Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm flex flex-wrap items-center gap-3">
@@ -299,6 +470,8 @@ export default function ReferersPage() {
           </table>
         </div>
       </div>
+        </>
+      )}
 
       <RefererEditorModal
         open={modalOpen}
@@ -315,12 +488,13 @@ export default function ReferersPage() {
       {deleteTarget && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
-            <h3 className="font-bold text-slate-900 text-base">Delete Referer / Partner?</h3>
+            <h3 className="font-bold text-slate-900 text-base">Move Partner to 7-Day Recovery Bin?</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Are you sure you want to delete <strong>{deleteTarget.name}</strong>?
-              {(deleteTarget.partnerLoginEnabled || deleteTarget.partnerBookingEnabled) && (
-                <> Their Partner Portal login and online booking access will also be immediately revoked.</>
-              )}
+              <strong>{deleteTarget.name}</strong> will be moved to the Recovery Bin for {PARTNER_RECOVERY_DAYS} days.{' '}
+              <span className="font-semibold text-rose-600">
+                Their Partner Portal login &amp; online bookings will stop immediately
+              </span>
+              , while all their pricing, letterhead &amp; commission history stay recoverable for {PARTNER_RECOVERY_DAYS} days before permanent erasure.
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -337,7 +511,36 @@ export default function ReferersPage() {
                 onClick={handleConfirmDelete}
                 className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold"
               >
-                {deleting ? 'Deleting...' : 'Yes, Delete Partner'}
+                {deleting ? 'Moving...' : 'Move to Recovery Bin'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {purgeTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+            <h3 className="font-bold text-slate-900 text-base">Permanently Delete Partner?</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              This will permanently erase <strong>{purgeTarget.name}</strong> from local storage and Firebase. Historical patient visits will keep their snapshot name, but the partner cannot be recovered afterward.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setPurgeTarget(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmPurge}
+                className="px-4 py-2 rounded-lg bg-rose-700 hover:bg-rose-800 disabled:opacity-60 text-white text-xs font-semibold"
+              >
+                {deleting ? 'Deleting Forever...' : 'Delete Permanently'}
               </button>
             </div>
           </div>

@@ -167,8 +167,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle('lab:deletePackage', (_e, id: string) => getRepo().deletePackage(id));
 
   ipcMain.handle('lab:listReferers', () => getRepo().listReferers());
+  ipcMain.handle('lab:listDeletedReferers', () => getRepo().listDeletedReferers());
   ipcMain.handle('lab:upsertReferer', (_e, input) => getRepo().upsertReferer(input));
   ipcMain.handle('lab:deleteReferer', (_e, id: string) => getRepo().deleteReferer(id));
+  ipcMain.handle('lab:restoreReferer', (_e, id: string) => getRepo().restoreReferer(id));
+  ipcMain.handle('lab:purgeRefererPermanently', (_e, id: string) => getRepo().purgeRefererPermanently(id));
+  ipcMain.handle('lab:purgeExpiredDeletedReferers', () => getRepo().purgeExpiredDeletedReferers());
   ipcMain.handle('lab:getRefererCommissionReport', (_e, range) => getRepo().getRefererCommissionReport(range));
 
   ipcMain.handle('lab:listQcControls', () => getRepo().listQcControls());
@@ -311,7 +315,9 @@ function registerIpcHandlers(): void {
           name,
           mimeType: 'application/pdf',
           dataUrl:
-            rawPdf.byteLength <= 350 * 1024 ? `data:application/pdf;base64,${rawPdf.toString('base64')}` : '',
+            rawPdf.byteLength <= 15 * 1024 * 1024
+              ? `data:application/pdf;base64,${rawPdf.toString('base64')}`
+              : '',
           sizeBytes: stat.size,
           addedAt: now,
         };

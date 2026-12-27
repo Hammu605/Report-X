@@ -78,8 +78,12 @@ contextBridge.exposeInMainWorld('labApi', {
   deletePackage: (id: string) => invoke('lab:deletePackage', id),
 
   listReferers: () => invoke('lab:listReferers'),
+  listDeletedReferers: () => invoke('lab:listDeletedReferers'),
   upsertReferer: (input: unknown) => invoke('lab:upsertReferer', input),
   deleteReferer: (id: string) => invoke('lab:deleteReferer', id),
+  restoreReferer: (id: string) => invoke('lab:restoreReferer', id),
+  purgeRefererPermanently: (id: string) => invoke('lab:purgeRefererPermanently', id),
+  purgeExpiredDeletedReferers: () => invoke('lab:purgeExpiredDeletedReferers'),
   getRefererCommissionReport: (range: string) => invoke('lab:getRefererCommissionReport', range),
 
   listQcControls: () => invoke('lab:listQcControls'),

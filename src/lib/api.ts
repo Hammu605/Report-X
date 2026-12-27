@@ -154,8 +154,12 @@ export interface LabApiBridge {
   deletePackage(id: string): Promise<void>;
 
   listReferers(): Promise<Referer[]>;
+  listDeletedReferers(): Promise<Referer[]>;
   upsertReferer(input: unknown): Promise<Referer>;
   deleteReferer(id: string): Promise<void>;
+  restoreReferer(id: string): Promise<Referer>;
+  purgeRefererPermanently(id: string): Promise<Referer | null>;
+  purgeExpiredDeletedReferers(): Promise<Referer[]>;
   getRefererCommissionReport(range: '7d' | '30d' | 'all'): Promise<RefererCommissionRow[]>;
 
   listQcControls(): Promise<QcControl[]>;
@@ -231,6 +235,8 @@ const MUTATION_METHODS = new Set<string>([
   'deletePackage',
   'upsertReferer',
   'deleteReferer',
+  'restoreReferer',
+  'purgeRefererPermanently',
   'upsertQcControl',
   'recordQcEntry',
   'backupImport',
