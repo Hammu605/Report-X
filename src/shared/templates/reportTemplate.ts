@@ -26,14 +26,17 @@ function renderDesignedInvoiceLines(
     align: 'left' | 'center' | 'right';
     color: string;
   }>,
+  parallel2Col = false,
 ): string {
-  return lines
-    .filter((l) => l.text.trim().length > 0)
-    .map(
-      (line) =>
-        `<div style="font-size:${line.fontSizePx}px;${line.fontFamily ? `font-family:${esc(line.fontFamily.replace(/['"]/g, ''))};` : ''}font-weight:${line.bold ? 700 : 400};font-style:${line.italic ? 'italic' : 'normal'};text-decoration:${line.underline ? 'underline' : 'none'};text-align:${line.align};color:${esc(line.color)};line-height:1.28;">${esc(line.text)}</div>`,
-    )
-    .join('');
+  const nonEmpty = lines.filter((l) => l.text.trim().length > 0);
+  const rendered = nonEmpty.map(
+    (line) =>
+      `<div style="font-size:${line.fontSizePx}px;${line.fontFamily ? `font-family:${esc(line.fontFamily.replace(/['"]/g, ''))};` : ''}font-weight:${line.bold ? 700 : 400};font-style:${line.italic ? 'italic' : 'normal'};text-decoration:${line.underline ? 'underline' : 'none'};text-align:${line.align};color:${esc(line.color)};line-height:1.28;">${esc(line.text)}</div>`,
+  );
+  if (parallel2Col && rendered.length >= 2) {
+    return `<div class="rx-footer-parallel-grid" style="display:grid;grid-template-columns:1fr 1fr;column-gap:14px;row-gap:2px;align-items:baseline;width:100%;">${rendered.join('')}</div>`;
+  }
+  return rendered.join('');
 }
 
 function renderDesignedInvoiceHeader(settings: LabSettings, accentColor: string): string {
@@ -59,24 +62,25 @@ function renderDesignedInvoiceHeader(settings: LabSettings, accentColor: string)
 function renderDesignedInvoiceFooter(settings: LabSettings, pageLabel: string): string {
   const cfg = parseInvoiceHeader(settings.invoiceHeaderJson);
   const footerLines = (cfg?.footerTexts ?? []).filter((l) => l.text.trim().length > 0);
-  const padMm = cfg?.footerPaddingMm ?? 3;
-  const minHCm = cfg?.footerHeightCm ?? 1.2;
+  const padMm = cfg?.footerPaddingMm ?? 2;
+  const minHCm = cfg?.footerHeightCm ?? 0;
   const pageNumBadge =
     settings.showPageNumbers !== false
-      ? `<div style="text-align:right;font-size:9px;color:#475569;margin-top:3px;">${esc(pageLabel)}</div>`
+      ? `<div style="text-align:right;font-size:9px;color:#475569;margin-top:2px;">${esc(pageLabel)}</div>`
       : '';
   if (footerLines.length === 0) {
     const fallbackLeft = (settings.footerText ?? '').trim() || `${settings.labName} — End of Report`;
     const fallbackRight = (settings.footerRightText ?? '').trim();
-    return `<div class="rx-page-footer rx-designed-footer" style="margin-top:10px;border-top:1.5px solid #0f172a;padding-top:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9.5px;color:#334155;">
+    return `<div class="rx-page-footer rx-designed-footer" style="margin-top:8px;border-top:1.5px solid #0f172a;padding-top:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9.5px;color:#334155;">
       <span>${esc(fallbackLeft)}</span>
       <span style="text-align:right;">${fallbackRight ? esc(fallbackRight) : ''}${
         settings.showPageNumbers !== false ? `${fallbackRight ? ' • ' : ''}${esc(pageLabel)}` : ''
       }</span>
     </div>`;
   }
-  return `<div class="rx-page-footer rx-designed-footer" style="margin-top:10px;border-top:1.5px solid #0f172a;padding:${padMm}mm;min-height:${minHCm}cm;display:flex;flex-direction:column;justify-content:center;gap:2px;">
-    ${renderDesignedInvoiceLines(footerLines)}
+  const heightRule = minHCm > 0 ? `min-height:${minHCm}cm;` : '';
+  return `<div class="rx-page-footer rx-designed-footer" style="margin-top:8px;border-top:1.5px solid #0f172a;padding:${padMm}mm;${heightRule}display:flex;flex-direction:column;justify-content:flex-end;gap:2px;">
+    ${renderDesignedInvoiceLines(footerLines, true)}
     ${pageNumBadge}
   </div>`;
 }
@@ -627,15 +631,24 @@ function buildWatermarksHtml(settings: LabSettings, showWatermark = true): strin
     : '';
 }
 
-function wrapReportDocument(title: string, cfg: ResolvedPageConfig, watermarksHtml: string, bodyHtml: string): string {
+function wrapReportDocument(
+  title: string,
+  cfg: ResolvedPageConfig,
+  watermarksHtml: string,
+  bodyHtml: string,
+  keepLetterheadBgInPrint = false,
+): string {
   const pageRule = cfg.hasFullPageLetterhead
     ? `@page { size: ${cfg.paperSize} ${cfg.orientation}; margin: 0; }`
     : `@page { size: ${cfg.paperSize} ${cfg.orientation}; margin: ${cfg.marginTopMm}mm ${cfg.marginRightMm}mm ${cfg.marginBottomMm}mm ${cfg.marginLeftMm}mm; }`;
+  const hideBgPrintRule = !keepLetterheadBgInPrint && cfg.hasFullPageLetterhead
+    ? ' .rx-lh-ref-bg { display: none !important; }'
+    : '';
   const printRules = cfg.hasFullPageLetterhead
-    ? `.lh-print-spacer { display: none; } @media print { .sheet { padding: 0 !important; } .lh-print-spacer { display: table-row !important; } .lh-print-cell { padding: 0 ${cfg.marginRightMm}mm 0 ${cfg.marginLeftMm}mm !important; } }`
+    ? `.lh-print-spacer { display: none; } @media print { .sheet { padding: 0 !important; } .lh-print-spacer { display: table-row !important; } .lh-print-cell { padding: 0 ${cfg.marginRightMm}mm 0 ${cfg.marginLeftMm}mm !important; }${hideBgPrintRule} }`
     : '@media print { .sheet { padding: 0 !important; } }';
   const fullPageBg = cfg.hasFullPageLetterhead
-    ? `<img src="${esc(cfg.fullPageImageDataUrl)}" alt="Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />`
+    ? `<img class="rx-lh-ref-bg" src="${esc(cfg.fullPageImageDataUrl)}" alt="Letterhead Reference" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />`
     : '';
   return `<!doctype html>
 <html>
@@ -663,9 +676,19 @@ export function resolveEffectivePrintSettings(
   settings: LabSettings,
   options: Pick<
     ReportPrintOptions,
-    'letterhead' | 'letterheadMode' | 'customLetterheadDataUrl' | 'customHeaderHeightMm' | 'customFooterHeightMm'
+    | 'letterhead'
+    | 'letterheadMode'
+    | 'customLetterheadDataUrl'
+    | 'customHeaderHeightMm'
+    | 'customFooterHeightMm'
+    | 'customLeftMarginMm'
+    | 'customRightMarginMm'
   >,
-): { effectiveSettings: LabSettings; effectiveLetterhead: boolean } {
+): {
+  effectiveSettings: LabSettings;
+  effectiveLetterhead: boolean;
+  marginOverrides?: { topMarginMm?: number; bottomMarginMm?: number; leftMarginMm?: number; rightMarginMm?: number };
+} {
   const mode = options.letterheadMode;
   if (mode === 'partner') {
     return {
@@ -676,6 +699,33 @@ export function resolveEffectivePrintSettings(
         footerHeightMm: options.customFooterHeightMm ?? settings.footerHeightMm,
       },
       effectiveLetterhead: true,
+      marginOverrides: {
+        topMarginMm: options.customHeaderHeightMm,
+        bottomMarginMm: options.customFooterHeightMm,
+        leftMarginMm: options.customLeftMarginMm,
+        rightMarginMm: options.customRightMarginMm,
+      },
+    };
+  }
+  if (mode === 'lab') {
+    const resolvedBg =
+      options.customLetterheadDataUrl !== undefined
+        ? options.customLetterheadDataUrl
+        : settings.fullPageImageDataUrl;
+    return {
+      effectiveSettings: {
+        ...settings,
+        fullPageImageDataUrl: resolvedBg,
+        headerHeightMm: options.customHeaderHeightMm ?? settings.headerHeightMm,
+        footerHeightMm: options.customFooterHeightMm ?? settings.footerHeightMm,
+      },
+      effectiveLetterhead: true,
+      marginOverrides: {
+        topMarginMm: options.customHeaderHeightMm,
+        bottomMarginMm: options.customFooterHeightMm,
+        leftMarginMm: options.customLeftMarginMm,
+        rightMarginMm: options.customRightMarginMm,
+      },
     };
   }
   if (mode === 'partner_blank') {
@@ -691,15 +741,28 @@ export function resolveEffectivePrintSettings(
     };
   }
   if (mode === 'designed') {
+    const inv = parseInvoiceHeader(settings.invoiceHeaderJson);
+    const topMm = inv?.pageTopMarginMm ?? 6;
+    const bottomMm = inv?.pageBottomMarginMm ?? 6;
+    const leftMm = inv?.pageLeftMarginMm ?? 8;
+    const rightMm = inv?.pageRightMarginMm ?? 8;
     return {
       effectiveSettings: {
         ...settings,
         fullPageImageDataUrl: '',
         bannerDataUrl: '',
-        headerHeightMm: Math.min(18, Math.max(4, Number(settings.marginTopMm ?? 6))),
-        footerHeightMm: Math.min(20, Math.max(4, Number(settings.marginBottomMm ?? 8))),
+        marginTopMm: topMm,
+        marginBottomMm: bottomMm,
+        marginLeftMm: leftMm,
+        marginRightMm: rightMm,
       },
       effectiveLetterhead: true,
+      marginOverrides: {
+        topMarginMm: topMm,
+        bottomMarginMm: bottomMm,
+        leftMarginMm: leftMm,
+        rightMarginMm: rightMm,
+      },
     };
   }
   if (mode === 'plain') {
@@ -713,18 +776,29 @@ export function buildReportPrintHtml(
   settings: LabSettings,
   options: ReportPrintOptions,
 ): string {
-  const { effectiveSettings, effectiveLetterhead } = resolveEffectivePrintSettings(settings, options);
+  const { effectiveSettings, effectiveLetterhead, marginOverrides } = resolveEffectivePrintSettings(settings, options);
   const resolvedOpts: ReportPrintOptions = { ...options, letterhead: effectiveLetterhead };
-  const cfg = resolvePageConfig(effectiveSettings, effectiveLetterhead, Boolean(options.compactDigital));
+  const cfg = resolvePageConfig(
+    effectiveSettings,
+    effectiveLetterhead,
+    Boolean(options.compactDigital),
+    marginOverrides,
+  );
   const { html } = renderReportSections(detail, effectiveSettings, resolvedOpts, cfg, false);
   const watermarksHtml = buildWatermarksHtml(effectiveSettings, options.showWatermark !== false);
-  return wrapReportDocument(`${detail.patientSnapshot.fullName} - Lab Report`, cfg, watermarksHtml, html);
+  return wrapReportDocument(
+    `${detail.patientSnapshot.fullName} - Lab Report`,
+    cfg,
+    watermarksHtml,
+    html,
+    Boolean(options.keepLetterheadBgInPrint),
+  );
 }
 
 /**
- * Renders the digital QR-scan PDF report honoring all dedicated QR settings
- * (plus any live overrides chosen in Print Preview) without leaving physical
- * pre-printed stationery gaps even when header is turned off.
+ * Renders the digital QR-scan PDF report matching the exact Print Preview choice.
+ * For uploaded reference letterheads (`lab` / `partner`), embeds the letterhead image
+ * visibly on the phone screen (never stripping to typed fallback text!).
  */
 export function buildQrPortalReportHtml(
   detail: VisitDetail,
@@ -757,8 +831,15 @@ export function buildQrPortalReportHtml(
   const showDoc = hasExplicitSig ? Boolean(previewOverrides?.showSignature) : settings.qrShowSignature !== false;
   const showTech = hasExplicitSig ? Boolean(previewOverrides?.showSignature) : settings.qrShowTechSignature !== false;
   const overrideMode = previewOverrides?.letterheadMode;
+  const bgCandidate =
+    previewOverrides?.customLetterheadDataUrl !== undefined
+      ? previewOverrides.customLetterheadDataUrl
+      : settings.fullPageImageDataUrl;
+  const hasRefLetterheadImg =
+    (overrideMode === 'lab' || overrideMode === 'partner') && Boolean((bgCandidate ?? '').trim());
+
   const resolvedLetterhead =
-    overrideMode === 'designed'
+    overrideMode === 'designed' || hasRefLetterheadImg
       ? true
       : previewOverrides?.letterhead !== undefined
         ? previewOverrides.letterhead
@@ -767,10 +848,16 @@ export function buildQrPortalReportHtml(
   return buildReportPrintHtml(detail, effectiveSettings, {
     letterhead: resolvedLetterhead,
     letterheadMode: overrideMode,
-    compactDigital: true,
-    showSignature: showDoc || showTech,
-    showDoctorSignature: showDoc,
-    showTechSignature: showTech,
+    customLetterheadDataUrl: previewOverrides?.customLetterheadDataUrl,
+    customHeaderHeightMm: previewOverrides?.customHeaderHeightMm,
+    customFooterHeightMm: previewOverrides?.customFooterHeightMm,
+    customLeftMarginMm: previewOverrides?.customLeftMarginMm,
+    customRightMarginMm: previewOverrides?.customRightMarginMm,
+    keepLetterheadBgInPrint: hasRefLetterheadImg,
+    compactDigital: !hasRefLetterheadImg && overrideMode !== 'designed',
+    showSignature: hasRefLetterheadImg ? false : showDoc || showTech,
+    showDoctorSignature: hasRefLetterheadImg ? false : showDoc,
+    showTechSignature: hasRefLetterheadImg ? false : showTech,
     allowManualPlainSignature: Boolean(previewOverrides?.allowManualPlainSignature),
     showWatermark: qrWmOn,
     hideFooter: previewOverrides?.hideFooter !== undefined ? previewOverrides.hideFooter : settings.qrShowFooter === false,
@@ -787,9 +874,14 @@ export function buildBatchReportPrintHtml(
   settings: LabSettings,
   options: ReportPrintOptions,
 ): string {
-  const { effectiveSettings, effectiveLetterhead } = resolveEffectivePrintSettings(settings, options);
+  const { effectiveSettings, effectiveLetterhead, marginOverrides } = resolveEffectivePrintSettings(settings, options);
   const resolvedOpts: ReportPrintOptions = { ...options, letterhead: effectiveLetterhead };
-  const cfg = resolvePageConfig(effectiveSettings, effectiveLetterhead, Boolean(options.compactDigital));
+  const cfg = resolvePageConfig(
+    effectiveSettings,
+    effectiveLetterhead,
+    Boolean(options.compactDigital),
+    marginOverrides,
+  );
   let renderedAny = false;
   const combined = details
     .map((detail) => {
@@ -800,5 +892,11 @@ export function buildBatchReportPrintHtml(
     })
     .join('');
   const watermarksHtml = buildWatermarksHtml(effectiveSettings, options.showWatermark !== false);
-  return wrapReportDocument(`Batch Reports (${details.length})`, cfg, watermarksHtml, combined);
+  return wrapReportDocument(
+    `Batch Reports (${details.length})`,
+    cfg,
+    watermarksHtml,
+    combined,
+    Boolean(options.keepLetterheadBgInPrint),
+  );
 }

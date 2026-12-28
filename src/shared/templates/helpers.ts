@@ -1,5 +1,6 @@
 import type {
   InvoiceHeaderConfig,
+  LabLetterheadTemplate,
   LabSettings,
   PageSetupSignatory,
   ReportPrintOptions,
@@ -117,8 +118,12 @@ export function parseInvoiceHeader(raw?: string): InvoiceHeaderConfig | null {
       parsed.headerPaddingMm ?? (Number.isFinite(Number(parsed.innerMarginPx)) ? Number(parsed.innerMarginPx) / 3.78 : 3);
     const headerHeightCm = safeNum(rawHeightCm, 2.5, 0.5, 10);
     const headerPaddingMm = safeNum(rawPadMm, 3, 0, 30);
-    const footerHeightCm = safeNum(parsed.footerHeightCm, 1.6, 0.5, 8);
-    const footerPaddingMm = safeNum(parsed.footerPaddingMm, 3, 0, 25);
+    const footerHeightCm = safeNum(parsed.footerHeightCm, 0, 0, 8);
+    const footerPaddingMm = safeNum(parsed.footerPaddingMm, 2, 0, 25);
+    const pageTopMarginMm = safeNum(parsed.pageTopMarginMm, 6, 0, 45);
+    const pageBottomMarginMm = safeNum(parsed.pageBottomMarginMm, 6, 0, 45);
+    const pageLeftMarginMm = safeNum(parsed.pageLeftMarginMm, 8, 0, 40);
+    const pageRightMarginMm = safeNum(parsed.pageRightMarginMm, 8, 0, 40);
     const headerTexts = sanitizeInvoiceLines(parsed.headerTexts);
     const footerTexts = sanitizeInvoiceLines(parsed.footerTexts);
     if (
@@ -137,16 +142,67 @@ export function parseInvoiceHeader(raw?: string): InvoiceHeaderConfig | null {
       footerHeightCm,
       footerPaddingMm,
       footerTexts,
+      pageTopMarginMm,
+      pageBottomMarginMm,
+      pageLeftMarginMm,
+      pageRightMarginMm,
     };
   } catch {
     return null;
   }
 }
 
+/**
+ * Parses multi-letterhead reference templates with automatic backwards-compatible
+ * migration from legacy single `fullPageImageDataUrl`.
+ */
+export function parseLetterheadTemplates(settings: Pick<
+  LabSettings,
+  'letterheadTemplatesJson' | 'fullPageImageDataUrl' | 'headerHeightMm' | 'footerHeightMm' | 'sidePaddingMm'
+>): LabLetterheadTemplate[] {
+  const raw = settings.letterheadTemplatesJson;
+  if (raw && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed
+          .filter((item) => item && typeof item === 'object' && String(item.imageDataUrl ?? '').trim().length > 0)
+          .map((item, idx) => ({
+            id: String(item.id || `lh-${idx + 1}`),
+            name: String(item.name || `Letterhead ${idx + 1}`).trim() || `Letterhead ${idx + 1}`,
+            imageDataUrl: String(item.imageDataUrl ?? ''),
+            topMarginMm: safeNum(item.topMarginMm, 30, 0, 120),
+            bottomMarginMm: safeNum(item.bottomMarginMm, 20, 0, 120),
+            leftMarginMm: safeNum(item.leftMarginMm, 8, 0, 60),
+            rightMarginMm: safeNum(item.rightMarginMm, 8, 0, 60),
+          }));
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
+  const legacyUrl = (settings.fullPageImageDataUrl ?? '').trim();
+  if (legacyUrl) {
+    return [
+      {
+        id: 'default-lab-lh',
+        name: 'Lab Letterhead',
+        imageDataUrl: legacyUrl,
+        topMarginMm: safeNum(settings.headerHeightMm, 30, 0, 120),
+        bottomMarginMm: safeNum(settings.footerHeightMm, 20, 0, 120),
+        leftMarginMm: safeNum(settings.sidePaddingMm, 8, 0, 60),
+        rightMarginMm: safeNum(settings.sidePaddingMm, 8, 0, 60),
+      },
+    ];
+  }
+  return [];
+}
+
 export function resolvePageConfig(
   settings: LabSettings,
   letterhead: boolean,
   compactDigital = false,
+  overrides?: { leftMarginMm?: number; rightMarginMm?: number; topMarginMm?: number; bottomMarginMm?: number },
 ): ResolvedPageConfig {
   const density: RowDensity = settings.rowDensity ?? 'normal';
   const rowPadY = density === 'compact' ? '2px' : density === 'spacious' ? '6px' : '3.5px';
@@ -167,27 +223,39 @@ export function resolvePageConfig(
 
   // Digital QR PDFs (compactDigital) and Blank Paper prints never leave pre-printed stationery gaps.
   const useStationeryGap = !compactDigital && (!letterhead || hasFullPageLetterhead);
-  const marginTopMm = useStationeryGap
-    ? useUnifiedMargins
-      ? Math.max(0, Number(settings.headerHeightMm) || 0)
-      : (settings.letterheadTopMarginMm ?? 36)
-    : Math.min(20, Math.max(4, Number(settings.marginTopMm ?? 8)));
-  const marginBottomMm = useStationeryGap
-    ? useUnifiedMargins
-      ? Math.max(0, Number(settings.footerHeightMm) || 0)
-      : (settings.letterheadBottomMarginMm ?? 22)
-    : Math.min(24, Math.max(4, Number(settings.marginBottomMm ?? 10)));
+  const marginTopMm =
+    overrides?.topMarginMm !== undefined
+      ? safeNum(overrides.topMarginMm, 8, 0, 120)
+      : useStationeryGap
+        ? useUnifiedMargins
+          ? Math.max(0, Number(settings.headerHeightMm) || 0)
+          : (settings.letterheadTopMarginMm ?? 36)
+        : Math.min(20, Math.max(4, Number(settings.marginTopMm ?? 8)));
+  const marginBottomMm =
+    overrides?.bottomMarginMm !== undefined
+      ? safeNum(overrides.bottomMarginMm, 8, 0, 120)
+      : useStationeryGap
+        ? useUnifiedMargins
+          ? Math.max(0, Number(settings.footerHeightMm) || 0)
+          : (settings.letterheadBottomMarginMm ?? 22)
+        : Math.min(24, Math.max(4, Number(settings.marginBottomMm ?? 10)));
   const sidePad = Math.max(0, Number(settings.sidePaddingMm) || 0);
-  const marginLeftMm = useUnifiedMargins
-    ? sidePad
-    : letterhead
-      ? (settings.marginLeftMm ?? 12)
-      : (settings.letterheadLeftMarginMm ?? 12);
-  const marginRightMm = useUnifiedMargins
-    ? sidePad
-    : letterhead
-      ? (settings.marginRightMm ?? 12)
-      : (settings.letterheadRightMarginMm ?? 12);
+  const marginLeftMm =
+    overrides?.leftMarginMm !== undefined
+      ? safeNum(overrides.leftMarginMm, 8, 0, 60)
+      : useUnifiedMargins
+        ? sidePad
+        : letterhead
+          ? (settings.marginLeftMm ?? 12)
+          : (settings.letterheadLeftMarginMm ?? 12);
+  const marginRightMm =
+    overrides?.rightMarginMm !== undefined
+      ? safeNum(overrides.rightMarginMm, 8, 0, 60)
+      : useUnifiedMargins
+        ? sidePad
+        : letterhead
+          ? (settings.marginRightMm ?? 12)
+          : (settings.letterheadRightMarginMm ?? 12);
 
   const paperSize = settings.paperSize ?? 'A4';
   const orientation = settings.orientation ?? 'portrait';

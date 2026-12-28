@@ -8,8 +8,9 @@ import WatermarkTab from '../components/pageSetup/WatermarkTab';
 import { labApi } from '../lib/api';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { getSamplePreviewVisit } from '../lib/pageSetupPreview';
+import { parseLetterheadTemplates } from '../shared/templates/helpers';
 import { buildReportPrintHtml } from '../shared/printTemplates';
-import type { InvoiceHeaderConfig, LabSettings, PageSetupSignatory } from '../shared/types';
+import type { InvoiceHeaderConfig, LabLetterheadTemplate, LabSettings, PageSetupSignatory } from '../shared/types';
 
 export type SetupTab = 'print' | 'signature' | 'invoice' | 'watermark';
 
@@ -35,8 +36,9 @@ export default function PageSetupPage({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
-  const [previewMode, setPreviewMode] = useState<'box' | 'sheet'>('sheet');
+  const [previewMode, setPreviewMode] = useState<'box' | 'sheet'>('box');
   const [previewPaper, setPreviewPaper] = useState<PreviewPaperMode>('letterhead');
+  const [selectedLetterheadId, setSelectedLetterheadId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +47,9 @@ export default function PageSetupPage({
     if (initialSettings) {
       setSavedBaseline(initialSettings);
       setDraft(initialSettings);
-      setPreviewPaper(initialSettings.letterheadDefault ? 'letterhead' : 'plain');
+      const tpls = parseLetterheadTemplates(initialSettings);
+      setSelectedLetterheadId((prev) => prev && tpls.some((t) => t.id === prev) ? prev : tpls[0]?.id ?? null);
+      setPreviewPaper(tpls.length > 0 ? 'letterhead' : 'invoice');
       return;
     }
     labApi
@@ -53,7 +57,9 @@ export default function PageSetupPage({
       .then((s) => {
         setSavedBaseline(s);
         setDraft(s);
-        setPreviewPaper(s.letterheadDefault ? 'letterhead' : 'plain');
+        const tpls = parseLetterheadTemplates(s);
+        setSelectedLetterheadId(tpls[0]?.id ?? null);
+        setPreviewPaper(tpls.length > 0 ? 'letterhead' : 'invoice');
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load settings'));
   }, [initialSettings]);
@@ -62,8 +68,33 @@ export default function PageSetupPage({
     setDraft((prev) => (prev ? { ...prev, [key]: val } : prev));
   };
 
+  const letterheads = useMemo(() => (draft ? parseLetterheadTemplates(draft) : []), [draft]);
+  const selectedLetterhead = useMemo(
+    () => letterheads.find((l) => l.id === selectedLetterheadId) ?? letterheads[0] ?? null,
+    [letterheads, selectedLetterheadId],
+  );
   const signatories = useMemo(() => (draft ? parseSignatoriesState(draft) : []), [draft]);
   const invoiceCfg = useMemo(() => (draft ? parseInvoiceState(draft) : null), [draft]);
+
+  const handleChangeLetterheads = async (
+    next: LabLetterheadTemplate[],
+    persistImmediately = false,
+    toastMsg = 'Letterheads saved.',
+  ) => {
+    const first = next[0];
+    const patch: Partial<LabSettings> = {
+      letterheadTemplatesJson: JSON.stringify(next),
+      fullPageImageDataUrl: first?.imageDataUrl ?? '',
+      headerHeightMm: first?.topMarginMm ?? draft?.headerHeightMm ?? 30,
+      footerHeightMm: first?.bottomMarginMm ?? draft?.footerHeightMm ?? 20,
+      sidePaddingMm: first?.leftMarginMm ?? draft?.sidePaddingMm ?? 8,
+    };
+    if (persistImmediately) {
+      await persistPatchImmediately(patch, toastMsg);
+    } else {
+      setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+    }
+  };
 
   const setSignatories = (next: PageSetupSignatory[]) => {
     setDraft((prev) => {
@@ -114,7 +145,7 @@ export default function PageSetupPage({
 
   const liveSheetHtml = useMemo(() => {
     if (!draft) return '';
-    if (previewPaper === 'invoice') {
+    if (previewPaper === 'invoice' || !selectedLetterhead) {
       return buildReportPrintHtml(getSamplePreviewVisit(false), draft, {
         letterhead: true,
         letterheadMode: 'designed',
@@ -124,13 +155,18 @@ export default function PageSetupPage({
       });
     }
     return buildReportPrintHtml(getSamplePreviewVisit(false), draft, {
-      letterhead: previewPaper === 'letterhead',
-      letterheadMode: previewPaper === 'letterhead' ? 'lab' : 'plain',
+      letterhead: true,
+      letterheadMode: 'lab',
+      customLetterheadDataUrl: selectedLetterhead.imageDataUrl,
+      customHeaderHeightMm: selectedLetterhead.topMarginMm,
+      customFooterHeightMm: selectedLetterhead.bottomMarginMm,
+      customLeftMarginMm: selectedLetterhead.leftMarginMm,
+      customRightMarginMm: selectedLetterhead.rightMarginMm,
       showSignature: false,
       showWatermark: true,
       layout: 'back_to_back',
     });
-  }, [draft, previewPaper]);
+  }, [draft, previewPaper, selectedLetterhead]);
 
   const designedReportHtml = useMemo(() => {
     if (!draft) return '';
@@ -303,17 +339,18 @@ export default function PageSetupPage({
       {activeTab === 'print' && (
         <PrintPageSetupTab
           draft={draft}
+          letterheads={letterheads}
+          selectedLetterheadId={selectedLetterhead?.id ?? null}
+          setSelectedLetterheadId={setSelectedLetterheadId}
+          onChangeLetterheads={handleChangeLetterheads}
           signatories={signatories}
           previewPaper={previewPaper}
           setPreviewPaper={setPreviewPaper}
           previewMode={previewMode}
           setPreviewMode={setPreviewMode}
           liveSheetHtml={liveSheetHtml}
-          updateField={updateField}
-          onSwitchToInvoiceTab={() => setActiveTab('invoice')}
           onError={setError}
           onSave={handleSave}
-          onPersistPatch={persistPatchImmediately}
           saving={saving}
         />
       )}

@@ -264,6 +264,7 @@ export class SqliteStore {
     this.ensureColumn('settings', 'show_department_header', 'INTEGER NOT NULL DEFAULT 1');
     this.ensureColumn('settings', 'share_templates_json', "TEXT NOT NULL DEFAULT '{}'");
     this.ensureColumn('settings', 'barcode_sheet_json', "TEXT NOT NULL DEFAULT '{}'");
+    this.ensureColumn('settings', 'letterhead_templates_json', "TEXT NOT NULL DEFAULT '[]'");
 
     this.ensureColumn('referers', 'referer_type', "TEXT NOT NULL DEFAULT 'Doctor'");
     this.ensureColumn('referers', 'email', "TEXT NOT NULL DEFAULT ''");

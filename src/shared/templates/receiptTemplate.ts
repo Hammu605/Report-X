@@ -158,15 +158,16 @@ export function buildReceiptPrintHtml(
   const acceptedModesHtml = `<div style="font-size:0.74em;color:#475569;margin-top:4px;"><strong>Accepted Modes:</strong> ${esc(acceptedModesText)}</div>`;
 
   const customFooterLines = (invoiceHeaderCfg?.footerTexts ?? []).filter((l) => l.text.trim().length > 0);
+  const renderFooterLine = (line: typeof customFooterLines[number]) =>
+    `<div style="font-size:${is58mm ? Math.min(10, Math.max(8, line.fontSizePx - 2)) : isThermal ? Math.min(12, Math.max(8.5, line.fontSizePx - 1)) : line.fontSizePx}px;${line.fontFamily ? `font-family:${esc(line.fontFamily.replace(/['"]/g, ''))};` : ''}font-weight:${line.bold ? 700 : 400};font-style:${line.italic ? 'italic' : 'normal'};text-decoration:${line.underline ? 'underline' : 'none'};text-align:${isThermal ? 'center' : line.align};color:${esc(line.color)};line-height:1.3;">${esc(line.text)}</div>`;
+  const customFooterInner =
+    !isThermal && customFooterLines.length >= 2
+      ? `<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:14px;row-gap:2px;align-items:baseline;width:100%;">${customFooterLines.map(renderFooterLine).join('')}</div>`
+      : customFooterLines.map(renderFooterLine).join('');
   const customFooterHtml =
     customFooterLines.length > 0
-      ? `<div style="margin-top:10px;border-top:1.5px solid #0f172a;padding:${isThermal ? '4px 0 0 0' : `${invoiceHeaderCfg?.footerPaddingMm ?? 3}mm`};width:100%;">
-           ${customFooterLines
-             .map(
-               (line) =>
-                 `<div style="font-size:${is58mm ? Math.min(10, Math.max(8, line.fontSizePx - 2)) : isThermal ? Math.min(12, Math.max(8.5, line.fontSizePx - 1)) : line.fontSizePx}px;${line.fontFamily ? `font-family:${esc(line.fontFamily.replace(/['"]/g, ''))};` : ''}font-weight:${line.bold ? 700 : 400};font-style:${line.italic ? 'italic' : 'normal'};text-decoration:${line.underline ? 'underline' : 'none'};text-align:${isThermal ? 'center' : line.align};color:${esc(line.color)};line-height:1.3;">${esc(line.text)}</div>`,
-             )
-             .join('')}
+      ? `<div style="margin-top:10px;border-top:1.5px solid #0f172a;padding:${isThermal ? '4px 0 0 0' : `${invoiceHeaderCfg?.footerPaddingMm ?? 2}mm`};width:100%;${!isThermal && (invoiceHeaderCfg?.footerHeightCm ?? 0) > 0 ? `min-height:${invoiceHeaderCfg?.footerHeightCm}cm;display:flex;flex-direction:column;justify-content:flex-end;` : ''}">
+           ${customFooterInner}
          </div>`
       : '';
 

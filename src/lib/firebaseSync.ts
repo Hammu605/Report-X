@@ -601,7 +601,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.8' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.9' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
       const hasAnyDirtyPayload =
         Boolean(dirty.settings) ||
@@ -752,6 +752,33 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
   return runPromise;
 }
 
+async function compressImageDataUrlForQr(dataUrl: string, maxWidth = 1000, quality = 0.72): Promise<string> {
+  if (!dataUrl || typeof document === 'undefined' || typeof Image === 'undefined') return '';
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve('');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      } catch {
+        resolve('');
+      }
+    };
+    img.onerror = () => resolve('');
+    img.src = dataUrl;
+  });
+}
+
 async function publishVisitPublicReportInternal(
   db: Firestore,
   uid: string,
@@ -765,7 +792,32 @@ async function publishVisitPublicReportInternal(
 
   let printableHtml = buildQrPortalReportHtml(detail, settings, previewOverrides);
   if (utf8ByteLength(printableHtml) > FIRESTORE_SAFE_DOC_BYTES - 20_000) {
-    // Strip heavy full-page letterhead/banner images on oversized web snapshots so QR upload stays under 1 MiB
+    // First compress the selected reference letterhead image to keep the EXACT letterhead visible on QR scans under 1 MiB
+    const sourceBg =
+      previewOverrides?.customLetterheadDataUrl ||
+      settings.fullPageImageDataUrl ||
+      '';
+    if (sourceBg) {
+      for (const [maxW, q] of [
+        [1050, 0.72],
+        [850, 0.58],
+        [680, 0.45],
+      ] as const) {
+        const compressed = await compressImageDataUrlForQr(sourceBg, maxW, q);
+        if (!compressed) continue;
+        const candidate = buildQrPortalReportHtml(
+          detail,
+          { ...settings, fullPageImageDataUrl: compressed, watermarkDataUrl: '' },
+          { ...previewOverrides, customLetterheadDataUrl: compressed },
+        );
+        if (utf8ByteLength(candidate) <= FIRESTORE_SAFE_DOC_BYTES - 20_000) {
+          printableHtml = candidate;
+          break;
+        }
+      }
+    }
+  }
+  if (utf8ByteLength(printableHtml) > FIRESTORE_SAFE_DOC_BYTES - 20_000) {
     printableHtml = buildQrPortalReportHtml(
       detail,
       {
@@ -774,7 +826,7 @@ async function publishVisitPublicReportInternal(
         bannerDataUrl: '',
         watermarkDataUrl: '',
       },
-      previewOverrides,
+      { ...previewOverrides, customLetterheadDataUrl: '' },
     );
   }
 

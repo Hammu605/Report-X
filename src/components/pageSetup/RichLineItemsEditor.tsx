@@ -30,6 +30,7 @@ interface RichLineItemsEditorProps {
   onChange: (next: InvoiceHeaderLine[]) => void;
   defaultNewLine?: () => InvoiceHeaderLine;
   extraEmptyAction?: { label: string; onClick: () => void };
+  parallel2Col?: boolean;
 }
 
 export default function RichLineItemsEditor({
@@ -42,6 +43,7 @@ export default function RichLineItemsEditor({
   onChange,
   defaultNewLine,
   extraEmptyAction,
+  parallel2Col = false,
 }: RichLineItemsEditorProps) {
   const updateLine = (idx: number, patch: Partial<InvoiceHeaderLine>) => {
     onChange(lines.map((line, i) => (i === idx ? { ...line, ...patch } : line)));
@@ -108,6 +110,14 @@ export default function RichLineItemsEditor({
               key={idx}
               className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/60"
             >
+              {parallel2Col && (
+                <span
+                  className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[10px] font-bold text-blue-700 shrink-0"
+                  title="Lines pair side-by-side: 1 & 2 on Row 1, 3 & 4 on Row 2"
+                >
+                  Row {Math.floor(idx / 2) + 1} • {idx % 2 === 0 ? 'Left' : 'Right'}
+                </span>
+              )}
               <input
                 type="text"
                 value={line.text}

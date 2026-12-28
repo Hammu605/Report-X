@@ -93,17 +93,21 @@ export function parseInvoiceState(settings: LabSettings): InvoiceHeaderConfig {
         raw.headerHeightCm ?? (Number.isFinite(Number(raw.headerHeightPx)) ? Number(raw.headerHeightPx) / 37.8 : 2.6);
       const rawPad =
         raw.headerPaddingMm ?? (Number.isFinite(Number(raw.innerMarginPx)) ? Number(raw.innerMarginPx) / 3.78 : 4);
-      const rawFooterH = raw.footerHeightCm ?? 1.6;
-      const rawFooterPad = raw.footerPaddingMm ?? 3;
+      const rawFooterH = raw.footerHeightCm ?? 0;
+      const rawFooterPad = raw.footerPaddingMm ?? 2;
       return {
         logoImageDataUrl: String(raw.logoImageDataUrl ?? raw.logoDataUrl ?? ''),
         logoSide: raw.logoSide === 'right' ? 'right' : 'left',
         headerHeightCm: Math.min(8, Math.max(1, Number(rawHeight) || 2.6)),
         headerPaddingMm: Math.min(25, Math.max(0, Number(rawPad) || 4)),
         headerTexts: parseLineItems(raw.headerTexts),
-        footerHeightCm: Math.min(8, Math.max(0.5, Number(rawFooterH) || 1.6)),
-        footerPaddingMm: Math.min(25, Math.max(0, Number(rawFooterPad) || 3)),
+        footerHeightCm: Number.isFinite(Number(rawFooterH)) ? Math.min(8, Math.max(0, Number(rawFooterH))) : 0,
+        footerPaddingMm: Number.isFinite(Number(rawFooterPad)) ? Math.min(25, Math.max(0, Number(rawFooterPad))) : 2,
         footerTexts: parseLineItems(raw.footerTexts),
+        pageTopMarginMm: Number.isFinite(Number(raw.pageTopMarginMm)) ? Math.min(45, Math.max(0, Number(raw.pageTopMarginMm))) : 6,
+        pageBottomMarginMm: Number.isFinite(Number(raw.pageBottomMarginMm)) ? Math.min(45, Math.max(0, Number(raw.pageBottomMarginMm))) : 6,
+        pageLeftMarginMm: Number.isFinite(Number(raw.pageLeftMarginMm)) ? Math.min(40, Math.max(0, Number(raw.pageLeftMarginMm))) : 8,
+        pageRightMarginMm: Number.isFinite(Number(raw.pageRightMarginMm)) ? Math.min(40, Math.max(0, Number(raw.pageRightMarginMm))) : 8,
       };
     }
   } catch {
@@ -119,11 +123,15 @@ export function parseInvoiceState(settings: LabSettings): InvoiceHeaderConfig {
       { ...DEFAULT_INVOICE_LINE(settings.address || ''), fontSizePx: 11, bold: false, color: '#475569' },
       { ...DEFAULT_INVOICE_LINE(settings.phones ? `Ph: ${settings.phones}` : ''), fontSizePx: 11, bold: false, color: '#475569' },
     ].filter((l) => l.text.trim().length > 0),
-    footerHeightCm: 1.6,
-    footerPaddingMm: 3,
+    footerHeightCm: 0,
+    footerPaddingMm: 2,
     footerTexts: settings.footerText
       ? [{ ...DEFAULT_INVOICE_LINE(settings.footerText), fontSizePx: 10, bold: false, align: 'center', color: '#475569' }]
       : [],
+    pageTopMarginMm: 6,
+    pageBottomMarginMm: 6,
+    pageLeftMarginMm: 8,
+    pageRightMarginMm: 8,
   };
 }
 

@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS settings (
   invoice_prefix TEXT NOT NULL DEFAULT 'INV-',
   next_invoice_no INTEGER NOT NULL DEFAULT 1001,
   full_page_image_data_url TEXT NOT NULL DEFAULT '',
+  letterhead_templates_json TEXT NOT NULL DEFAULT '[]',
   header_height_mm REAL NOT NULL DEFAULT 10,
   footer_height_mm REAL NOT NULL DEFAULT 10,
   side_padding_mm REAL NOT NULL DEFAULT 5,

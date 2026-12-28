@@ -10,6 +10,7 @@ import type {
   InvoiceHeaderLine,
   LabSettings,
 } from '../../shared/types';
+import NumericMmInput from './NumericMmInput';
 import RichLineItemsEditor from './RichLineItemsEditor';
 import ScaledA4Frame from './ScaledA4Frame';
 import {
@@ -34,7 +35,7 @@ interface InvoiceTabProps {
   saving?: boolean;
 }
 
-const FOOTER_HEIGHT_OPTIONS = [0.5, 1, 1.2, 1.5, 2, 2.5, 3, 4] as const;
+const FOOTER_HEIGHT_OPTIONS = [0, 0.5, 1, 1.2, 1.5, 2, 2.5, 3, 4] as const;
 
 export default function InvoiceTab({
   invoiceCfg,
@@ -50,8 +51,12 @@ export default function InvoiceTab({
 }: InvoiceTabProps) {
   const [previewKind, setPreviewKind] = useState<'header_footer' | 'full_a4'>('full_a4');
   const footerTexts: InvoiceHeaderLine[] = invoiceCfg.footerTexts ?? [];
-  const footerHeightCm = invoiceCfg.footerHeightCm ?? 1.6;
-  const footerPaddingMm = invoiceCfg.footerPaddingMm ?? 3;
+  const footerHeightCm = invoiceCfg.footerHeightCm ?? 0;
+  const footerPaddingMm = invoiceCfg.footerPaddingMm ?? 2;
+  const pageTopMarginMm = invoiceCfg.pageTopMarginMm ?? 6;
+  const pageBottomMarginMm = invoiceCfg.pageBottomMarginMm ?? 6;
+  const pageLeftMarginMm = invoiceCfg.pageLeftMarginMm ?? 8;
+  const pageRightMarginMm = invoiceCfg.pageRightMarginMm ?? 8;
 
   const fontPx = draft.fontSizePx ?? 10;
   const lineSpacing = draft.lineSpacing ?? 0;
@@ -273,60 +278,99 @@ export default function InvoiceTab({
 
       {/* Bottom Lines / Footer Configuration */}
       <div className="space-y-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1.5">Footer / Bottom Area Height</label>
-            <select
-              value={footerHeightCm}
-              onChange={(e) =>
-                setInvoiceCfg({ ...invoiceCfg, footerHeightCm: Number(e.target.value) || 1.6 })
-              }
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-            >
-              {!FOOTER_HEIGHT_OPTIONS.includes(footerHeightCm as never) && (
-                <option value={footerHeightCm}>{footerHeightCm} cm</option>
-              )}
-              {FOOTER_HEIGHT_OPTIONS.map((cm) => (
-                <option key={cm} value={cm}>
-                  {cm} cm
-                </option>
-              ))}
-            </select>
+            <h3 className="text-sm font-bold text-slate-900">Invoice A4 Page Margins &amp; Footer Spacing</h3>
+            <p className="text-xs text-slate-500">
+              Set exact outer page margins (0–45 mm). To move your bottom lines closer to the bottom paper edge, set <strong>Page Bottom Margin</strong> to 2–6 mm and <strong>Footer Height</strong> to <strong>0 cm</strong>.
+            </p>
           </div>
-          <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1.5">Footer / Bottom Padding</label>
-            <select
-              value={footerPaddingMm}
-              onChange={(e) =>
-                setInvoiceCfg({ ...invoiceCfg, footerPaddingMm: Number(e.target.value) || 0 })
-              }
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-            >
-              {!INVOICE_MARGIN_MM_OPTIONS.includes(footerPaddingMm as never) && (
-                <option value={footerPaddingMm}>{footerPaddingMm} mm</option>
-              )}
-              {INVOICE_MARGIN_MM_OPTIONS.map((mm) => (
-                <option key={mm} value={mm}>
-                  {mm} mm
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <NumericMmInput
+              label="Top Margin (mm)"
+              value={pageTopMarginMm}
+              min={0}
+              max={45}
+              onCommit={(v) => setInvoiceCfg({ ...invoiceCfg, pageTopMarginMm: v })}
+            />
+            <NumericMmInput
+              label="Bottom Margin (mm)"
+              value={pageBottomMarginMm}
+              min={0}
+              max={45}
+              onCommit={(v) => setInvoiceCfg({ ...invoiceCfg, pageBottomMarginMm: v })}
+            />
+            <NumericMmInput
+              label="Left Margin (mm)"
+              value={pageLeftMarginMm}
+              min={0}
+              max={40}
+              onCommit={(v) => setInvoiceCfg({ ...invoiceCfg, pageLeftMarginMm: v })}
+            />
+            <NumericMmInput
+              label="Right Margin (mm)"
+              value={pageRightMarginMm}
+              min={0}
+              max={40}
+              onCommit={(v) => setInvoiceCfg({ ...invoiceCfg, pageRightMarginMm: v })}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end pt-2 border-t border-slate-100">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1.5">Footer Min Height (0 cm = tight at bottom)</label>
+              <select
+                value={footerHeightCm}
+                onChange={(e) =>
+                  setInvoiceCfg({ ...invoiceCfg, footerHeightCm: Number(e.target.value) })
+                }
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+              >
+                {!FOOTER_HEIGHT_OPTIONS.includes(footerHeightCm as never) && (
+                  <option value={footerHeightCm}>{footerHeightCm} cm</option>
+                )}
+                {FOOTER_HEIGHT_OPTIONS.map((cm) => (
+                  <option key={cm} value={cm}>
+                    {cm === 0 ? '0 cm (Tight / Auto)' : `${cm} cm`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1.5">Footer Inner Padding (border to text)</label>
+              <select
+                value={footerPaddingMm}
+                onChange={(e) =>
+                  setInvoiceCfg({ ...invoiceCfg, footerPaddingMm: Number(e.target.value) })
+                }
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+              >
+                {!INVOICE_MARGIN_MM_OPTIONS.includes(footerPaddingMm as never) && (
+                  <option value={footerPaddingMm}>{footerPaddingMm} mm</option>
+                )}
+                {INVOICE_MARGIN_MM_OPTIONS.map((mm) => (
+                  <option key={mm} value={mm}>
+                    {mm} mm
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
         <RichLineItemsEditor
           title="Bottom Lines / Footer Text Items"
-          subtitle="Design the bottom lines printed at the end of A4 reports and receipts (notes, timings, disclaimer, jurisdiction)"
+          subtitle="Lines automatically pair side-by-side (2 per row): Line 1 & 2 on Row 1, Line 3 & 4 on Row 2!"
           lines={footerTexts}
           placeholderPrefix="Bottom line"
           emptyLabel="No custom bottom lines added yet"
           addButtonLabel="Add Bottom Line"
+          parallel2Col
           onChange={(nextFooter) => setInvoiceCfg({ ...invoiceCfg, footerTexts: nextFooter })}
           defaultNewLine={() => ({
             ...DEFAULT_INVOICE_LINE(''),
             fontSizePx: 10,
             bold: false,
-            align: 'center',
+            align: footerTexts.length % 2 === 0 ? 'left' : 'right',
             color: '#475569',
           })}
           extraEmptyAction={{ label: 'Add Sample Footer', onClick: handleAddSampleFooter }}
@@ -615,13 +659,26 @@ export default function InvoiceTab({
             <div>
               <div className="text-[10px] font-bold text-slate-400 uppercase mb-1">Bottom Lines / Footer Preview</div>
               <div
-                className="border-t-2 border-slate-900 flex flex-col justify-center gap-0.5"
+                className="border-t-2 border-slate-900 flex flex-col justify-end gap-0.5"
                 style={{
-                  minHeight: `${footerHeightCm}cm`,
+                  minHeight: footerHeightCm > 0 ? `${footerHeightCm}cm` : undefined,
                   padding: `${footerPaddingMm}mm`,
                 }}
               >
-                {footerTexts.length > 0 ? (
+                {footerTexts.length >= 2 ? (
+                  <div
+                    className="w-full"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      columnGap: '14px',
+                      rowGap: '2px',
+                      alignItems: 'baseline',
+                    }}
+                  >
+                    {footerTexts.map(renderStyledLine)}
+                  </div>
+                ) : footerTexts.length === 1 ? (
                   footerTexts.map(renderStyledLine)
                 ) : (
                   <div className="text-center text-xs text-slate-400">

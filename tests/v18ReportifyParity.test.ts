@@ -863,19 +863,23 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
         expect(buildReceiptPrintHtml(detail, settings, fmt)).toContain('Subject to Tohana Jurisdiction');
       }
 
-      // PrintPreviewModal 3-mode dropdown, hidden signature toggle on Lab Letterhead, Share buttons
+      // PrintPreviewModal v1.8.9: dynamic named reference letterheads + Invoice (Designed), NO "No Letterhead"
       const previewSrc = fs.readFileSync(path.join(root, 'src/components/PrintPreviewModal.tsx'), 'utf8');
-      expect(previewSrc).toContain('<option value="lab">Lab Letterhead</option>');
-      expect(previewSrc).toContain('<option value="plain">No Letterhead</option>');
+      expect(previewSrc).toContain('letterheadTemplates.map');
       expect(previewSrc).toContain('<option value="designed">Invoice (Designed)</option>');
-      expect(previewSrc).toContain("letterheadMode !== 'lab'");
+      expect(previewSrc).not.toContain('No Letterhead');
+      expect(previewSrc).toContain("letterheadMode === 'designed'");
       expect(previewSrc).toContain('Copy Link');
       expect(previewSrc).toContain('handleShareWhatsApp');
 
-      // PrintPageSetupTab uses buffered NumericMmInput + ScaledA4Frame + clean separation from InvoiceTab
+      // PrintPageSetupTab v1.8.9: multiple named letterheads, blue margin shade, NumericMmInput, ScaledA4Frame, NO Plain/Info box
       const tabSrc = fs.readFileSync(path.join(root, 'src/components/pageSetup/PrintPageSetupTab.tsx'), 'utf8');
-      expect(tabSrc).toContain('function NumericMmInput');
+      expect(tabSrc).toContain('NumericMmInput');
       expect(tabSrc).toContain('ScaledA4Frame');
+      expect(tabSrc).toContain('Add Letterhead');
+      expect(tabSrc).toContain('bg-blue-500/25');
+      expect(tabSrc).not.toContain('Blank Paper Margins');
+      expect(tabSrc).not.toContain('Open Invoice &amp; Designed A4 Settings');
       expect(tabSrc).not.toContain('signatureOnLetterhead');
 
       // Short token regex + accountDeletionRequests Firestore rule
@@ -945,5 +949,106 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
     expect(fs.existsSync(path.join(root, 'vite.web.config.ts'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'src/lib/webLabApi.ts'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'electron/db/schema.ts'))).toBe(true);
+  });
+
+  it('v1.8.9: hides ref letterhead on paper print, keeps exact letterhead on QR scans, supports multi-letterhead margins & 2-col parallel bottom lines', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reportx-v189-'));
+    const store = await SqliteStore.open(path.join(dir, 'lab.sqlite'), path.join(dir, 'bak'));
+    try {
+      const repo = new LabRepository(store);
+      const grp = repo.listTestGroups()[0];
+      const visit = repo.registerVisit({
+        patient: { title: 'Mr.', fullName: 'Parallel Footer', age: 28, ageUnit: 'Years', gender: 'Male', mobile: '9876543210' },
+        items: [{ kind: 'group', id: grp.id, itemDiscount: 0 }],
+        visitDiscount: 0,
+        payments: [],
+        partnerPriceApplied: false,
+      });
+      const detail = repo.getPatientDetail(visit.id);
+      const tplJson = JSON.stringify([
+        { id: 'lh-1', name: 'Krishna Main', imageDataUrl: 'data:image/png;base64,LH_ONE', topMarginMm: 38, bottomMarginMm: 22, leftMarginMm: 9, rightMarginMm: 11 },
+        { id: 'lh-2', name: 'Branch Tohana', imageDataUrl: 'data:image/png;base64,LH_TWO', topMarginMm: 28, bottomMarginMm: 16, leftMarginMm: 6, rightMarginMm: 12 },
+      ]);
+      const saved = repo.updateSettings({ letterheadTemplatesJson: tplJson });
+      expect(saved.letterheadTemplatesJson).toBe(tplJson);
+
+      const settings = makeBaseSettings({
+        letterheadTemplatesJson: tplJson,
+        invoiceHeaderJson: JSON.stringify({
+          logoImageDataUrl: '',
+          logoSide: 'left',
+          headerHeightCm: 2.4,
+          headerPaddingMm: 3,
+          headerTexts: [{ text: 'HARMAN LAB', fontSizePx: 18, bold: true, italic: false, underline: false, align: 'left', color: '#0f172a' }],
+          footerHeightCm: 0,
+          footerPaddingMm: 1,
+          pageTopMarginMm: 4,
+          pageBottomMarginMm: 3,
+          pageLeftMarginMm: 7,
+          pageRightMarginMm: 7,
+          footerTexts: [
+            { text: 'Not valid for medico-legal', fontSizePx: 10, bold: false, italic: false, underline: false, align: 'left', color: '#0f172a' },
+            { text: '24x7 Lab Service', fontSizePx: 10, bold: true, italic: false, underline: false, align: 'right', color: '#0f172a' },
+            { text: 'Line 3 Left', fontSizePx: 9, bold: false, italic: false, underline: false, align: 'left', color: '#475569' },
+            { text: 'Line 4 Right', fontSizePx: 9, bold: false, italic: false, underline: false, align: 'right', color: '#475569' },
+          ],
+        }),
+      });
+
+      // 1) Desktop print hides ref background image via @media print while keeping independent L/R/T/B margins
+      const desktopPrintHtml = buildReportPrintHtml(detail, settings, {
+        letterhead: true,
+        letterheadMode: 'lab',
+        customLetterheadDataUrl: 'data:image/png;base64,LH_TWO',
+        customHeaderHeightMm: 28,
+        customFooterHeightMm: 16,
+        customLeftMarginMm: 6,
+        customRightMarginMm: 12,
+        showSignature: false,
+        layout: 'separate',
+      });
+      expect(desktopPrintHtml).toContain('LH_TWO');
+      expect(desktopPrintHtml).toContain('.rx-lh-ref-bg { display: none !important; }');
+      expect(desktopPrintHtml).toContain('padding: 28mm 12mm 16mm 6mm;');
+
+      // 2) Patient QR scan KEEPS the exact selected reference letterhead image visibly even in print/PDF download
+      const qrHtml = buildQrPortalReportHtml(detail, settings, {
+        letterhead: true,
+        letterheadMode: 'lab',
+        customLetterheadDataUrl: 'data:image/png;base64,LH_TWO',
+        customHeaderHeightMm: 28,
+        customFooterHeightMm: 16,
+        customLeftMarginMm: 6,
+        customRightMarginMm: 12,
+        showSignature: false,
+      });
+      expect(qrHtml).toContain('LH_TWO');
+      expect(qrHtml).not.toContain('.rx-lh-ref-bg { display: none !important; }');
+      expect(qrHtml).not.toContain('class="rx-lab-header"');
+      expect(qrHtml).not.toContain('class="rx-sig-block"');
+
+      // 3) Invoice (Designed) renders 2-column parallel footer grid tightly bottom-aligned with custom page margins
+      const designedHtml = buildReportPrintHtml(detail, settings, {
+        letterhead: true,
+        letterheadMode: 'designed',
+        showSignature: true,
+        layout: 'back_to_back',
+      });
+      expect(designedHtml).toContain('grid-template-columns:1fr 1fr');
+      expect(designedHtml).toContain('justify-content:flex-end');
+      expect(designedHtml).toContain('margin: 4mm 7mm 3mm 7mm;');
+      expect(designedHtml).toContain('Not valid for medico-legal');
+      expect(designedHtml).toContain('24x7 Lab Service');
+      expect(designedHtml).toContain('Line 3 Left');
+      expect(designedHtml).toContain('Line 4 Right');
+
+      // 4) A4/A5 receipt also uses 2-column parallel footer grid
+      const a4Receipt = buildReceiptPrintHtml(detail, settings, 'a4');
+      expect(a4Receipt).toContain('grid-template-columns:1fr 1fr');
+      expect(a4Receipt).toContain('Not valid for medico-legal');
+    } finally {
+      store.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

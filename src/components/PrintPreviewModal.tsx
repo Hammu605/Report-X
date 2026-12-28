@@ -6,6 +6,7 @@ import { publishVisitQrReportFromPreview } from '../lib/firebaseSync';
 import { ZOOM_LEVELS, clampZoomPercent } from '../lib/pageSetupPreview';
 import { QR_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 import { sanitizeFilename } from '../shared/calculations';
+import { parseLetterheadTemplates } from '../shared/templates/helpers';
 import {
   buildBatchReportPrintHtml,
   buildCollectionSlipHtml,
@@ -15,6 +16,7 @@ import {
   resolvePrintableTests,
 } from '../shared/printTemplates';
 import type {
+  LabLetterheadTemplate,
   LabSettings,
   PrintLayoutMode,
   ReceiptFormat,
@@ -44,15 +46,15 @@ function isMasterWatermarkEnabled(s: LabSettings): boolean {
   return s.watermarkMode !== undefined ? s.watermarkMode !== 'off' : Boolean(s.watermarkEnabled);
 }
 
-function resolveInitialMode(s: LabSettings): ReportLetterheadMode {
-  if (!s.letterheadDefault) return 'plain';
-  return (s.fullPageImageDataUrl ?? '').trim() ? 'lab' : 'designed';
-}
-
-function labelForLetterheadMode(mode: ReportLetterheadMode): string {
-  if (mode === 'designed') return 'Invoice (Designed)';
-  if (mode === 'plain') return 'No Letterhead';
-  return 'Lab Letterhead';
+function resolveInitialSelection(s: LabSettings): {
+  mode: ReportLetterheadMode;
+  letterheadId: string | null;
+} {
+  const templates = parseLetterheadTemplates(s);
+  if (templates.length > 0) {
+    return { mode: 'lab', letterheadId: templates[0].id };
+  }
+  return { mode: 'designed', letterheadId: null };
 }
 
 export default function PrintPreviewModal({
@@ -70,11 +72,22 @@ export default function PrintPreviewModal({
 }: PrintPreviewModalProps) {
   const [activeVisit, setActiveVisit] = useState<VisitDetail>(detail);
   const [activeSettings, setActiveSettings] = useState<LabSettings>(settings);
-  const initialMode = resolveInitialMode(settings);
-  const [letterheadMode, setLetterheadMode] = useState<ReportLetterheadMode>(initialMode);
-  const letterhead = letterheadMode !== 'plain';
+  const initialSel = resolveInitialSelection(settings);
+  const [letterheadMode, setLetterheadMode] = useState<ReportLetterheadMode>(initialSel.mode);
+  const [selectedLetterheadId, setSelectedLetterheadId] = useState<string | null>(initialSel.letterheadId);
+  const letterheadTemplates = useMemo<LabLetterheadTemplate[]>(
+    () => parseLetterheadTemplates(activeSettings),
+    [activeSettings],
+  );
+  const activeLetterheadTemplate = useMemo(
+    () =>
+      letterheadMode === 'lab'
+        ? letterheadTemplates.find((t) => t.id === selectedLetterheadId) ?? letterheadTemplates[0] ?? null
+        : null,
+    [letterheadMode, letterheadTemplates, selectedLetterheadId],
+  );
   const [showSignature, setShowSignature] = useState(
-    initialMode === 'designed' ? settings.showSignatureDefault : false,
+    initialSel.mode === 'designed' ? settings.showSignatureDefault : false,
   );
   const showWatermark = isMasterWatermarkEnabled(activeSettings);
   const [layout, setLayout] = useState<PrintLayoutMode>(detail.printMode ?? 'separate');
@@ -100,9 +113,10 @@ export default function PrintPreviewModal({
 
   useEffect(() => {
     setActiveSettings(settings);
-    const nextMode = resolveInitialMode(settings);
-    setLetterheadMode(nextMode);
-    setShowSignature(nextMode === 'designed' ? settings.showSignatureDefault : false);
+    const nextSel = resolveInitialSelection(settings);
+    setLetterheadMode(nextSel.mode);
+    setSelectedLetterheadId(nextSel.letterheadId);
+    setShowSignature(nextSel.mode === 'designed' ? settings.showSignatureDefault : false);
     setReceiptFormat(settings.receiptFormatDefault);
   }, [settings]);
 
@@ -111,24 +125,34 @@ export default function PrintPreviewModal({
   const partnerPrintExtras = useMemo(
     () => ({
       letterheadMode,
-      allowManualPlainSignature: letterheadMode === 'plain' && effectiveShowSignature,
+      selectedLetterheadId: activeLetterheadTemplate?.id,
+      customLetterheadDataUrl: activeLetterheadTemplate?.imageDataUrl,
+      customHeaderHeightMm: activeLetterheadTemplate?.topMarginMm,
+      customFooterHeightMm: activeLetterheadTemplate?.bottomMarginMm,
+      customLeftMarginMm: activeLetterheadTemplate?.leftMarginMm,
+      customRightMarginMm: activeLetterheadTemplate?.rightMarginMm,
       hideRefererName: visitReferer?.showNameInReport === false,
       showDepartmentHeader: activeSettings.showDepartmentHeader ?? true,
     }),
-    [letterheadMode, effectiveShowSignature, visitReferer?.showNameInReport, activeSettings.showDepartmentHeader],
+    [letterheadMode, activeLetterheadTemplate, visitReferer?.showNameInReport, activeSettings.showDepartmentHeader],
   );
 
-  // Publish live preview choices (letterhead/designed/signature/layout/pending/page setup) immediately to online QR portal
+  // Publish live preview choices (exact named reference letterhead OR Invoice Designed + margins/layout) to QR portal
   const syncLiveQrSnapshot = async (waitForResult = false) => {
     if (kind !== 'report' && kind !== 'batch') return;
     setQrSyncStatus('syncing');
     const previewOpts = {
-      letterhead,
+      letterhead: true,
       letterheadMode,
+      selectedLetterheadId: activeLetterheadTemplate?.id,
+      customLetterheadDataUrl: activeLetterheadTemplate?.imageDataUrl,
+      customHeaderHeightMm: activeLetterheadTemplate?.topMarginMm,
+      customFooterHeightMm: activeLetterheadTemplate?.bottomMarginMm,
+      customLeftMarginMm: activeLetterheadTemplate?.leftMarginMm,
+      customRightMarginMm: activeLetterheadTemplate?.rightMarginMm,
       showSignature: effectiveShowSignature,
       showDoctorSignature: effectiveShowSignature,
       showTechSignature: effectiveShowSignature,
-      allowManualPlainSignature: letterheadMode === 'plain' && effectiveShowSignature,
       showWatermark,
       layout,
       includePending,
@@ -155,7 +179,7 @@ export default function PrintPreviewModal({
     }, 350);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, kind, activeVisit, activeSettings, letterheadMode, effectiveShowSignature, showWatermark, layout, includePending, singleTestId]);
+  }, [open, kind, activeVisit, activeSettings, letterheadMode, activeLetterheadTemplate?.id, effectiveShowSignature, showWatermark, layout, includePending, singleTestId]);
 
   const html = useMemo(() => {
     if (kind === 'receipt') {
@@ -169,7 +193,7 @@ export default function PrintPreviewModal({
     }
     if (kind === 'batch') {
       return buildBatchReportPrintHtml(batchDetails && batchDetails.length > 0 ? batchDetails : [activeVisit], activeSettings, {
-        letterhead,
+        letterhead: true,
         showSignature: effectiveShowSignature,
         showWatermark,
         layout,
@@ -179,7 +203,7 @@ export default function PrintPreviewModal({
       });
     }
     return buildReportPrintHtml(activeVisit, activeSettings, {
-      letterhead,
+      letterhead: true,
       showSignature: effectiveShowSignature,
       showWatermark,
       layout,
@@ -187,7 +211,7 @@ export default function PrintPreviewModal({
       singleTestId,
       ...partnerPrintExtras,
     });
-  }, [kind, activeVisit, batchDetails, activeSettings, receiptFormat, stickerTests, letterhead, effectiveShowSignature, showWatermark, layout, perVisitLayout, includePending, singleTestId, partnerPrintExtras]);
+  }, [kind, activeVisit, batchDetails, activeSettings, receiptFormat, stickerTests, effectiveShowSignature, showWatermark, layout, perVisitLayout, includePending, singleTestId, partnerPrintExtras]);
 
   if (!open) return null;
 
@@ -323,7 +347,9 @@ export default function PrintPreviewModal({
             <div className="text-xs text-slate-500">
               #{activeVisit.patientSnapshot.uid} • {activeVisit.invoiceNo} •{' '}
               {kind === 'report' || kind === 'batch'
-                ? labelForLetterheadMode(letterheadMode)
+                ? letterheadMode === 'designed'
+                  ? 'Invoice (Designed)'
+                  : activeLetterheadTemplate?.name || 'Lab Letterhead'
                 : kind.replace('_', ' ').toUpperCase()}
             </div>
           </div>
@@ -412,24 +438,43 @@ export default function PrintPreviewModal({
               <>
                 <select
                   aria-label="Letterhead Mode"
-                  value={letterheadMode === 'designed' ? 'designed' : letterheadMode === 'plain' ? 'plain' : 'lab'}
+                  value={
+                    letterheadMode === 'designed'
+                      ? 'designed'
+                      : `lh:${activeLetterheadTemplate?.id ?? ''}`
+                  }
                   onChange={(e) => {
                     const val = e.target.value;
-                    const nextMode: ReportLetterheadMode =
-                      val === 'designed' ? 'designed' : val === 'plain' ? 'plain' : 'lab';
-                    setLetterheadMode(nextMode);
-                    setShowSignature(
-                      nextMode === 'designed' ? activeSettings.showSignatureDefault : false,
-                    );
+                    if (val === 'designed') {
+                      setLetterheadMode('designed');
+                      setShowSignature(activeSettings.showSignatureDefault);
+                    } else {
+                      const lhId = val.replace(/^lh:/, '');
+                      setLetterheadMode('lab');
+                      setSelectedLetterheadId(lhId || letterheadTemplates[0]?.id || null);
+                      setShowSignature(false);
+                    }
                   }}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
-                  <option value="lab">Lab Letterhead</option>
-                  <option value="plain">No Letterhead</option>
+                  {letterheadTemplates.map((lh) => (
+                    <option key={lh.id} value={`lh:${lh.id}`}>
+                      {lh.name}
+                    </option>
+                  ))}
                   <option value="designed">Invoice (Designed)</option>
                 </select>
 
-                {letterheadMode !== 'lab' && (
+                {letterheadMode === 'lab' && activeLetterheadTemplate && (
+                  <span
+                    className="hidden md:inline-flex items-center px-2 py-1 rounded-md bg-blue-50 border border-blue-200 text-[11px] font-medium text-blue-700"
+                    title="Reference letterhead image is hidden automatically when printing on pre-printed stationery, and shown on patient QR scans."
+                  >
+                    Ref BG hidden on print • Visible on QR
+                  </span>
+                )}
+
+                {letterheadMode === 'designed' && (
                   <button
                     onClick={() => setShowSignature((s) => !s)}
                     className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${

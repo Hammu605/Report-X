@@ -103,7 +103,7 @@ function buildWebLabApi(): LabApiBridge {
       return {
         isPortable: false,
         dataDir: 'Browser Cloud Storage (IndexedDB + Firestore)',
-        version: '1.8.8',
+        version: '1.8.9',
       };
     },
     async getDeviceInfo() {
@@ -150,8 +150,8 @@ function buildWebLabApi(): LabApiBridge {
     async checkForUpdates() {
       return {
         updateAvailable: false,
-        currentVersion: '1.8.8',
-        latestVersion: '1.8.8',
+        currentVersion: '1.8.9',
+        latestVersion: '1.8.9',
         releaseNotes: '',
         releaseUrl: 'https://github.com/Hammu605/Report-X/releases/latest',
         downloadUrl: '',

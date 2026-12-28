@@ -76,6 +76,16 @@ export interface InvoiceHeaderLine {
   color: string;
 }
 
+export interface LabLetterheadTemplate {
+  id: string;
+  name: string;
+  imageDataUrl: string;
+  topMarginMm: number;
+  bottomMarginMm: number;
+  leftMarginMm: number;
+  rightMarginMm: number;
+}
+
 export interface InvoiceHeaderConfig {
   logoImageDataUrl: string;
   logoSide: 'left' | 'right';
@@ -85,6 +95,10 @@ export interface InvoiceHeaderConfig {
   footerHeightCm?: number;
   footerPaddingMm?: number;
   footerTexts?: InvoiceHeaderLine[];
+  pageTopMarginMm?: number;
+  pageBottomMarginMm?: number;
+  pageLeftMarginMm?: number;
+  pageRightMarginMm?: number;
 }
 
 export interface LabSettings {
@@ -141,6 +155,7 @@ export interface LabSettings {
   showCollectedReportedTimes: boolean;
   showDraftWatermark: boolean;
   fullPageImageDataUrl?: string;
+  letterheadTemplatesJson?: string;
   headerHeightMm?: number;
   footerHeightMm?: number;
   sidePaddingMm?: number;
@@ -559,9 +574,13 @@ export interface ReportPrintOptions {
   singleTestId?: string;
   perVisitLayout?: boolean;
   letterheadMode?: ReportLetterheadMode;
+  selectedLetterheadId?: string;
   customLetterheadDataUrl?: string;
   customHeaderHeightMm?: number;
   customFooterHeightMm?: number;
+  customLeftMarginMm?: number;
+  customRightMarginMm?: number;
+  keepLetterheadBgInPrint?: boolean;
   showDepartmentHeader?: boolean;
   hideRefererName?: boolean;
 }
