@@ -571,6 +571,17 @@ export async function adminSaveBillingConfig(cfg: BillingConfig): Promise<Billin
     updatedAt: new Date().toISOString(),
   };
   await setDoc(doc(db, 'config', 'billing'), payload, { merge: true });
+  await setDoc(
+    doc(db, 'config', 'publicPricing'),
+    {
+      monthlyPriceInr: payload.monthlyPriceInr,
+      price90DaysInr: payload.price90DaysInr,
+      price365DaysInr: payload.price365DaysInr,
+      supportPhone: payload.supportPhone,
+      updatedAt: payload.updatedAt,
+    },
+    { merge: true },
+  );
   return payload;
 }
 

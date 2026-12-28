@@ -3,8 +3,73 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Report-X — Pathology Lab Management Software &amp; QR Report Portal</title>
-  <meta name="description" content="Fast, offline-first Windows pathology lab software with 3-mode letterhead printing, UPI billing, Partner Portal, and instant short-link QR patient report verification." />
+  <title>Report X (Report-X) — Pathology Lab Management Software &amp; QR Portal</title>
+  <meta name="description" content="Report X (Report-X) is a fast Windows &amp; Web pathology lab management software in India with 3-mode letterhead printing, live UPI billing, Partner Portal, and short 12-char QR patient report links." />
+  <meta name="keywords" content="Report X, Report-X, Report X software, Report X pathology lab software, diagnostic lab software India, pathology reporting software, lab billing software, QR report software" />
+  <meta name="robots" content="index, follow" id="robotsMeta" />
+  <link rel="canonical" href="https://report-x-lab.web.app/" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/favicon.svg" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Report-X" />
+  <meta property="og:title" content="Report X (Report-X) — Pathology Lab Management Software" />
+  <meta property="og:description" content="Offline-first Windows &amp; Browser pathology lab software built for Indian labs. 3-mode letterhead studio, Partner Portal, live QR links &amp; UPI billing." />
+  <meta property="og:url" content="https://report-x-lab.web.app/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Report X (Report-X) — Pathology Lab Software" />
+  <meta name="twitter:description" content="Smart pathology lab reporting, billing, Partner Portal, and QR patient report verification on Windows PC &amp; Web." />
+  <script type="application/ld+json" id="schemaJsonLd">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "name": "Report-X",
+          "alternateName": ["Report X", "ReportX", "Report-X Lab Software"],
+          "url": "https://report-x-lab.web.app/",
+          "logo": "https://report-x-lab.web.app/favicon.svg",
+          "email": "harman56605@gmail.com",
+          "telephone": "+917529836605",
+          "contactPoint": {
+            "@type": "ContactPoint",
+            "telephone": "+917529836605",
+            "contactType": "customer support",
+            "areaServed": "IN"
+          }
+        },
+        {
+          "@type": "SoftwareApplication",
+          "name": "Report-X",
+          "alternateName": "Report X",
+          "applicationCategory": "MedicalApplication",
+          "operatingSystem": "Windows, Web",
+          "url": "https://report-x-lab.web.app/",
+          "description": "Pathology & diagnostic lab management software for Indian labs featuring 3-mode letterhead printing, UPI billing, Partner Portal, cloud sync, and short QR report verification.",
+          "offers": [
+            { "@type": "Offer", "name": "7-Day Free Trial", "price": "0", "priceCurrency": "INR" },
+            { "@type": "Offer", "name": "1 Month Plan", "price": "350", "priceCurrency": "INR" },
+            { "@type": "Offer", "name": "90 Days Plan", "price": "1260", "priceCurrency": "INR" },
+            { "@type": "Offer", "name": "1 Year Plan", "price": "4999", "priceCurrency": "INR" }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Does Report-X work on both Windows PC and Web browser?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Yes. Use Report-X offline on Windows PC via Setup or Portable installer, or launch the full Report-X Web App directly in Google Chrome, Edge, or mobile with synced cloud data." }
+            },
+            {
+              "@type": "Question",
+              "name": "How do I start a 7-day free trial of Report X?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Sign in or register at report-x-lab.web.app/auth, accept the Terms and Conditions, then open the Web App or download the Windows installer." }
+            }
+          ]
+        }
+      ]
+    }
+  </script>
   <style>
     :root {
       --navy: #0f172a;
@@ -112,8 +177,8 @@
     .sec-head p { margin: 0; color: var(--muted); font-size: 15px; }
 
     /* Portal Hub Cards */
-    .hub-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-    .hub-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; transition: transform .18s, box-shadow .18s, border-color .18s; box-shadow: 0 2px 10px rgba(15,23,42,0.03); }
+    .hub-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; align-items: stretch; }
+    .hub-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; height: 100%; transition: transform .18s, box-shadow .18s, border-color .18s; box-shadow: 0 2px 10px rgba(15,23,42,0.03); }
     .hub-card:hover { transform: translateY(-4px); box-shadow: 0 14px 32px rgba(15,23,42,0.09); border-color: #93c5fd; }
     .hub-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; }
     .hub-card h3 { margin: 0; font-size: 16px; }
@@ -131,33 +196,34 @@
     .ok-box { margin-top: 10px; font-size: 12.5px; color: #065f46; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 9px; padding: 10px 12px; text-align: left; }
 
     /* Features Grid */
-    .feat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-    .feat-card { background: #fff; border: 1px solid var(--border); border-radius: 15px; padding: 20px; transition: border-color .15s, transform .15s; }
+    .feat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; align-items: stretch; }
+    .feat-card { background: #fff; border: 1px solid var(--border); border-radius: 15px; padding: 20px; height: 100%; display: flex; flex-direction: column; transition: border-color .15s, transform .15s; }
     .feat-card:hover { border-color: #93c5fd; transform: translateY(-2px); }
     .feat-ic { width: 38px; height: 38px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 10px; }
     .feat-card h3 { margin: 0 0 5px; font-size: 15px; }
-    .feat-card p { margin: 0; font-size: 13px; color: var(--muted); }
+    .feat-card p { margin: 0; font-size: 13px; color: var(--muted); flex: 1; }
 
     /* Steps */
-    .steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-    .step-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 24px; }
+    .steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; align-items: stretch; }
+    .step-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 24px; height: 100%; display: flex; flex-direction: column; }
     .step-num { width: 34px; height: 34px; border-radius: 999px; background: #0b1c48; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; margin-bottom: 12px; }
     .step-card h3 { margin: 0 0 6px; font-size: 16px; }
-    .step-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .step-card p { margin: 0; font-size: 13.5px; color: var(--muted); flex: 1; }
 
     /* Pricing */
-    .price-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-    .price-card { background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 10px; position: relative; }
-    .price-card.pop { border: 2px solid var(--blue); box-shadow: 0 14px 36px rgba(30,79,194,0.12); transform: translateY(-4px); }
+    .price-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; align-items: stretch; }
+    .price-card { background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 24px; height: 100%; display: flex; flex-direction: column; gap: 10px; position: relative; }
+    .price-card.pop { border: 2px solid var(--blue); box-shadow: 0 12px 30px rgba(30,79,194,0.12); }
     .pop-badge { position: absolute; top: -12px; right: 16px; background: var(--blue); color: #fff; font-size: 10.5px; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
     .price-amt { font-size: 32px; font-weight: 800; color: #0b1c48; letter-spacing: -0.6px; }
     .price-amt small { font-size: 13px; color: #64748b; font-weight: 600; }
     .price-list { list-style: none; padding: 0; margin: 4px 0 12px; font-size: 12.5px; color: #334155; display: flex; flex-direction: column; gap: 7px; flex: 1; }
     .price-list li::before { content: '✓ '; color: #059669; font-weight: 800; }
 
-    /* Demo / Training & Contact / Delete Split */
-    .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
-    .info-card { background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 26px; box-shadow: 0 4px 18px rgba(15,23,42,0.04); }
+    /* Demo / Training & Contact / Delete Split — equal stretched heights! */
+    .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: stretch; }
+    .info-card { background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 26px; height: 100%; display: flex; flex-direction: column; box-shadow: 0 4px 18px rgba(15,23,42,0.04); }
+    .info-card-footer { margin-top: auto; padding-top: 14px; }
     .info-card h3 { margin: 0 0 6px; font-size: 19px; }
     .info-card p.sub { margin: 0 0 16px; font-size: 13.5px; color: var(--muted); }
     .field { margin-bottom: 12px; }
@@ -242,6 +308,7 @@
           <a href="#training" class="nav-training">&#9654; Training</a>
         </nav>
         <div class="nav-actions">
+          <a href="/app/" class="nav-login" style="color:var(--blue);">Open Web App</a>
           <a href="/auth?mode=login" class="nav-login">Login</a>
           <a href="/auth?mode=register" class="btn btn-dark btn-sm">Get Started</a>
         </div>
@@ -254,8 +321,10 @@
         <a href="#faq">FAQ</a>
         <a href="#contact">Contact</a>
         <a href="#scanner">QR Report Scanner</a>
+        <a href="/app/" style="color:var(--blue);">Open Web App (Browser)</a>
         <a href="/partner">Partner Portal</a>
         <a href="/auth?mode=login">Login</a>
+        <a href="/auth?mode=token">Desktop Manual Login Token</a>
         <a href="/auth?mode=register" class="btn btn-primary">Get Started — 7-Day Free Trial</a>
       </div>
     </header>
@@ -269,7 +338,8 @@
             <h1>Smart Lab Reporting &amp; <span>Billing Made Effortless</span></h1>
             <p class="lead">Built for Indian pathology &amp; diagnostic labs. Print on pre-printed letterheads, blank stationery, or app-designed A4 pages with bottom lines — plus short QR report links, Partner Booking Portal, and UPI billing.</p>
             <div class="hero-ctas">
-              <a href="/auth?mode=register" class="btn btn-primary">Start 7-Day Free Trial</a>
+              <a href="/app/" class="btn btn-primary">Open Web App (Run in Browser)</a>
+              <a href="/auth?mode=register" class="btn btn-dark">Start 7-Day Free Trial</a>
               <a href="https://wa.me/917529836605?text=Hello%20Report-X%2C%20I%20would%20like%20a%20free%20demo." target="_blank" rel="noopener" class="btn btn-whatsapp">Free Demo on WhatsApp</a>
               <a href="https://github.com/Hammu605/Report-X/releases/latest" target="_blank" rel="noopener" class="btn btn-secondary">Download Windows (.exe)</a>
             </div>
@@ -386,9 +456,10 @@
             </div>
             <div class="hub-card">
               <div class="hub-icon" style="background:#e0e7ff;color:#4338ca;">RX</div>
-              <h3>Lab Login &amp; Download</h3>
-              <p>Sign in or register your lab with Terms &amp; Conditions acceptance, then download the Windows Setup or Portable .exe.</p>
-              <a href="/auth?mode=login" class="btn btn-secondary">Login / Register</a>
+              <h3>Web App, Login &amp; Token</h3>
+              <p>Sign in to run full Report-X on the web, generate a manual desktop login token, or download Windows .exe installers.</p>
+              <a href="/app/" class="btn btn-primary">Open Web App</a>
+              <a href="/auth?mode=token" style="font-size:11.5px;text-align:center;color:var(--blue);font-weight:700;text-decoration:underline;">Get Desktop Login Token</a>
             </div>
             <div class="hub-card">
               <div class="hub-icon" style="background:#fee2e2;color:#b91c1c;">&#9888;</div>
@@ -412,7 +483,7 @@
               <div class="row"><button class="btn btn-secondary btn-sm" id="homeCloseCamBtn" type="button">Close Camera</button></div>
             </div>
             <form id="homeManualForm" class="row" style="margin-top:16px;">
-              <input class="input" id="homeManualInput" placeholder="Paste Report-X link or short code (e.g. Ab3k9Zp1Qx7M)" />
+              <input class="input" id="homeManualInput" placeholder="Paste Report-X link, 12-char or older 24-char code..." />
               <button class="btn btn-dark" type="submit">Open Report</button>
             </form>
             <div id="homeScanErr" class="err" style="display:none;"></div>
@@ -478,7 +549,7 @@
             </div>
             <div class="price-card">
               <div style="font-weight:800;font-size:15px;">1 Month</div>
-              <div class="price-amt">&#8377;350 <small>/ 30 days</small></div>
+              <div class="price-amt"><span id="price30">&#8377;350</span> <small>/ 30 days</small></div>
               <ul class="price-list">
                 <li>Unlimited patients &amp; reports</li>
                 <li>3-Mode Letterhead Studio</li>
@@ -490,7 +561,7 @@
             <div class="price-card pop">
               <span class="pop-badge">Most Popular</span>
               <div style="font-weight:800;font-size:15px;">90 Days</div>
-              <div class="price-amt">&#8377;1,260 <small>/ 90 days</small></div>
+              <div class="price-amt"><span id="price90">&#8377;1,260</span> <small>/ 90 days</small></div>
               <ul class="price-list">
                 <li>Everything in 1 Month plan</li>
                 <li>Partner Booking Portal included</li>
@@ -501,7 +572,7 @@
             </div>
             <div class="price-card">
               <div style="font-weight:800;font-size:15px;">1 Year</div>
-              <div class="price-amt">&#8377;4,999 <small>/ 365 days</small></div>
+              <div class="price-amt"><span id="price365">&#8377;4,999</span> <small>/ 365 days</small></div>
               <ul class="price-list">
                 <li>Full year uninterrupted access</li>
                 <li>All updates &amp; new features</li>
@@ -511,6 +582,7 @@
               <a href="/auth?mode=register" class="btn btn-secondary">Choose 1 Year</a>
             </div>
           </div>
+          <p id="pricingLiveNote" style="text-align:center;font-size:12px;color:#64748b;margin:16px 0 0;">Live pricing synced from Report-X Admin Billing.</p>
         </div>
       </section>
 
@@ -519,24 +591,32 @@
         <div class="container">
           <div class="split-2 reveal">
             <div class="info-card">
-              <span class="sec-kicker">Free Demo</span>
+              <span class="sec-kicker" style="align-self:flex-start;">Free Demo</span>
               <h3>Book a Free Live Walkthrough</h3>
-              <p class="sub">Want to see how Report-X sets up your lab’s letterhead, PDF footer, billing UPI QR, and partner logins? Message us on WhatsApp and we’ll guide you live.</p>
-              <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <p class="sub">Want to see how Report-X sets up your lab’s letterhead, PDF footer, billing UPI QR, web app access, and partner logins? Message us on WhatsApp and we’ll guide you live.</p>
+              <ul class="price-list">
+                <li>Live 1-on-1 screen walkthrough for your lab</li>
+                <li>Windows Setup / Portable &amp; Web App setup</li>
+                <li>Custom letterhead, GST &amp; UPI QR guidance</li>
+              </ul>
+              <div class="info-card-footer" style="display:flex;flex-wrap:wrap;gap:10px;">
                 <a href="https://wa.me/917529836605?text=Hi%20Report-X%2C%20please%20schedule%20a%20free%20demo%20for%20my%20lab." target="_blank" rel="noopener" class="btn btn-whatsapp">WhatsApp: +91 75298 36605</a>
                 <a href="tel:+917529836605" class="btn btn-secondary">Call Now</a>
               </div>
             </div>
             <div class="info-card" id="training">
-              <span class="sec-kicker" style="background:#fee2e2;color:#b91c1c;">Training &amp; Setup Guides</span>
+              <span class="sec-kicker" style="align-self:flex-start;background:#fee2e2;color:#b91c1c;">Training &amp; Setup Guides</span>
               <h3>Quick Onboarding Topics</h3>
-              <ul class="price-list" style="margin-bottom:14px;">
+              <p class="sub">Everything your team needs to start printing verified reports within minutes.</p>
+              <ul class="price-list">
                 <li>Uploading pre-printed A4 letterhead image / 1-page PDF</li>
                 <li>Designing Invoice A4 header, bottom lines &amp; signatures</li>
                 <li>Sharing short QR report links on WhatsApp</li>
                 <li>Setting up Partner Portal logins &amp; 7-day recovery bin</li>
               </ul>
-              <a href="mailto:harman56605@gmail.com?subject=Report-X%20Training%20Request" class="btn btn-secondary">Request Training Call</a>
+              <div class="info-card-footer">
+                <a href="mailto:harman56605@gmail.com?subject=Report-X%20Training%20Request" class="btn btn-secondary">Request Training Call</a>
+              </div>
             </div>
           </div>
         </div>
@@ -564,7 +644,7 @@
             </details>
             <details class="faq-item">
               <summary>How do I activate a paid plan after my 7-day trial?</summary>
-              <p>Inside Report-X Settings &rarr; Subscription, pick 1 Month (&#8377;350), 90 Days (&#8377;1,260), or 1 Year (&#8377;4,999), pay via UPI QR, and submit your 12-digit UTR number for quick admin verification.</p>
+              <p>Inside Report-X Settings &rarr; Subscription, pick 1 Month (<span id="faqPrice30">&#8377;350</span>), 90 Days (<span id="faqPrice90">&#8377;1,260</span>), or 1 Year (<span id="faqPrice365">&#8377;4,999</span>), pay via UPI QR, and submit your 12-digit UTR number for quick admin verification.</p>
             </details>
             <details class="faq-item">
               <summary>How can I request account deletion?</summary>
@@ -579,22 +659,27 @@
         <div class="container">
           <div class="split-2 reveal">
             <div class="info-card">
-              <span class="sec-kicker">Contact Support</span>
+              <span class="sec-kicker" style="align-self:flex-start;">Contact Support</span>
               <h3>We’re Ready to Help Your Lab</h3>
-              <p class="sub">Reach out directly for installation help, letterhead setup, plan activation, or custom feature questions.</p>
-              <div style="display:flex;flex-direction:column;gap:12px;font-size:14.5px;margin-bottom:18px;">
+              <p class="sub">Reach out directly for installation help, letterhead setup, plan activation, web app login, or custom feature questions.</p>
+              <div style="display:flex;flex-direction:column;gap:14px;font-size:14.5px;margin-bottom:18px;">
                 <div><strong>Phone / WhatsApp:</strong> <a href="tel:+917529836605" style="color:var(--blue);font-weight:700;">+91 75298 36605</a></div>
                 <div><strong>Admin Email:</strong> <a href="mailto:harman56605@gmail.com" style="color:var(--blue);font-weight:700;">harman56605@gmail.com</a></div>
+                <div><strong>Report-X Web App:</strong> <a href="/app/" style="color:var(--blue);font-weight:700;">Launch in Browser (/app/)</a></div>
+                <div><strong>Manual Login Token:</strong> <a href="/auth?mode=token" style="color:var(--blue);font-weight:700;">Generate Google ID Token</a></div>
                 <div><strong>Software Releases:</strong> <a href="https://github.com/Hammu605/Report-X/releases/latest" target="_blank" rel="noopener" style="color:var(--blue);font-weight:700;">GitHub Latest Builds</a></div>
               </div>
-              <a href="https://wa.me/917529836605" target="_blank" rel="noopener" class="btn btn-whatsapp">Chat on WhatsApp</a>
+              <div class="info-card-footer" style="display:flex;flex-wrap:wrap;gap:10px;">
+                <a href="https://wa.me/917529836605" target="_blank" rel="noopener" class="btn btn-whatsapp" style="flex:1;min-width:160px;">Chat on WhatsApp</a>
+                <a href="tel:+917529836605" class="btn btn-secondary" style="flex:1;min-width:130px;">Call Support</a>
+              </div>
             </div>
 
             <div class="info-card" id="delete-account">
-              <span class="sec-kicker" style="background:#fee2e2;color:#b91c1c;">Account Deletion</span>
+              <span class="sec-kicker" style="align-self:flex-start;background:#fee2e2;color:#b91c1c;">Account Deletion</span>
               <h3>Request Account Deletion</h3>
               <p class="sub">Enter your account email and password. We verify your password with Firebase Auth before accepting the deletion request (your password is never stored).</p>
-              <form id="deleteReqForm">
+              <form id="deleteReqForm" style="display:flex;flex-direction:column;flex:1;">
                 <div class="field">
                   <label for="delEmail">Registered Email Address</label>
                   <input id="delEmail" type="email" autocomplete="email" placeholder="you@gmail.com" required />
@@ -607,7 +692,9 @@
                   <label for="delReason">Reason (Optional)</label>
                   <textarea id="delReason" maxlength="500" placeholder="Tell us why you want to delete your account..."></textarea>
                 </div>
-                <button type="submit" class="btn btn-danger" id="delSubmitBtn" style="width:100%;">Verify Password &amp; Submit Request</button>
+                <div class="info-card-footer">
+                  <button type="submit" class="btn btn-danger" id="delSubmitBtn" style="width:100%;">Verify Password &amp; Submit Request</button>
+                </div>
               </form>
               <div id="delStatus" class="err" style="display:none;"></div>
               <p style="font-size:11.5px;color:#64748b;margin:10px 0 0;">Signed up with Google only (no password set)? Email <a href="mailto:harman56605@gmail.com?subject=Account%20Deletion%20Request" style="color:var(--blue);font-weight:600;">harman56605@gmail.com</a> from your registered Gmail.</p>
@@ -1067,14 +1154,54 @@
         }
       });
 
-      // Boot: if ?t=<token> is present, open verified report immediately; otherwise render full Homepage
+      // Live Pricing Sync from Firestore config/publicPricing (NO UPI ID or private fields exposed!)
+      function syncLivePricing() {
+        const formatInr = function (n) { return '\u20B9' + Number(n).toLocaleString('en-IN'); };
+        fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents/config/publicPricing')
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (doc) {
+            if (!doc || !doc.fields) return;
+            const p30 = decodeFirestoreValue(doc.fields.monthlyPriceInr);
+            const p90 = decodeFirestoreValue(doc.fields.price90DaysInr);
+            const p365 = decodeFirestoreValue(doc.fields.price365DaysInr);
+            const updatedAt = decodeFirestoreValue(doc.fields.updatedAt);
+            if (p30 > 0) {
+              const e1 = document.getElementById('price30');
+              const f1 = document.getElementById('faqPrice30');
+              if (e1) e1.textContent = formatInr(p30);
+              if (f1) f1.textContent = formatInr(p30);
+            }
+            if (p90 > 0) {
+              const e2 = document.getElementById('price90');
+              const f2 = document.getElementById('faqPrice90');
+              if (e2) e2.textContent = formatInr(p90);
+              if (f2) f2.textContent = formatInr(p90);
+            }
+            if (p365 > 0) {
+              const e3 = document.getElementById('price365');
+              const f3 = document.getElementById('faqPrice365');
+              if (e3) e3.textContent = formatInr(p365);
+              if (f3) f3.textContent = formatInr(p365);
+            }
+            const note = document.getElementById('pricingLiveNote');
+            if (note && updatedAt) {
+              note.textContent = 'Live pricing synced from Admin Billing (' + new Date(updatedAt).toLocaleDateString('en-IN') + ').';
+            }
+          })
+          .catch(function () {});
+      }
+
+      // Boot: if ?t=<token> is present, open verified report immediately (noindex private report!); otherwise render full Homepage
       const params = new URLSearchParams(window.location.search);
       const urlToken = (params.get('t') || '').trim();
       if (urlToken && /^[A-Za-z0-9_-]{10,64}$/.test(urlToken)) {
+        const robotsMeta = document.getElementById('robotsMeta');
+        if (robotsMeta) robotsMeta.setAttribute('content', 'noindex, nofollow');
         loadToken(urlToken);
       } else {
         homeMode.style.display = 'block';
         viewerMode.style.display = 'none';
+        syncLivePricing();
       }
     })();
   </script>

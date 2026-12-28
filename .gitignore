@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-main/
 dist-electron/
+firebase-hosting/app/
 .superpowers/
 *.db
 *.db-journal

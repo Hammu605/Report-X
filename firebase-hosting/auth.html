@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Report-X — Login, Register &amp; Download</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="canonical" href="https://report-x-lab.web.app/auth" />
+  <meta name="robots" content="index, follow" />
   <style>
     :root {
       --navy: #0f172a;
@@ -123,6 +126,27 @@
           <button class="btn btn-primary" type="submit" id="loginSubmitBtn">Login &amp; Continue</button>
         </form>
 
+        <!-- Visible Manual Desktop Login Token Fallback Link (for Report-X Desktop firewall/browser fallback) -->
+        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed #e2e8f0;text-align:center;">
+          <button type="button" id="manualTokenToggleBtn" style="border:0;background:transparent;color:#1e4fc2;font-size:12.5px;font-weight:700;cursor:pointer;text-decoration:underline;padding:4px 6px;">
+            Need a Manual Login Token for Report-X Desktop? Click Here
+          </button>
+          <div id="webTokenFallbackBox" style="display:none;margin-top:10px;text-align:left;background:#f8fafc;border:1px solid #cbd5e1;border-radius:11px;padding:12px;">
+            <div style="font-size:11.5px;color:#475569;margin-bottom:8px;line-height:1.45;">
+              Sign in with Google to generate a one-time Google ID Token, then copy &amp; paste it inside <strong>Report-X Desktop &rarr; Paste Google ID Token</strong>.
+            </div>
+            <button type="button" id="generateWebTokenBtn" class="btn btn-secondary" style="font-size:12.5px;padding:8px 12px;">
+              Generate Google ID Token
+            </button>
+            <div id="webTokenResultWrap" style="display:none;margin-top:8px;">
+              <textarea id="webTokenBox" readonly style="margin-top:0;height:78px;"></textarea>
+              <button type="button" id="copyWebTokenBtn" class="btn btn-primary" style="margin-top:6px;font-size:12.5px;padding:8px 12px;">
+                Copy Login Token for Report-X
+              </button>
+            </div>
+          </div>
+        </div>
+
         <form id="registerForm" style="display:none;">
           <div class="field">
             <label class="lbl" for="regLabName">Laboratory / Clinic Name</label>
@@ -192,11 +216,16 @@
         </form>
       </div>
 
-      <!-- Step 3: Download Report-X Software (.exe) -->
+      <!-- Step 3: Open Web App OR Download Report-X Software (.exe) -->
       <div id="stepDownload" style="display:none;text-align:center;">
         <span class="step-badge ok">&#10003; Account Ready</span>
-        <h1>Download Report-X for Windows</h1>
-        <p class="sub" id="dlWelcome">Install Report-X on your PC, sign in with the same email, and start your 7-day full-access trial.</p>
+        <h1>Start Using Report-X</h1>
+        <p class="sub" id="dlWelcome">Run the full Report-X software right here in your browser OR install it on your Windows PC.</p>
+        <div class="dl-card" style="background:linear-gradient(135deg,#0f172a,#1e3a8a);border-color:#1e3a8a;color:#fff;">
+          <strong style="color:#fff;">Launch Report-X Web App (Browser)</strong>
+          <span style="color:#dbeafe;">Use the complete Report-X software directly on Google Chrome, Edge, or mobile — synced live with your Gmail cloud account.</span>
+          <a href="/app/" class="btn" style="background:#ffffff;color:#0f172a;border-color:#ffffff;">Open Report-X Web Software &rarr;</a>
+        </div>
         <div class="dl-card">
           <strong id="setupTitle">Report-X Setup Installer (.exe)</strong>
           <span>Recommended for permanent lab PC installation with one-click auto updates.</span>
@@ -543,6 +572,44 @@
       };
       document.getElementById('compSignOutBtn').addEventListener('click', doSignOut);
       document.getElementById('dlSignOutBtn').addEventListener('click', doSignOut);
+
+      // Manual Desktop Login Token generator (always reachable from /auth)
+      const manualTokenToggleBtn = document.getElementById('manualTokenToggleBtn');
+      const webTokenFallbackBox = document.getElementById('webTokenFallbackBox');
+      const generateWebTokenBtn = document.getElementById('generateWebTokenBtn');
+      const webTokenResultWrap = document.getElementById('webTokenResultWrap');
+      const webTokenBox = document.getElementById('webTokenBox');
+      const copyWebTokenBtn = document.getElementById('copyWebTokenBtn');
+
+      manualTokenToggleBtn.addEventListener('click', () => {
+        const open = webTokenFallbackBox.style.display === 'none';
+        webTokenFallbackBox.style.display = open ? 'block' : 'none';
+      });
+      generateWebTokenBtn.addEventListener('click', async () => {
+        generateWebTokenBtn.disabled = true;
+        setWebStatus(true, 'Opening Google sign-in to generate desktop login token...');
+        try {
+          const result = await signInWithPopup(auth, provider);
+          const cred = GoogleAuthProvider.credentialFromResult(result);
+          const idToken = cred && cred.idToken;
+          if (!idToken) throw new Error('Google did not return an ID token.');
+          webTokenBox.value = idToken;
+          webTokenResultWrap.style.display = 'block';
+          setWebStatus(true, 'Token generated for ' + (result.user.email || 'Google account') + '. Click "Copy Login Token for Report-X" below.');
+        } catch (err) {
+          setWebStatus(false, err && err.message ? err.message : 'Google Sign-In cancelled.');
+        } finally {
+          generateWebTokenBtn.disabled = false;
+        }
+      });
+      copyWebTokenBtn.addEventListener('click', () => {
+        webTokenBox.select();
+        navigator.clipboard?.writeText(webTokenBox.value);
+        setWebStatus(true, 'Login token copied! Paste it in Report-X Desktop Settings.');
+      });
+      if (params.get('mode') === 'token') {
+        webTokenFallbackBox.style.display = 'block';
+      }
     }
   </script>
 </body>

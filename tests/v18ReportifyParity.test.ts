@@ -912,4 +912,38 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('v1.8.8: ships SEO files, live publicPricing sync, equal-height boxes, manual token link & full Web App config', () => {
+    const root = path.resolve(__dirname, '..');
+    const rulesSrc = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
+    expect(rulesSrc).toContain('match /config/publicPricing');
+    expect(rulesSrc).toContain('match /config/{docId}');
+
+    const robotsTxt = fs.readFileSync(path.join(root, 'firebase-hosting/robots.txt'), 'utf8');
+    expect(robotsTxt).toContain('Disallow: /*?t=');
+    expect(robotsTxt).toContain('Sitemap: https://report-x-lab.web.app/sitemap.xml');
+    expect(fs.existsSync(path.join(root, 'firebase-hosting/sitemap.xml'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'firebase-hosting/favicon.svg'))).toBe(true);
+
+    const indexHtml = fs.readFileSync(path.join(root, 'firebase-hosting/index.html'), 'utf8');
+    expect(indexHtml).toContain('Report X (Report-X)');
+    expect(indexHtml).toContain('application/ld+json');
+    expect(indexHtml).toContain('config/publicPricing');
+    expect(indexHtml).toContain('syncLivePricing');
+    expect(indexHtml).toContain('.split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: stretch; }');
+    expect(indexHtml).toContain('/app/');
+    expect(indexHtml).toContain('/auth?mode=token');
+
+    const authHtml = fs.readFileSync(path.join(root, 'firebase-hosting/auth.html'), 'utf8');
+    expect(authHtml).toContain('manualTokenToggleBtn');
+    expect(authHtml).toContain('Copy Login Token for Report-X');
+    expect(authHtml).toContain('/app/');
+
+    const subSvcSrc = fs.readFileSync(path.join(root, 'src/lib/subscriptionService.ts'), 'utf8');
+    expect(subSvcSrc).toContain("doc(db, 'config', 'publicPricing')");
+
+    expect(fs.existsSync(path.join(root, 'vite.web.config.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'src/lib/webLabApi.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'electron/db/schema.ts'))).toBe(true);
+  });
 });

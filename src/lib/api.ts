@@ -279,18 +279,33 @@ export function createLabApiBridge(targetBridge: LabApiBridge): LabApiBridge {
 const rawLabApi: LabApiBridge | null =
   typeof window !== 'undefined' && window.labApi ? window.labApi : null;
 
-export const labApi: LabApiBridge = rawLabApi
-  ? createLabApiBridge(rawLabApi)
-  : (new Proxy({} as LabApiBridge, {
-      get(_target, prop) {
-        if (prop === 'then' || typeof prop === 'symbol') {
-          return undefined;
-        }
-        if (prop === 'onUpdateProgress') {
-          return () => () => undefined;
-        }
-        return async () => {
-          throw new Error(`Electron labApi unavailable in browser preview (${String(prop)})`);
-        };
-      },
-    }) as LabApiBridge);
+let webLabApiOverride: LabApiBridge | null = null;
+
+export function setWebLabApi(impl: LabApiBridge): void {
+  webLabApiOverride = createLabApiBridge(impl);
+}
+
+export function isWebMode(): boolean {
+  return !rawLabApi && webLabApiOverride !== null;
+}
+
+const electronBridge: LabApiBridge | null = rawLabApi ? createLabApiBridge(rawLabApi) : null;
+
+export const labApi: LabApiBridge = new Proxy({} as LabApiBridge, {
+  get(_target, prop) {
+    if (prop === 'then' || typeof prop === 'symbol') {
+      return undefined;
+    }
+    const active = electronBridge ?? webLabApiOverride;
+    if (active) {
+      const fn = Reflect.get(active, prop, active);
+      return fn;
+    }
+    if (prop === 'onUpdateProgress') {
+      return () => () => undefined;
+    }
+    return async () => {
+      throw new Error(`Electron labApi unavailable in browser preview (${String(prop)})`);
+    };
+  },
+}) as LabApiBridge;

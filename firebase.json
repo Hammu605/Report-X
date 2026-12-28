@@ -12,7 +12,8 @@
       { "source": "/legal", "destination": "/legal.html" },
       { "source": "/terms", "destination": "/legal.html" },
       { "source": "/privacy", "destination": "/legal.html" },
-      { "source": "/refund", "destination": "/legal.html" }
+      { "source": "/refund", "destination": "/legal.html" },
+      { "source": "/app/**", "destination": "/app/index.html" }
     ],
     "headers": [
       {

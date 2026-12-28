@@ -42,6 +42,12 @@ service cloud.firestore {
         && pr.requestedAtIso is string && pr.requestedAtIso.size() <= 40;
     }
 
+    // Public read-only plan prices (NO UPI ID or private instructions exposed publicly!)
+    match /config/publicPricing {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // Dynamic UPI billing settings (Paywall reads UPI ID; ONLY Admin writes)
     match /config/{docId} {
       allow read: if isSignedIn();

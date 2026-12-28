@@ -1,6 +1,6 @@
 {
   "name": "report-x",
-  "version": "1.8.7",
+  "version": "1.8.8",
   "description": "Report-X — Offline Pathology Lab Management & Reporting Studio for Windows PC",
   "main": "dist-main/electron/main.js",
   "author": "Hammu605",
@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build:renderer": "vite build",
+    "build:web": "vite build --config vite.web.config.ts",
     "build:main": "tsc -p tsconfig.electron.json",
     "build": "pnpm run build:renderer && pnpm run build:main",
     "test": "vitest run",

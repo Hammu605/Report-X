@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Allow: /legal
+Allow: /partner
+Allow: /auth
+Allow: /app/
+Disallow: /*?t=
+
+Sitemap: https://report-x-lab.web.app/sitemap.xml
