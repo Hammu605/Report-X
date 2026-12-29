@@ -13,8 +13,10 @@ import {
 } from 'lucide-react';
 import PrintPreviewModal from '../components/PrintPreviewModal';
 import RecentComboboxInput from '../components/RecentComboboxInput';
+import RichTextEditor from '../components/RichTextEditor';
 import { EditableCombobox } from '../components/EditableCombobox';
 import { PreviousValueBadge } from '../components/PreviousValueBadge';
+import { sanitizeRichHtml } from '../shared/templates/helpers';
 import { labApi } from '../lib/api';
 import { applyDerivedAndFlags, computeFillProgress, DEFAULT_MARK_ALL_COMPLETE } from '../lib/clinicalHelpers';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
@@ -450,16 +452,16 @@ export default function FillReportPage({ visitId, onBack }: FillReportPageProps)
                         Narrative / Plain Text Report
                       </label>
                       <span className="text-[11px] text-slate-500">
-                        Tip: wrap headings or emphasis in <code className="px-1 py-0.5 bg-slate-100 rounded font-mono">**Bold**</code>
+                        Word-style editor (Bold, Lists, Alignment &amp; Tables)
                       </span>
                     </div>
-                    <textarea
-                      rows={8}
+                    <RichTextEditor
                       value={plainTextByTest[vt.id] ?? vt.plainTextContent ?? ''}
                       disabled={vt.approved}
-                      onChange={(e) => updatePlainText(vt.id, e.target.value)}
+                      onChange={(html) => updatePlainText(vt.id, html)}
                       placeholder="Enter narrative findings, culture & sensitivity report, or descriptive interpretation..."
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono bg-white disabled:bg-slate-50 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      minHeightPx={180}
+                      ariaLabel="Narrative report editor"
                     />
                   </div>
                 ) : (
@@ -654,6 +656,25 @@ function FragmentRow({
   onChangeUnit: (u: string) => void;
   onChangeRefDisplay: (rf: string) => void;
 }) {
+  if (r.isSectionLabel) {
+    return (
+      <>
+        {heading && (
+          <tr>
+            <td colSpan={5} className="pt-4 pb-1.5 text-xs font-bold underline text-slate-800">
+              {heading}
+            </td>
+          </tr>
+        )}
+        <tr className="bg-slate-50/70">
+          <td colSpan={5} className="py-2 px-2 text-xs font-bold underline text-slate-800 tracking-wide">
+            {r.parameterName}
+          </td>
+        </tr>
+      </>
+    );
+  }
+  const interpSafe = r.interpretationHtml?.trim() ? sanitizeRichHtml(r.interpretationHtml) : '';
   return (
     <>
       {heading && (
@@ -667,6 +688,12 @@ function FragmentRow({
         <td className="py-2.5 pr-3 text-slate-800 font-medium">
           {r.parameterName}
           {isDerived && <span className="ml-1.5 text-[10px] text-slate-400">(auto)</span>}
+          {interpSafe && (
+            <div
+              className="mt-1 text-[10px] text-slate-500 font-normal leading-snug bg-slate-50 border-l-2 border-slate-300 px-2 py-0.5 rounded-r"
+              dangerouslySetInnerHTML={{ __html: interpSafe }}
+            />
+          )}
         </td>
         <td className="py-2 pr-3">
           <div className="flex items-center gap-2">

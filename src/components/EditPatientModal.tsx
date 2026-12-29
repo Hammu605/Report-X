@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import RecentComboboxInput from './RecentComboboxInput';
+import BufferedNumberInput from './BufferedNumberInput';
 import { EditableCombobox } from './EditableCombobox';
 import { labApi } from '../lib/api';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
@@ -185,11 +186,12 @@ export default function EditPatientModal({ open, onClose, detail, onSaved }: Edi
           </div>
           <div className="col-span-4">
             <label className="block text-xs font-medium text-slate-600 mb-1">Age</label>
-            <input
-              type="number"
+            <BufferedNumberInput
               min={0}
+              required
               value={age}
-              onChange={(e) => setAge(e.target.value)}
+              ariaLabel="Patient age"
+              onValueChange={(_n, raw) => setAge(raw)}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
             />
           </div>

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { labApi } from '../lib/api';
+import BufferedNumberInput from '../components/BufferedNumberInput';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR, formatDateShort } from '../lib/format';
 import {
@@ -127,8 +128,8 @@ export default function BookingsPage({ onOpenPatient, onNewHomeBooking }: Bookin
   const filteredInbox = useMemo(() => {
     const q = barcodeQuery.trim().toLowerCase();
     return partnerBookings.filter((b) => {
-      if (inboxStatusFilter === 'pending' && b.status === 'confirmed') return false;
-      if (inboxStatusFilter === 'confirmed' && b.status !== 'confirmed') return false;
+      if (inboxStatusFilter === 'pending' && (b.status === 'confirmed' || b.status === 'completed')) return false;
+      if (inboxStatusFilter === 'confirmed' && b.status !== 'confirmed' && b.status !== 'completed') return false;
       if (!q) return true;
       const barcodeMatch =
         b.sampleBarcodes.some((code) => code.toLowerCase().includes(q)) ||
@@ -374,13 +375,22 @@ export default function BookingsPage({ onOpenPatient, onNewHomeBooking }: Bookin
                         )}
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                            b.status === 'confirmed'
+                            b.status === 'confirmed' || b.status === 'completed'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-amber-50 text-amber-700 border-amber-200'
                           }`}
                         >
-                          {b.status === 'confirmed' ? 'Confirmed' : 'Pending Sample Receipt'}
+                          {b.status === 'completed'
+                            ? 'Completed'
+                            : b.status === 'confirmed'
+                              ? 'Confirmed'
+                              : 'Pending Sample Receipt'}
                         </span>
+                        {b.source === 'lab_direct' && (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Lab Direct
+                          </span>
+                        )}
                       </div>
 
                       <div className="text-xs text-slate-600">
@@ -627,12 +637,13 @@ export default function BookingsPage({ onOpenPatient, onNewHomeBooking }: Bookin
               </div>
               <div className="sm:col-span-2">
                 <label className="block font-medium text-slate-600 mb-1">Payment Received Now (₹)</label>
-                <input
-                  type="number"
+                <BufferedNumberInput
                   min={0}
                   value={confirmPaid}
-                  onChange={(e) => setConfirmPaid(Math.max(0, Number(e.target.value) || 0))}
+                  ariaLabel="Payment received now"
+                  onValueChange={(n) => setConfirmPaid(n === null ? 0 : Math.max(0, n))}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg font-semibold"
+                  showRequiredHint={false}
                 />
               </div>
             </div>

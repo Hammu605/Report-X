@@ -27,6 +27,10 @@ import {
 } from 'firebase/firestore';
 import { FIREBASE_CONFIG, RECENT_HISTORY_MAX_ITEMS } from '../shared/firebaseConfig';
 import { buildQrPortalReportHtml } from '../shared/printTemplates';
+import {
+  deleteDirectVisitFromPartnerPortal,
+  syncDirectVisitToPartnerPortal,
+} from './partnerPortalService';
 import type {
   LabSettings,
   Patient,
@@ -601,7 +605,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.8.9' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.9.0' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
       const hasAnyDirtyPayload =
         Boolean(dirty.settings) ||
@@ -668,6 +672,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
                   // Ignore missing/inaccessible public QR docs for already-deleted visits
                 }
               }
+              await deleteDirectVisitFromPartnerPortal(v.id);
               return;
             }
 
@@ -694,9 +699,17 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
                   updatedAt: new Date().toISOString(),
                 });
                 await publishVisitPublicReportInternal(db, uid, v.id, activeSettings);
-                return;
+              } else {
+                throw qrErr;
               }
-              throw qrErr;
+            }
+
+            // Mirror direct lab-registered referer visits to the partner's portal (non-fatal)
+            try {
+              const latestDetail = await labApi.getPatientDetail(v.id);
+              await syncDirectVisitToPartnerPortal(latestDetail, uid, activeSettings);
+            } catch {
+              // Do not fail core visit sync if partner mirror write is transiently unavailable
             }
           },
           () => {

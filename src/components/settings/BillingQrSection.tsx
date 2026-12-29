@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { QrCode, Receipt, RefreshCw, Save } from 'lucide-react';
+import BufferedNumberInput from '../BufferedNumberInput';
 import { getSamplePreviewVisit } from '../../lib/pageSetupPreview';
 import { QR_PORTAL_BASE_URL } from '../../shared/firebaseConfig';
 import { buildQrPortalReportHtml, buildReceiptPrintHtml } from '../../shared/printTemplates';
@@ -110,14 +111,13 @@ export default function BillingQrSection({
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">GST %</label>
-            <input
-              type="number"
+            <BufferedNumberInput
               min={0}
               max={100}
-              step={0.5}
               value={settings.gstPercent ?? 0}
-              onChange={(e) =>
-                setSettings((s) => (s ? { ...s, gstPercent: clampGstPercent(Number(e.target.value)) } : s))
+              ariaLabel="GST percent"
+              onValueChange={(n) =>
+                setSettings((s) => (s ? { ...s, gstPercent: clampGstPercent(n ?? 0) } : s))
               }
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
             />

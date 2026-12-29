@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, Download, Plus, Printer, X } from 'lucide-react';
+import BufferedNumberInput from '../components/BufferedNumberInput';
 import { computeLeveyJenningsPoints } from '../lib/ageRangeUnits';
 import { labApi } from '../lib/api';
 import { sanitizeFilename } from '../shared/calculations';
@@ -217,11 +218,12 @@ export default function QcLogsPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[11px] text-slate-500 mb-1">Measured ({activeControl.unit})</label>
-                    <input
-                      type="number"
-                      step="any"
+                    <BufferedNumberInput
+                      allowNegative
+                      required
                       value={measuredValue}
-                      onChange={(e) => setMeasuredValue(e.target.value)}
+                      ariaLabel="Measured QC value"
+                      onValueChange={(_n, raw) => setMeasuredValue(raw)}
                       placeholder={String(activeControl.targetMean)}
                       className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-sm"
                     />
@@ -380,8 +382,8 @@ export default function QcLogsPage() {
               <input value={parameterName} onChange={(e) => setParameterName(e.target.value)} placeholder="Parameter *" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
               <input value={controlLevel} onChange={(e) => setControlLevel(e.target.value)} placeholder="Control Level" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
               <input value={lotNumber} onChange={(e) => setLotNumber(e.target.value)} placeholder="Lot Number" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-              <input type="number" step="any" value={targetMean} onChange={(e) => setTargetMean(e.target.value)} placeholder="Target Mean *" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-              <input type="number" step="any" value={sd} onChange={(e) => setSd(e.target.value)} placeholder="Target 1SD *" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+              <BufferedNumberInput allowNegative required value={targetMean} ariaLabel="Target Mean" onValueChange={(_n, raw) => setTargetMean(raw)} placeholder="Target Mean *" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+              <BufferedNumberInput min={0} required value={sd} ariaLabel="Target 1SD" onValueChange={(_n, raw) => setSd(raw)} placeholder="Target 1SD *" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
             </div>
             <input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="Unit (e.g. mg/dL, g/dL)" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
             <div className="flex justify-end gap-2 pt-2">

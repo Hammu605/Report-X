@@ -9,6 +9,7 @@ export interface TestGroupValidationInput {
   parameters: Array<{
     code: string;
     name: string;
+    isSectionLabel?: boolean;
     ranges: Array<{
       ageMinDays: number;
       ageMaxDays: number;
@@ -40,6 +41,8 @@ export function validateTestGroupInput(input: TestGroupValidationInput): string 
       return `Duplicate parameter code: ${upper}`;
     }
     seenParamCodes.add(upper);
+
+    if (p.isSectionLabel) continue;
 
     for (const r of p.ranges) {
       if (!Number.isFinite(r.ageMinDays) || r.ageMinDays < 0) {

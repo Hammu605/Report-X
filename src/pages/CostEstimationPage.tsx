@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Calculator, Copy, Plus, Search, Trash2 } from 'lucide-react';
+import BufferedNumberInput from '../components/BufferedNumberInput';
 import { labApi } from '../lib/api';
 import { formatCurrencyINR } from '../lib/format';
 import { getRefererPricingConfig, resolvePartnerLinePrice } from '../shared/partnerPricing';
@@ -163,14 +164,17 @@ export default function CostEstimationPage() {
           {selectedRefererId === 'CUSTOM_PCT' && (
             <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
               <span className="text-slate-500">Discount %:</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={customDiscountPct}
-                onChange={(e) => setCustomDiscountPct(Number(e.target.value) || 0)}
-                className="w-16 font-semibold text-right outline-none"
-              />
+              <div className="w-16">
+                <BufferedNumberInput
+                  min={0}
+                  max={100}
+                  value={customDiscountPct}
+                  ariaLabel="Custom discount percent"
+                  onValueChange={(n) => setCustomDiscountPct(n ?? 0)}
+                  className="w-full font-semibold text-right outline-none"
+                  showRequiredHint={false}
+                />
+              </div>
             </div>
           )}
 

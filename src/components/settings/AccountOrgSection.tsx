@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import BufferedNumberInput from '../BufferedNumberInput';
 import {
   Building2,
   Cloud,
@@ -365,11 +366,13 @@ export default function AccountOrgSection({
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Next UID Counter</label>
-            <input
-              type="number"
+            <BufferedNumberInput
+              allowDecimal={false}
               min={1}
+              required
               value={settings.nextUid}
-              onChange={(e) => setSettings((s) => (s ? { ...s, nextUid: Number(e.target.value) || 1 } : s))}
+              ariaLabel="Next UID Counter"
+              onValueChange={(n) => n !== null && setSettings((s) => (s ? { ...s, nextUid: n } : s))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
             />
           </div>
@@ -383,11 +386,13 @@ export default function AccountOrgSection({
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Next Invoice Counter</label>
-            <input
-              type="number"
+            <BufferedNumberInput
+              allowDecimal={false}
               min={1}
+              required
               value={settings.nextInvoiceNo}
-              onChange={(e) => setSettings((s) => (s ? { ...s, nextInvoiceNo: Number(e.target.value) || 1 } : s))}
+              ariaLabel="Next Invoice Counter"
+              onValueChange={(n) => n !== null && setSettings((s) => (s ? { ...s, nextInvoiceNo: n } : s))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
             />
           </div>

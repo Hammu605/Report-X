@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Barcode, Download, Printer, RefreshCw, Save } from 'lucide-react';
+import BufferedNumberInput from '../BufferedNumberInput';
 import { labApi } from '../../lib/api';
 import { renderCode128Svg } from '../../shared/codes';
 import { parseBarcodeSheetDefaults } from '../../shared/partnerPricing';
@@ -215,41 +216,48 @@ export default function BarcodeGeneratorSection({
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Start Number</label>
-            <input
-              type="number"
+            <BufferedNumberInput
+              allowDecimal={false}
               min={1}
+              required
               value={startNumber}
-              onChange={(e) => {
-                const s = Math.max(1, Number(e.target.value) || 1);
-                setStartNumber(s);
-                if (endNumber < s) setEndNumber(s + 9);
+              ariaLabel="Start Number"
+              onValueChange={(s) => {
+                if (s === null) return;
+                const safe = Math.max(1, s);
+                setStartNumber(safe);
+                if (endNumber < safe) setEndNumber(safe + 9);
               }}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono"
             />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">End Number</label>
-            <input
-              type="number"
+            <BufferedNumberInput
+              allowDecimal={false}
               min={startNumber}
+              required
               value={endNumber}
-              onChange={(e) => {
-                const end = Math.max(startNumber, Math.min(startNumber + 500, Number(e.target.value) || startNumber));
-                setEndNumber(end);
+              ariaLabel="End Number"
+              onValueChange={(end) => {
+                if (end === null) return;
+                setEndNumber(Math.max(startNumber, Math.min(startNumber + 500, end)));
               }}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono"
             />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Quantity (Max 500)</label>
-            <input
-              type="number"
+            <BufferedNumberInput
+              allowDecimal={false}
               min={1}
               max={500}
+              required
               value={quantity}
-              onChange={(e) => {
-                const q = Math.max(1, Math.min(500, Number(e.target.value) || 1));
-                setEndNumber(startNumber + q - 1);
+              ariaLabel="Quantity"
+              onValueChange={(q) => {
+                if (q === null) return;
+                setEndNumber(startNumber + Math.max(1, Math.min(500, q)) - 1);
               }}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono"
             />
@@ -309,80 +317,96 @@ export default function BarcodeGeneratorSection({
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2 border-t border-slate-100 text-xs">
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Rows / Sheet</label>
-            <input
-              type="number"
+            <BufferedNumberInput
+              allowDecimal={false}
               min={1}
               max={15}
+              required
               value={cfg.rows}
-              onChange={(e) => updateCfg({ preset: 'custom', rows: Math.max(1, Number(e.target.value) || 1) })}
+              ariaLabel="Rows per sheet"
+              onValueChange={(n) => n !== null && updateCfg({ preset: 'custom', rows: n })}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg"
             />
           </div>
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Cols / Sheet</label>
-            <input
-              type="number"
+            <BufferedNumberInput
+              allowDecimal={false}
               min={1}
               max={8}
+              required
               value={cfg.cols}
-              onChange={(e) => updateCfg({ preset: 'custom', cols: Math.max(1, Number(e.target.value) || 1) })}
+              ariaLabel="Cols per sheet"
+              onValueChange={(n) => n !== null && updateCfg({ preset: 'custom', cols: n })}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg"
             />
           </div>
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Label W × H (mm)</label>
             <div className="flex gap-1">
-              <input
-                type="number"
+              <BufferedNumberInput
                 min={20}
+                required
                 value={cfg.labelWidthMm}
-                onChange={(e) => updateCfg({ preset: 'custom', labelWidthMm: Number(e.target.value) || 50 })}
-                className="w-1/2 px-2 py-1.5 border border-slate-200 rounded-lg"
+                ariaLabel="Label width mm"
+                onValueChange={(n) => n !== null && updateCfg({ preset: 'custom', labelWidthMm: n })}
+                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg"
+                showRequiredHint={false}
               />
-              <input
-                type="number"
+              <BufferedNumberInput
                 min={15}
+                required
                 value={cfg.labelHeightMm}
-                onChange={(e) => updateCfg({ preset: 'custom', labelHeightMm: Number(e.target.value) || 25 })}
-                className="w-1/2 px-2 py-1.5 border border-slate-200 rounded-lg"
+                ariaLabel="Label height mm"
+                onValueChange={(n) => n !== null && updateCfg({ preset: 'custom', labelHeightMm: n })}
+                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg"
+                showRequiredHint={false}
               />
             </div>
           </div>
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Top / Left Margin (mm)</label>
             <div className="flex gap-1">
-              <input
-                type="number"
+              <BufferedNumberInput
                 min={0}
+                required
                 value={cfg.topMarginMm}
-                onChange={(e) => updateCfg({ preset: 'custom', topMarginMm: Number(e.target.value) || 0 })}
-                className="w-1/2 px-2 py-1.5 border border-slate-200 rounded-lg"
+                ariaLabel="Top margin mm"
+                onValueChange={(n) => n !== null && updateCfg({ preset: 'custom', topMarginMm: n })}
+                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg"
+                showRequiredHint={false}
               />
-              <input
-                type="number"
+              <BufferedNumberInput
                 min={0}
+                required
                 value={cfg.leftMarginMm}
-                onChange={(e) => updateCfg({ preset: 'custom', leftMarginMm: Number(e.target.value) || 0 })}
-                className="w-1/2 px-2 py-1.5 border border-slate-200 rounded-lg"
+                ariaLabel="Left margin mm"
+                onValueChange={(n) => n !== null && updateCfg({ preset: 'custom', leftMarginMm: n })}
+                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg"
+                showRequiredHint={false}
               />
             </div>
           </div>
           <div>
             <label className="block text-[11px] text-slate-500 mb-1">Col / Row Gap (mm)</label>
             <div className="flex gap-1">
-              <input
-                type="number"
+              <BufferedNumberInput
                 min={0}
+                required
                 value={cfg.colGapMm}
-                onChange={(e) => updateCfg({ preset: 'custom', colGapMm: Number(e.target.value) || 0 })}
-                className="w-1/2 px-2 py-1.5 border border-slate-200 rounded-lg"
+                ariaLabel="Column gap mm"
+                onValueChange={(n) => n !== null && updateCfg({ preset: 'custom', colGapMm: n })}
+                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg"
+                showRequiredHint={false}
               />
-              <input
-                type="number"
+              <BufferedNumberInput
                 min={0}
+                required
                 value={cfg.rowGapMm}
-                onChange={(e) => updateCfg({ preset: 'custom', rowGapMm: Number(e.target.value) || 0 })}
-                className="w-1/2 px-2 py-1.5 border border-slate-200 rounded-lg"
+                ariaLabel="Row gap mm"
+                onValueChange={(n) => n !== null && updateCfg({ preset: 'custom', rowGapMm: n })}
+                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg"
+                showRequiredHint={false}
               />
             </div>
           </div>

@@ -916,8 +916,14 @@
         stopCamera();
         currentToken = token;
         try { sessionStorage.setItem(SESSION_KEY, token); } catch (_) {}
+        const p = new URLSearchParams(window.location.search);
+        const keepPartner = p.get('p');
+        const keepLh = p.get('lh');
         if (window.history && window.history.replaceState) {
-          window.history.replaceState(null, '', window.location.pathname + '?t=' + encodeURIComponent(token));
+          const qs = '?t=' + encodeURIComponent(token) +
+            (keepPartner ? '&p=' + encodeURIComponent(keepPartner) : '') +
+            (keepLh ? '&lh=' + encodeURIComponent(keepLh) : '');
+          window.history.replaceState(null, '', window.location.pathname + qs);
         }
         homeMode.style.display = 'none';
         viewerMode.style.display = 'block';
@@ -937,7 +943,7 @@
             if (!res.ok) throw new Error('Unable to load report (' + res.status + ').');
             return res.json();
           })
-          .then(function (doc) {
+          .then(async function (doc) {
             const fields = doc.fields || {};
             const data = {};
             Object.keys(fields).forEach(function (k) { data[k] = decodeFirestoreValue(fields[k]); });
@@ -948,7 +954,44 @@
               '<div><label>UID / Invoice</label><strong>' + esc(data.uid || '-') + '</strong> &bull; ' + esc(data.invoiceNo || '-') + '</div>' +
               '<div><label>Referred By</label>' + esc(data.refererName || 'SELF') + '</div>' +
               '<div><label>Report Status</label><span class="badge ' + (isCompleted ? '' : 'pending') + '">' + esc(isCompleted ? 'Completed' : 'In Progress') + '</span></div>';
-            reportFrame.srcdoc = data.printableHtml || '<p style="padding:20px;font-family:sans-serif;">Report HTML unavailable.</p>';
+
+            let finalHtml = data.printableHtml || '<p style="padding:20px;font-family:sans-serif;">Report HTML unavailable.</p>';
+            const urlP = new URLSearchParams(window.location.search);
+            const partnerCode = (urlP.get('p') || '').trim();
+            const lhParam = (urlP.get('lh') || '').trim();
+            if (partnerCode && /^RXP-[A-Za-z0-9-]+$/.test(partnerCode) && lhParam) {
+              try {
+                if (lhParam === 'designed') {
+                  finalHtml = finalHtml.replace(/<img\b[^>]*class=["'][^"']*rx-lh-ref-bg[^"']*["'][^>]*\/?>/gi, '');
+                } else {
+                  const pRes = await fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents/partnerAccounts/' + encodeURIComponent(partnerCode));
+                  if (pRes.ok) {
+                    const pDoc = await pRes.json();
+                    const pFields = pDoc.fields || {};
+                    const pData = {};
+                    Object.keys(pFields).forEach(function (k) { pData[k] = decodeFirestoreValue(pFields[k]); });
+                    if (pData.letterheadEnabled) {
+                      const files = Array.isArray(pData.letterheadFiles) ? pData.letterheadFiles : [];
+                      const chosen = files.find(function (f) { return f && String(f.id) === lhParam; }) ||
+                        files[0] ||
+                        (pData.letterheadDataUrl ? { dataUrl: pData.letterheadDataUrl, topMarginMm: Math.round((pData.letterheadHeaderCm || 3.5) * 10), bottomMarginMm: Math.round((pData.letterheadFooterCm || 2.0) * 10), leftMarginMm: 8, rightMarginMm: 8 } : null);
+                      if (chosen && chosen.dataUrl) {
+                        const topMm = Number.isFinite(Number(chosen.topMarginMm)) ? Number(chosen.topMarginMm) : Math.round((pData.letterheadHeaderCm || 3.5) * 10);
+                        const botMm = Number.isFinite(Number(chosen.bottomMarginMm)) ? Number(chosen.bottomMarginMm) : Math.round((pData.letterheadFooterCm || 2.0) * 10);
+                        const leftMm = Number.isFinite(Number(chosen.leftMarginMm)) ? Number(chosen.leftMarginMm) : 8;
+                        const rightMm = Number.isFinite(Number(chosen.rightMarginMm)) ? Number(chosen.rightMarginMm) : 8;
+                        finalHtml = finalHtml.replace(/<img\b[^>]*class=["'][^"']*rx-lh-ref-bg[^"']*["'][^>]*\/?>/gi, '');
+                        const bgImg = '<img class="rx-lh-ref-bg" src="' + chosen.dataUrl + '" alt="Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />';
+                        const styleOverride = '<style>.rx-lab-header,.rx-page-footer,.rx-sig-block{display:none !important;}@page{size:A4 portrait;margin:0;}body{background:#fff !important;margin:0 !important;}.sheet{position:relative;z-index:1;padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}@media print{.sheet{padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}}</style>';
+                        finalHtml = finalHtml.replace('</head>', styleOverride + '</head>').replace(/<body([^>]*)>/i, '<body$1>' + bgImg);
+                      }
+                    }
+                  }
+                }
+              } catch (_) {}
+            }
+
+            reportFrame.srcdoc = finalHtml;
             statusCard.style.display = 'none';
             reportCard.style.display = 'block';
             downloadBtn.style.display = 'inline-flex';
@@ -982,7 +1025,10 @@
       });
       copyReportLinkBtn.addEventListener('click', function () {
         if (!currentToken) return;
-        const url = window.location.origin + '/?t=' + encodeURIComponent(currentToken);
+        const p = new URLSearchParams(window.location.search);
+        const url = window.location.origin + '/?t=' + encodeURIComponent(currentToken) +
+          (p.get('p') ? '&p=' + encodeURIComponent(p.get('p')) : '') +
+          (p.get('lh') ? '&lh=' + encodeURIComponent(p.get('lh')) : '');
         navigator.clipboard?.writeText(url).then(function () {
           copyReportLinkBtn.textContent = 'Copied!';
           setTimeout(function () { copyReportLinkBtn.textContent = 'Copy Link'; }, 1800);

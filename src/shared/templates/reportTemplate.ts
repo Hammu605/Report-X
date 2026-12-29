@@ -5,6 +5,7 @@ import type { LabSettings, ReportPrintOptions, VisitDetail, VisitTestDetail } fr
 import {
   esc,
   formatDateTime,
+  looksLikeRichHtml,
   parseInvoiceHeader,
   parseSignatories,
   resolvePageConfig,
@@ -12,6 +13,7 @@ import {
   safeHexColor,
   safeNum,
   sanitizeFontFamily,
+  sanitizeRichHtml,
   type ResolvedPageConfig,
 } from './helpers';
 
@@ -219,6 +221,15 @@ function renderPlainTextBody(raw: string): string {
     .join('');
 }
 
+function renderRichOrPlain(raw: string): string {
+  const txt = (raw || '').trim();
+  if (!txt) return '';
+  if (looksLikeRichHtml(txt)) {
+    return `<div class="rx-rich-content">${sanitizeRichHtml(txt)}</div>`;
+  }
+  return renderPlainTextBody(txt);
+}
+
 function renderDepartmentHeading(
   vt: VisitTestDetail,
   cfg: ResolvedPageConfig,
@@ -244,8 +255,8 @@ function renderTestGroupTable(
     showTestMethod && vt.defaultMethod
       ? `<div style="font-size:0.85em;font-weight:400;color:#475569;text-align:center;margin-bottom:3px;">Method: ${esc(vt.defaultMethod)}</div>`
       : '';
-  const remarksHtml = vt.remarks
-    ? `<div style="margin-top:8px;padding:6px 8px;background:#f8fafc;border-left:3px solid ${cfg.accentColor};font-size:0.95em;color:#1e293b;break-inside:avoid;page-break-inside:avoid;"><strong>Remarks / Impression:</strong> ${esc(vt.remarks)}</div>`
+  const remarksHtml = vt.remarks?.trim()
+    ? `<div style="margin-top:8px;padding:6px 8px;background:#f8fafc;border-left:3px solid ${cfg.accentColor};font-size:0.95em;color:#1e293b;break-inside:avoid;page-break-inside:avoid;"><strong>Remarks / Impression:</strong> ${looksLikeRichHtml(vt.remarks) ? renderRichOrPlain(vt.remarks) : esc(vt.remarks)}</div>`
     : '';
 
   if (vt.reportType === 'PLAIN_TEXT') {
@@ -257,7 +268,7 @@ function renderTestGroupTable(
           ${esc(displayTitle)}${methodHtml}
         </div>
         <div style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:4px;background:#ffffff;color:#0f172a;line-height:${cfg.lineHeightCss};">
-          ${renderPlainTextBody(content)}
+          ${renderRichOrPlain(content)}
         </div>
         ${remarksHtml}
       </div>
@@ -272,6 +283,9 @@ function renderTestGroupTable(
         lastHeading = r.sectionHeading;
         headingRow = `<tr style="break-after:avoid;page-break-after:avoid;"><td colspan="4" style="padding:7px 4px 3px 4px;font-weight:700;font-size:${cfg.fontSizeCss};text-decoration:underline;color:#0f172a;break-after:avoid;page-break-after:avoid;">${esc(r.sectionHeading)}</td></tr>`;
       }
+      if (r.isSectionLabel) {
+        return `${headingRow}<tr class="rx-section-label-row" style="break-after:avoid;page-break-after:avoid;"><td colspan="4" style="padding:7px 6px 3px 6px;font-weight:700;font-size:${cfg.fontSizeCss};text-decoration:underline;color:#0f172a;">${esc(r.parameterName)}</td></tr>`;
+      }
       const abn = formatAbnormalDisplay(
         r.flag,
         settings.abnormalValueStyle,
@@ -282,6 +296,10 @@ function renderTestGroupTable(
         ? ` <span style="color:${abn.color};font-size:0.88em;font-weight:700;">${esc(abn.symbol)}</span>`
         : '';
       const noteHtml = r.note ? `<div style="font-size:0.86em;color:#64748b;margin-top:1px;">Note: ${esc(r.note)}</div>` : '';
+      const interpSafe = r.interpretationHtml?.trim() ? sanitizeRichHtml(r.interpretationHtml) : '';
+      const interpRow = interpSafe
+        ? `<tr style="break-inside:avoid;page-break-inside:avoid;"><td colspan="4" style="padding:3px 10px 6px 14px;font-size:0.88em;color:#334155;background:#f8fafc;border-left:2px solid #cbd5e1;">${interpSafe}</td></tr>`
+        : '';
       return `
         ${headingRow}
         <tr style="break-inside:avoid;page-break-inside:avoid;">
@@ -290,6 +308,7 @@ function renderTestGroupTable(
           <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.unit)}</td>
           <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.refDisplay)}</td>
         </tr>
+        ${interpRow}
       `;
     })
     .join('');
@@ -661,6 +680,10 @@ function wrapReportDocument(
     body { margin: 0; font-family: ${cfg.fontFamily}; font-size: ${cfg.fontSizeCss}; line-height: ${cfg.lineHeightCss}; color: #0f172a; background: #ffffff; }
     .sheet { position: relative; z-index: 1; padding: ${cfg.marginTopMm}mm ${cfg.marginRightMm}mm ${cfg.marginBottomMm}mm ${cfg.marginLeftMm}mm; }
     .rx-repeat-head { display: table-header-group; }
+    .rx-rich-content p { margin: 2px 0; }
+    .rx-rich-content ul, .rx-rich-content ol { margin: 3px 0; padding-left: 18px; }
+    .rx-rich-content table { border-collapse: collapse; width: 100%; margin: 4px 0; }
+    .rx-rich-content th, .rx-rich-content td { border: 1px solid #94a3b8; padding: 3px 6px; }
     ${printRules}
   </style>
 </head>

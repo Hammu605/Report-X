@@ -1,4 +1,5 @@
 import { ImagePlus, Trash2 } from 'lucide-react';
+import BufferedNumberInput from '../BufferedNumberInput';
 import { labApi } from '../../lib/api';
 import { clampWatermarkOpacity } from '../../lib/pageSetupPreview';
 import type { LabSettings, WatermarkMode } from '../../shared/types';
@@ -91,13 +92,15 @@ export default function WatermarkTab({ draft, updateField, onError }: WatermarkT
 
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Font Size (px)</label>
-                  <input
-                    type="number"
+                  <BufferedNumberInput
+                    allowDecimal={false}
                     min={18}
                     max={110}
+                    required
                     value={wmSize}
-                    onChange={(e) =>
-                      updateField('watermarkFontSizePx', Math.min(110, Math.max(18, Number(e.target.value) || 48)))
+                    ariaLabel="Watermark font size"
+                    onValueChange={(n) =>
+                      n !== null && updateField('watermarkFontSizePx', Math.min(110, Math.max(18, n)))
                     }
                     className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
                   />

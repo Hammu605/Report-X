@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import BufferedNumberInput from './BufferedNumberInput';
 import {
   CheckCircle2,
   ChevronDown,
@@ -310,13 +311,15 @@ export default function AdminTestSubmissionsTab({ onCatalogueChanged }: AdminTes
                           <label className="block text-[11px] font-medium text-slate-600 mb-1">
                             Approved Default MRP (₹)
                           </label>
-                          <input
-                            type="number"
+                          <BufferedNumberInput
+                            min={0}
+                            required
                             value={edit.mrp}
-                            onChange={(e) =>
+                            ariaLabel="Approved MRP"
+                            onValueChange={(_n, raw) =>
                               setPriceEdits((p) => ({
                                 ...p,
-                                [sub.id]: { ...edit, mrp: e.target.value },
+                                [sub.id]: { ...edit, mrp: raw },
                               }))
                             }
                             className="w-full px-2.5 py-1.5 border border-slate-200 rounded text-xs"
@@ -326,13 +329,14 @@ export default function AdminTestSubmissionsTab({ onCatalogueChanged }: AdminTes
                           <label className="block text-[11px] font-medium text-slate-600 mb-1">
                             Approved Partner Price (₹)
                           </label>
-                          <input
-                            type="number"
+                          <BufferedNumberInput
+                            min={0}
                             value={edit.partnerPrice}
-                            onChange={(e) =>
+                            ariaLabel="Approved Partner Price"
+                            onValueChange={(_n, raw) =>
                               setPriceEdits((p) => ({
                                 ...p,
-                                [sub.id]: { ...edit, partnerPrice: e.target.value },
+                                [sub.id]: { ...edit, partnerPrice: raw },
                               }))
                             }
                             className="w-full px-2.5 py-1.5 border border-slate-200 rounded text-xs"

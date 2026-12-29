@@ -18,6 +18,7 @@ import type {
   Referer,
   TestGroup,
   TestPackage,
+  VisitDetail,
 } from '../shared/types';
 import { labApi } from './api';
 import { getFirebaseServices } from './firebaseSync';
@@ -66,7 +67,15 @@ export interface PartnerAccountDoc {
   partnerLoginEnabled: boolean;
   letterheadEnabled: boolean;
   letterheadDataUrl: string;
-  letterheadFiles?: Array<{ id: string; name: string; dataUrl: string }>;
+  letterheadFiles?: Array<{
+    id: string;
+    name: string;
+    dataUrl: string;
+    topMarginMm?: number;
+    bottomMarginMm?: number;
+    leftMarginMm?: number;
+    rightMarginMm?: number;
+  }>;
   letterheadHeaderCm: number;
   letterheadFooterCm: number;
   accessCodeHash?: string;
@@ -167,7 +176,17 @@ export async function syncRefererPartnerPortalProfile(
   const emailPasswordHash =
     cleanPass.length >= 4 && emailLower ? await sha256Hex(`${emailLower}:${cleanPass}`) : undefined;
 
-  let syncedLetterheadFiles: Array<{ id: string; name: string; dataUrl: string }> = [];
+  let syncedLetterheadFiles: Array<{
+    id: string;
+    name: string;
+    dataUrl: string;
+    topMarginMm: number;
+    bottomMarginMm: number;
+    leftMarginMm: number;
+    rightMarginMm: number;
+  }> = [];
+  const defaultTopMm = Math.round(Number(referer.letterheadHeaderCm ?? 3.5) * 10);
+  const defaultBotMm = Math.round(Number(referer.letterheadFooterCm ?? 2.0) * 10);
   if (referer.letterheadEnabled && referer.letterheadFilesJson) {
     try {
       const parsed = JSON.parse(referer.letterheadFilesJson) as Array<{
@@ -175,18 +194,26 @@ export async function syncRefererPartnerPortalProfile(
         name?: string;
         mimeType?: string;
         dataUrl?: string;
+        topMarginMm?: number;
+        bottomMarginMm?: number;
+        leftMarginMm?: number;
+        rightMarginMm?: number;
       }>;
       if (Array.isArray(parsed)) {
         let runningBytes = 0;
         for (const item of parsed) {
           const url = String(item?.dataUrl ?? '');
           if (!url.startsWith('data:image/')) continue;
-          if (runningBytes + url.length > 650_000) break;
+          if (runningBytes + url.length > 720_000) break;
           runningBytes += url.length;
           syncedLetterheadFiles.push({
             id: String(item?.id ?? syncedLetterheadFiles.length),
             name: String(item?.name ?? `Template ${syncedLetterheadFiles.length + 1}`),
             dataUrl: url,
+            topMarginMm: Number.isFinite(Number(item?.topMarginMm)) ? Number(item.topMarginMm) : defaultTopMm,
+            bottomMarginMm: Number.isFinite(Number(item?.bottomMarginMm)) ? Number(item.bottomMarginMm) : defaultBotMm,
+            leftMarginMm: Number.isFinite(Number(item?.leftMarginMm)) ? Number(item.leftMarginMm) : 8,
+            rightMarginMm: Number.isFinite(Number(item?.rightMarginMm)) ? Number(item.rightMarginMm) : 8,
           });
         }
       }
@@ -488,4 +515,89 @@ export async function updatePartnerBookingStatus(
       updatedAtIso: new Date().toISOString(),
     }),
   );
+}
+
+/**
+ * Pure payload builder for direct lab-registered visits synced to a Partner's portal.
+ * Returns null if the visit has no non-SELF referer.
+ */
+export function buildDirectVisitPartnerBookingPayload(
+  detail: VisitDetail,
+  labUid: string,
+  settings: Pick<LabSettings, 'labName'>,
+): PartnerBookingRecord | null {
+  const refererId = (detail.refererId ?? '').trim();
+  const refererName = (detail.refererName ?? '').trim();
+  if (!refererId || !refererName || refererName.toUpperCase() === 'SELF') {
+    return null;
+  }
+  const partnerCode = derivePartnerCode(labUid, refererId);
+  const nowIso = new Date().toISOString();
+  return {
+    id: `visit_${detail.id}`,
+    bookingCode: detail.invoiceNo,
+    labUid,
+    labName: settings.labName,
+    partnerCode,
+    refererId,
+    partnerName: refererName,
+    patientTitle: detail.patientSnapshot.title || '',
+    patientName: detail.patientSnapshot.fullName || '',
+    age: Number(detail.patientSnapshot.age ?? 0),
+    ageUnit: detail.patientSnapshot.ageUnit,
+    gender: detail.patientSnapshot.gender,
+    mobile: detail.patientSnapshot.mobile || '',
+    email: detail.patientSnapshot.email || '',
+    address: detail.patientSnapshot.address || '',
+    notes: detail.doctorName ? `Doctor: ${detail.doctorName}` : '',
+    partnerPriceApplied: Boolean(detail.partnerPriceApplied),
+    items: (detail.billingItems ?? []).map((bi) => ({
+      kind: bi.itemType,
+      id: bi.refId,
+      code: bi.code,
+      name: bi.name,
+      mrp: Number(bi.unitPrice ?? 0),
+      effectivePrice: Number(bi.netAmount ?? bi.unitPrice ?? 0),
+      sampleType: '',
+      sampleBarcode: '',
+    })),
+    sampleBarcodes: [],
+    status: detail.status === 'completed' ? 'completed' : 'confirmed',
+    source: 'lab_direct',
+    visitId: detail.id,
+    invoiceNo: detail.invoiceNo,
+    uid: detail.patientSnapshot.uid,
+    reportToken: detail.reportToken || '',
+    createdAtIso: detail.visitDate || detail.createdAt || nowIso,
+    updatedAtIso: nowIso,
+  };
+}
+
+/**
+ * Automatically mirrors a lab-registered visit (with a selected non-SELF referer)
+ * into `partnerBookings/visit_${visit.id}` so the partner sees it immediately in
+ * their web portal (`My Bookings`, `My Patients`, `Test Reports`, `Analytics`).
+ * If switched back to `SELF`, removes any previously synced `visit_${visit.id}` doc.
+ */
+export async function syncDirectVisitToPartnerPortal(
+  detail: VisitDetail,
+  labUid: string,
+  settings: Pick<LabSettings, 'labName'>,
+): Promise<boolean> {
+  const services = getFirebaseServices();
+  if (!services || !services.auth.currentUser) return false;
+  const docId = `visit_${detail.id}`;
+  const payload = buildDirectVisitPartnerBookingPayload(detail, labUid, settings);
+  if (!payload) {
+    await deleteDoc(doc(services.db, 'partnerBookings', docId)).catch(() => undefined);
+    return false;
+  }
+  await setDoc(doc(services.db, 'partnerBookings', docId), stripUndefinedDeep(payload), { merge: true });
+  return true;
+}
+
+export async function deleteDirectVisitFromPartnerPortal(visitId: string): Promise<void> {
+  const services = getFirebaseServices();
+  if (!services || !services.auth.currentUser) return;
+  await deleteDoc(doc(services.db, 'partnerBookings', `visit_${visitId}`)).catch(() => undefined);
 }

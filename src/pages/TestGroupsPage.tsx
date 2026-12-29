@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DollarSign, Edit3, FolderPlus, Plus, RefreshCw, Search, Sliders, Trash2, X } from 'lucide-react';
 import BulkEditTestGroupsModal from '../components/BulkEditTestGroupsModal';
+import BufferedNumberInput from '../components/BufferedNumberInput';
 import TestGroupEditorModal from '../components/TestGroupEditorModal';
 import { labApi } from '../lib/api';
 import { getCloudSyncSnapshot, scheduleBackgroundSync } from '../lib/firebaseSync';
@@ -411,21 +412,22 @@ export default function TestGroupsPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Price (₹)</label>
-                <input
-                  type="number"
+                <BufferedNumberInput
                   min={0}
+                  required
                   value={quickMrp}
-                  onChange={(e) => setQuickMrp(e.target.value)}
+                  ariaLabel="Quick edit MRP"
+                  onValueChange={(_n, raw) => setQuickMrp(raw)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Price for partner (₹)</label>
-                <input
-                  type="number"
+                <BufferedNumberInput
                   min={0}
                   value={quickPartner}
-                  onChange={(e) => setQuickPartner(e.target.value)}
+                  ariaLabel="Quick edit Partner Price"
+                  onValueChange={(_n, raw) => setQuickPartner(raw)}
                   placeholder="Enter Price for Partner"
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
                 />

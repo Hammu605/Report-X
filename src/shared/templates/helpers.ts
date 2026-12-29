@@ -39,6 +39,87 @@ export function esc(value: string | number | null | undefined): string {
   });
 }
 
+const ALLOWED_RICH_TAGS = new Set([
+  'p', 'br', 'div', 'span', 'b', 'strong', 'i', 'em', 'u', 's',
+  'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+  'h3', 'h4', 'blockquote', 'hr',
+]);
+
+const ALLOWED_RICH_STYLES = new Set([
+  'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-align',
+  'color', 'background-color', 'border', 'border-collapse', 'border-top',
+  'border-bottom', 'border-left', 'border-right', 'padding', 'margin',
+  'width', 'min-width', 'vertical-align', 'line-height',
+]);
+
+function sanitizeInlineStyle(rawStyle: string): string {
+  const safeParts: string[] = [];
+  for (const rule of rawStyle.split(';')) {
+    const colon = rule.indexOf(':');
+    if (colon <= 0) continue;
+    const prop = rule.slice(0, colon).trim().toLowerCase();
+    const val = rule.slice(colon + 1).trim();
+    if (!ALLOWED_RICH_STYLES.has(prop) || !val) continue;
+    if (/url\s*\(|expression\s*\(|javascript:|vbscript:|behavior:|@import|[\\<>"']/i.test(val)) continue;
+    safeParts.push(`${prop}:${val}`);
+  }
+  return safeParts.join(';');
+}
+
+/**
+ * Pure allowlist HTML sanitizer safe across Node (Vitest), Electron, and Browser.
+ * Strips `<script>`, `<style>`, `<iframe>`, event handlers, and `javascript:` URLs.
+ */
+export function sanitizeRichHtml(raw: string | null | undefined): string {
+  const input = String(raw ?? '');
+  if (!input.trim()) return '';
+  let cleaned = input
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<\s*(script|style|iframe|object|embed|svg|math|noscript|textarea)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|style|iframe|object|embed|svg|math|meta|link|base)[^>]*\/?\s*>/gi, '');
+
+  cleaned = cleaned.replace(/<\s*(\/?)\s*([a-zA-Z0-9]+)((?:\s+[^<>]*)?)\s*(\/?)>/g, (_m, slash: string, rawTag: string, rawAttrs: string, selfClose: string) => {
+    const tag = rawTag.toLowerCase();
+    if (!ALLOWED_RICH_TAGS.has(tag)) return '';
+    if (slash) return tag === 'br' || tag === 'hr' ? '' : `</${tag}>`;
+    if (tag === 'br' || tag === 'hr') return `<${tag} />`;
+
+    const keptAttrs: string[] = [];
+    const attrRe = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+    let am: RegExpExecArray | null;
+    while ((am = attrRe.exec(rawAttrs || '')) !== null) {
+      const attrName = am[1].toLowerCase();
+      const attrVal = am[2] ?? am[3] ?? am[4] ?? '';
+      if (attrName.startsWith('on')) continue;
+      if (attrName === 'style') {
+        const safeCss = sanitizeInlineStyle(attrVal);
+        if (safeCss) keptAttrs.push(`style="${esc(safeCss)}"`);
+      } else if ((attrName === 'colspan' || attrName === 'rowspan') && /^\d{1,2}$/.test(attrVal)) {
+        keptAttrs.push(`${attrName}="${attrVal}"`);
+      } else if (attrName === 'align' && /^(left|center|right|justify)$/i.test(attrVal)) {
+        keptAttrs.push(`style="text-align:${attrVal.toLowerCase()}"`);
+      }
+    }
+    if (tag === 'table' && !keptAttrs.some((a) => a.includes('border-collapse'))) {
+      const existingStyleIdx = keptAttrs.findIndex((a) => a.startsWith('style="'));
+      const baseTableCss = 'border-collapse:collapse;width:100%;margin:4px 0';
+      if (existingStyleIdx >= 0) {
+        keptAttrs[existingStyleIdx] = keptAttrs[existingStyleIdx].replace(/"$/, `;${baseTableCss}"`);
+      } else {
+        keptAttrs.push(`style="${baseTableCss}"`);
+      }
+    }
+    return `<${tag}${keptAttrs.length ? ` ${keptAttrs.join(' ')}` : ''}${selfClose ? ' /' : ''}>`;
+  });
+  return cleaned;
+}
+
+export function looksLikeRichHtml(raw: string | null | undefined): boolean {
+  return /<\/?(?:p|div|br|b|strong|i|em|u|s|ul|ol|li|table|thead|tbody|tr|th|td|span|h[34]|blockquote|hr)\b/i.test(
+    String(raw ?? ''),
+  );
+}
+
 export function safeNum(val: unknown, fallback: number, min: number, max: number): number {
   const n = Number(val);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;

@@ -20,12 +20,14 @@ import {
   QrCode,
   Receipt,
   RotateCcw,
+  Search,
   ShieldCheck,
   TestTube2,
   Trash2,
   Unlock,
   X,
 } from 'lucide-react';
+import BufferedNumberInput from '../components/BufferedNumberInput';
 import EditPatientModal from '../components/EditPatientModal';
 import PrintPreviewModal, { type PreviewKind } from '../components/PrintPreviewModal';
 import { labApi } from '../lib/api';
@@ -90,6 +92,7 @@ export default function PatientDetailPage({
 
   const [addTestModal, setAddTestModal] = useState(false);
   const [addTab, setAddTab] = useState<'groups' | 'packages'>('groups');
+  const [addSearch, setAddSearch] = useState('');
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -827,19 +830,22 @@ export default function PatientDetailPage({
               <div className="flex justify-between"><span className="text-slate-500">Subtotal</span><span className="text-slate-700">{formatCurrencyINR(detail.subtotal)}</span></div>
               <div className="flex items-center justify-between pt-1">
                 <span className="text-slate-500">Extra Discount</span>
-                <input
-                  type="number"
-                  min={0}
-                  defaultValue={detail.discount}
-                  key={`disc-${detail.discount}`}
-                  onBlur={async (e) => {
-                    const next = Math.max(0, Number(e.target.value) || 0);
-                    if (next !== detail.discount) {
-                      setDetail(await labApi.updateVisitDiscount(detail.id, next));
-                    }
-                  }}
-                  className="w-20 px-2 py-0.5 border border-slate-200 rounded text-right text-xs"
-                />
+                <div className="w-24">
+                  <BufferedNumberInput
+                    min={0}
+                    value={detail.discount}
+                    key={`disc-${detail.discount}`}
+                    ariaLabel="Extra Discount"
+                    onValueChange={async (next) => {
+                      const safe = next === null ? 0 : Math.max(0, next);
+                      if (safe !== detail.discount) {
+                        setDetail(await labApi.updateVisitDiscount(detail.id, safe));
+                      }
+                    }}
+                    className="w-full px-2 py-0.5 border border-slate-200 rounded text-right text-xs"
+                    showRequiredHint={false}
+                  />
+                </div>
               </div>
               {((detail.taxAmount ?? 0) > 0 || (detail.taxMode && detail.taxMode !== 'exempt' && (detail.taxPercent ?? 0) > 0)) && (
                 <div className="flex justify-between">
@@ -1016,10 +1022,12 @@ export default function PatientDetailPage({
                 Refund
               </button>
             </div>
-            <input
-              type="number"
+            <BufferedNumberInput
+              min={0}
+              required
               value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
+              ariaLabel="Payment amount"
+              onValueChange={(_n, raw) => setPayAmount(raw)}
               placeholder="Amount"
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
             />
@@ -1047,7 +1055,21 @@ export default function PatientDetailPage({
       )}
 
       {/* Add Test / Package Modal */}
-      {addTestModal && (
+      {addTestModal && (() => {
+        const q = addSearch.trim().toLowerCase();
+        const filteredGroups = q
+          ? groups.filter((g) =>
+              [g.code, g.name, g.nameOnReport ?? '', g.category ?? '']
+                .some((s) => s.toLowerCase().includes(q)),
+            )
+          : groups;
+        const filteredPackages = q
+          ? packages.filter((pkg) =>
+              [pkg.code, pkg.name, pkg.description ?? '']
+                .some((s) => s.toLowerCase().includes(q)),
+            )
+          : packages;
+        return (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-md rounded-xl border border-slate-200 shadow-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center">
@@ -1060,54 +1082,98 @@ export default function PatientDetailPage({
               </div>
               <button
                 type="button"
-                onClick={() => setAddTestModal(false)}
+                onClick={() => {
+                  setAddTestModal(false);
+                  setAddSearch('');
+                }}
                 aria-label="Close"
                 className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+            <div className="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/70">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  autoFocus
+                  type="text"
+                  value={addSearch}
+                  onChange={(e) => setAddSearch(e.target.value)}
+                  placeholder={addTab === 'groups' ? 'Search test code or name...' : 'Search package code or name...'}
+                  aria-label="Search tests to add"
+                  className="w-full pl-8 pr-8 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                />
+                {addSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setAddSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-              {addTab === 'groups' &&
-                groups.map((g) => {
-                  const price = detail.partnerPriceApplied && g.partnerPrice > 0 ? g.partnerPrice : g.mrp;
-                  return (
-                    <button
-                      key={g.id}
-                      onClick={async () => {
-                        const updated = await labApi.addBillingItem(detail.id, { kind: 'group', id: g.id, itemDiscount: 0 });
-                        setDetail(updated);
-                        setAddTestModal(false);
-                      }}
-                      className="w-full text-left px-4 py-2.5 hover:bg-blue-50 flex justify-between text-xs"
-                    >
-                      <span><strong className="text-blue-600">{g.code}</strong> — {g.name}</span>
-                      <span className="font-semibold">{formatCurrencyINR(price)}</span>
-                    </button>
-                  );
-                })}
-              {addTab === 'packages' &&
-                packages.map((pkg) => {
-                  const price = detail.partnerPriceApplied && pkg.partnerPrice > 0 ? pkg.partnerPrice : pkg.mrp;
-                  return (
-                    <button
-                      key={pkg.id}
-                      onClick={async () => {
-                        const updated = await labApi.addBillingItem(detail.id, { kind: 'package', id: pkg.id, itemDiscount: 0 });
-                        setDetail(updated);
-                        setAddTestModal(false);
-                      }}
-                      className="w-full text-left px-4 py-2.5 hover:bg-blue-50 flex justify-between text-xs"
-                    >
-                      <span><strong className="text-purple-600">{pkg.code}</strong> — {pkg.name}</span>
-                      <span className="font-semibold">{formatCurrencyINR(price)}</span>
-                    </button>
-                  );
-                })}
+              {addTab === 'groups' && (
+                filteredGroups.length > 0 ? (
+                  filteredGroups.map((g) => {
+                    const price = detail.partnerPriceApplied && g.partnerPrice > 0 ? g.partnerPrice : g.mrp;
+                    return (
+                      <button
+                        key={g.id}
+                        onClick={async () => {
+                          const updated = await labApi.addBillingItem(detail.id, { kind: 'group', id: g.id, itemDiscount: 0 });
+                          setDetail(updated);
+                          setAddTestModal(false);
+                          setAddSearch('');
+                        }}
+                        className="w-full text-left px-4 py-2.5 hover:bg-blue-50 flex justify-between text-xs gap-2"
+                      >
+                        <span className="truncate"><strong className="text-blue-600">{g.code}</strong> — {g.name}</span>
+                        <span className="font-semibold shrink-0">{formatCurrencyINR(price)}</span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="px-4 py-8 text-center text-xs text-slate-400">
+                    No matching tests found{addSearch.trim() ? ` for "${addSearch.trim()}"` : ''}.
+                  </div>
+                )
+              )}
+              {addTab === 'packages' && (
+                filteredPackages.length > 0 ? (
+                  filteredPackages.map((pkg) => {
+                    const price = detail.partnerPriceApplied && pkg.partnerPrice > 0 ? pkg.partnerPrice : pkg.mrp;
+                    return (
+                      <button
+                        key={pkg.id}
+                        onClick={async () => {
+                          const updated = await labApi.addBillingItem(detail.id, { kind: 'package', id: pkg.id, itemDiscount: 0 });
+                          setDetail(updated);
+                          setAddTestModal(false);
+                          setAddSearch('');
+                        }}
+                        className="w-full text-left px-4 py-2.5 hover:bg-blue-50 flex justify-between text-xs gap-2"
+                      >
+                        <span className="truncate"><strong className="text-purple-600">{pkg.code}</strong> — {pkg.name}</span>
+                        <span className="font-semibold shrink-0">{formatCurrencyINR(price)}</span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="px-4 py-8 text-center text-xs text-slate-400">
+                    No matching packages found{addSearch.trim() ? ` for "${addSearch.trim()}"` : ''}.
+                  </div>
+                )
+              )}
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {editModalOpen && (
         <EditPatientModal

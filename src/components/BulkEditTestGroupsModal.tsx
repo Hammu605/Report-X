@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
+import BufferedNumberInput from './BufferedNumberInput';
 import { labApi } from '../lib/api';
 import type { TestGroup } from '../shared/types';
 
@@ -219,23 +220,24 @@ export default function BulkEditTestGroupsModal({
                       />
                     </td>
                     <td className="py-2 px-3">
-                      <input
-                        type="number"
+                      <BufferedNumberInput
                         min={0}
-                        step="any"
+                        required
                         value={row.mrp}
-                        onChange={(e) => updateRow(row.id, { mrp: e.target.value })}
+                        ariaLabel={`MRP for ${row.name}`}
+                        onValueChange={(_n, raw) => updateRow(row.id, { mrp: raw })}
                         className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-right font-medium"
+                        showRequiredHint={false}
                       />
                     </td>
                     <td className="py-2 px-3">
-                      <input
-                        type="number"
+                      <BufferedNumberInput
                         min={0}
-                        step="any"
                         value={row.partnerPrice}
-                        onChange={(e) => updateRow(row.id, { partnerPrice: e.target.value })}
+                        ariaLabel={`Partner price for ${row.name}`}
+                        onValueChange={(_n, raw) => updateRow(row.id, { partnerPrice: raw })}
                         className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-right font-medium"
+                        showRequiredHint={false}
                       />
                     </td>
                     <td className="py-2 px-4 text-center">

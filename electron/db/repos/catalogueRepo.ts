@@ -82,6 +82,9 @@ export class CatalogueRepo {
           inputType: String(p.input_type ?? 'numeric') as TestParameter['inputType'],
           options: JSON.parse(String(p.options_json ?? '[]')),
           formula: String(p.formula ?? ''),
+          formulaDecimals: p.formula_decimals === null || p.formula_decimals === undefined ? null : Number(p.formula_decimals),
+          isSectionLabel: Number(p.is_section_label ?? 0) === 1,
+          interpretationHtml: String(p.interpretation_html ?? ''),
           method: String(p.method ?? ''),
           sortOrder: Number(p.sort_order ?? 0),
           ranges,
@@ -186,7 +189,8 @@ export class CatalogueRepo {
         if (existingParam) {
           this.store.run(
             `UPDATE test_parameters SET code = ?, section_heading = ?, name = ?, unit = ?, input_type = ?,
-             options_json = ?, formula = ?, method = ?, sort_order = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
+             options_json = ?, formula = ?, formula_decimals = ?, is_section_label = ?, interpretation_html = ?,
+             method = ?, sort_order = ?, updated_at = ?, deleted_at = NULL, sync_dirty = 1 WHERE id = ?`,
             [
               p.code.trim(),
               p.sectionHeading.trim(),
@@ -195,6 +199,9 @@ export class CatalogueRepo {
               p.inputType,
               JSON.stringify(p.options ?? []),
               p.formula.trim(),
+              p.formulaDecimals ?? null,
+              p.isSectionLabel ? 1 : 0,
+              p.interpretationHtml ?? '',
               p.method.trim(),
               p.sortOrder ?? idx + 1,
               now,
@@ -205,8 +212,8 @@ export class CatalogueRepo {
           this.store.run(
             `INSERT INTO test_parameters (
               id, group_id, code, section_heading, name, unit, input_type, options_json,
-              formula, method, sort_order, created_at, updated_at, sync_dirty
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+              formula, formula_decimals, is_section_label, interpretation_html, method, sort_order, created_at, updated_at, sync_dirty
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
             [
               paramId,
               groupId,
@@ -217,6 +224,9 @@ export class CatalogueRepo {
               p.inputType,
               JSON.stringify(p.options ?? []),
               p.formula.trim(),
+              p.formulaDecimals ?? null,
+              p.isSectionLabel ? 1 : 0,
+              p.interpretationHtml ?? '',
               p.method.trim(),
               p.sortOrder ?? idx + 1,
               now,

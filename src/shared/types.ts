@@ -213,6 +213,10 @@ export interface PartnerLetterheadFile {
   dataUrl: string;
   sizeBytes?: number;
   addedAt: string;
+  topMarginMm?: number;
+  bottomMarginMm?: number;
+  leftMarginMm?: number;
+  rightMarginMm?: number;
 }
 
 export interface PreviousParamValue {
@@ -273,6 +277,9 @@ export interface TestParameter {
   inputType: ParameterInputType;
   options: string[];
   formula: string;
+  formulaDecimals?: number | null;
+  isSectionLabel?: boolean;
+  interpretationHtml?: string;
   method: string;
   sortOrder: number;
   ranges: ParameterReferenceRange[];
@@ -375,6 +382,9 @@ export interface TestResultEntry {
   inputType: ParameterInputType;
   options: string[];
   formula: string;
+  formulaDecimals?: number | null;
+  isSectionLabel?: boolean;
+  interpretationHtml?: string;
   value: string;
   flag: ResultFlag;
   refDisplay: string;
@@ -723,6 +733,9 @@ export interface SyncTestGroupBundle {
     inputType: ParameterInputType;
     options: string[];
     formula: string;
+    formulaDecimals?: number | null;
+    isSectionLabel?: boolean;
+    interpretationHtml?: string;
     method: string;
     sortOrder: number;
     createdAt: string;
@@ -842,6 +855,9 @@ export interface SyncVisitBundle {
       inputType: ParameterInputType;
       options: string[];
       formula: string;
+      formulaDecimals?: number | null;
+      isSectionLabel?: boolean;
+      interpretationHtml?: string;
       value: string;
       flag: ResultFlag;
       refDisplay: string;
@@ -999,7 +1015,8 @@ export interface PartnerBookingRecord {
   partnerPriceApplied: boolean;
   items: PartnerBookingItem[];
   sampleBarcodes: string[];
-  status: 'pending' | 'received' | 'confirmed' | 'cancelled';
+  status: 'pending' | 'received' | 'confirmed' | 'completed' | 'cancelled';
+  source?: 'partner_portal' | 'lab_direct';
   visitId?: string;
   invoiceNo?: string;
   uid?: string;

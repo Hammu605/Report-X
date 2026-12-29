@@ -625,9 +625,12 @@ describe('v1.8 Reportify Pro full parity & Contributor Global Test pipeline', ()
       expect(partnerHtml).toContain('!pByCode.accessCodeHash ||');
       expect(partnerHtml).toContain('!idxDoc.passwordHash ||');
       expect(partnerHtml).toContain('forceLogoutWithReason');
-      expect(partnerHtml).toContain('data-lh-mode="partner_blank"');
+      expect(partnerHtml).toContain('id="partnerLhSelect"');
       expect(partnerHtml).toContain('id="sigToggleBtn"');
-      expect(partnerHtml).toContain('id="wmToggleBtn"');
+      expect(partnerHtml).toContain('id="printBgBtn"');
+      expect(partnerHtml).toContain('id="copyQrLinkBtn"');
+      expect(partnerHtml).toContain('Invoice (Designed)');
+      expect(partnerHtml).not.toContain('No Letterhead');
       expect(partnerHtml).toContain('data-zoom="100"');
       expect(partnerHtml).toContain('list="bTitleOptions"');
       expect(partnerHtml).toContain('printCleanViewerHtml');

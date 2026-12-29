@@ -55,6 +55,9 @@ export interface UpsertTestGroupInput {
     inputType: 'numeric' | 'text' | 'select';
     options: string[];
     formula: string;
+    formulaDecimals?: number | null;
+    isSectionLabel?: boolean;
+    interpretationHtml?: string;
     method: string;
     sortOrder: number;
     ranges: Array<{
@@ -313,6 +316,9 @@ export function mapResultRow(r: Record<string, unknown>): TestResultEntry {
     inputType: String(r.input_type ?? 'numeric') as TestResultEntry['inputType'],
     options: JSON.parse(String(r.options_json ?? '[]')),
     formula: String(r.formula ?? ''),
+    formulaDecimals: r.formula_decimals === null || r.formula_decimals === undefined ? null : Number(r.formula_decimals),
+    isSectionLabel: Number(r.is_section_label ?? 0) === 1,
+    interpretationHtml: String(r.interpretation_html ?? ''),
     value: String(r.value ?? ''),
     flag: String(r.flag ?? 'normal') as TestResultEntry['flag'],
     refDisplay: String(r.ref_display ?? ''),
@@ -450,9 +456,10 @@ export function createVisitTestFromGroup(
     store.run(
       `INSERT INTO test_results (
         id, visit_test_id, parameter_id, parameter_code, parameter_name, section_heading, unit,
-        input_type, options_json, formula, value, flag, ref_display, ref_low, ref_high, note,
+        input_type, options_json, formula, formula_decimals, is_section_label, interpretation_html,
+        value, flag, ref_display, ref_low, ref_high, note,
         sort_order, created_at, updated_at, sync_dirty
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'normal', ?, ?, ?, '', ?, ?, ?, 1)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'normal', ?, ?, ?, '', ?, ?, ?, 1)`,
       [
         randomUUID(),
         visitTestId,
@@ -464,6 +471,9 @@ export function createVisitTestFromGroup(
         param.inputType,
         JSON.stringify(param.options ?? []),
         param.formula,
+        param.formulaDecimals ?? null,
+        param.isSectionLabel ? 1 : 0,
+        param.interpretationHtml ?? '',
         resolved.text,
         resolved.low ?? null,
         resolved.high ?? null,

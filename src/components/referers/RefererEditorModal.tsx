@@ -7,6 +7,7 @@ import { expandLetterheadFilesWithPdfPages } from '../../lib/pdfLetterheadConver
 import { AUTH_PORTAL_BASE_URL } from '../../shared/firebaseConfig';
 import type { PartnerLetterheadFile, Referer, RefererType } from '../../shared/types';
 import { EditableCombobox } from '../EditableCombobox';
+import BufferedNumberInput from '../BufferedNumberInput';
 import PartnerLetterheadPreview from './PartnerLetterheadPreview';
 
 function parsePartnerLetterheadFiles(rawJson?: string, fallbackUrl?: string, fallbackLabel?: string): PartnerLetterheadFile[] {
@@ -256,13 +257,12 @@ export default function RefererEditorModal({
               </div>
               <div className="sm:col-span-3">
                 <label className="block text-xs font-medium text-slate-600 mb-1">Commission (%)</label>
-                <input
-                  type="number"
+                <BufferedNumberInput
                   min={0}
                   max={100}
-                  step="0.5"
                   value={commissionPercent}
-                  onChange={(e) => setCommissionPercent(Number(e.target.value) || 0)}
+                  ariaLabel="Commission percent"
+                  onValueChange={(n) => setCommissionPercent(n ?? 0)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
                 />
               </div>
@@ -366,13 +366,14 @@ export default function RefererEditorModal({
                       <label className="block text-[11px] font-medium text-slate-600 mb-1">
                         Discount Percentage (%)
                       </label>
-                      <input
-                        type="number"
+                      <BufferedNumberInput
                         min={0}
                         max={100}
-                        step="0.5"
                         value={partnerDiscountPercent}
-                        onChange={(e) => setPartnerDiscountPercent(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
+                        ariaLabel="Partner discount percent"
+                        onValueChange={(n) =>
+                          setPartnerDiscountPercent(Math.min(100, Math.max(0, n ?? 0)))
+                        }
                         className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-sm"
                       />
                     </div>
@@ -574,64 +575,109 @@ export default function RefererEditorModal({
                           return (
                             <div
                               key={file.id}
-                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${
+                              className={`space-y-1.5 px-2.5 py-2 rounded-lg border text-xs ${
                                 isActive
                                   ? 'border-blue-300 bg-blue-50/60'
                                   : 'border-slate-200 bg-white'
                               }`}
                             >
-                              <div className="flex items-center gap-2 min-w-0">
-                                {isImg ? (
-                                  <img
-                                    src={file.dataUrl}
-                                    alt={file.name}
-                                    className="w-7 h-9 rounded border border-slate-200 object-cover shrink-0 bg-white"
-                                  />
-                                ) : (
-                                  <div className="w-7 h-9 rounded border border-rose-200 bg-rose-50 flex items-center justify-center shrink-0">
-                                    <FileText className="w-3.5 h-3.5 text-rose-600" />
-                                  </div>
-                                )}
-                                <div className="min-w-0">
-                                  <div className="font-medium text-slate-800 truncate">{file.name}</div>
-                                  <div className="text-[10px] text-slate-500">
-                                    {isImg ? 'Image (Print Ready)' : 'PDF Document'}
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                  {isImg ? (
+                                    <img
+                                      src={file.dataUrl}
+                                      alt={file.name}
+                                      className="w-7 h-9 rounded border border-slate-200 object-cover shrink-0 bg-white"
+                                    />
+                                  ) : (
+                                    <div className="w-7 h-9 rounded border border-rose-200 bg-rose-50 flex items-center justify-center shrink-0">
+                                      <FileText className="w-3.5 h-3.5 text-rose-600" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <input
+                                      value={file.name}
+                                      aria-label={`Letterhead name ${file.name}`}
+                                      onChange={(e) =>
+                                        setLetterheadFiles((prev) =>
+                                          prev.map((x) =>
+                                            x.id === file.id ? { ...x, name: e.target.value } : x,
+                                          ),
+                                        )
+                                      }
+                                      className="w-full font-medium text-slate-800 text-xs bg-white/80 border border-transparent hover:border-slate-200 focus:border-blue-400 rounded px-1 py-0.5 outline-none"
+                                    />
+                                    <div className="text-[10px] text-slate-500 px-1">
+                                      {isImg ? 'Image (Print & Portal Ready)' : 'PDF Document'}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {isImg && (
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {isImg && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setLetterheadDataUrl(file.dataUrl)}
+                                      className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold ${
+                                        isActive
+                                          ? 'bg-blue-600 text-white'
+                                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                      }`}
+                                    >
+                                      {isActive && <CheckCircle2 className="w-3 h-3" />}
+                                      {isActive ? 'Default' : 'Set Default'}
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
-                                    onClick={() => setLetterheadDataUrl(file.dataUrl)}
-                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold ${
-                                      isActive
-                                        ? 'bg-blue-600 text-white'
-                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                                    }`}
+                                    onClick={() => {
+                                      const remaining = letterheadFiles.filter((x) => x.id !== file.id);
+                                      setLetterheadFiles(remaining);
+                                      if (isActive) {
+                                        const nextImg = remaining.find(
+                                          (x) => x.mimeType.startsWith('image/') && x.dataUrl,
+                                        );
+                                        setLetterheadDataUrl(nextImg?.dataUrl ?? '');
+                                      }
+                                    }}
+                                    className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                                    title="Remove template"
                                   >
-                                    {isActive && <CheckCircle2 className="w-3 h-3" />}
-                                    {isActive ? 'Default' : 'Set Default'}
+                                    <Trash2 className="w-3.5 h-3.5" />
                                   </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const remaining = letterheadFiles.filter((x) => x.id !== file.id);
-                                    setLetterheadFiles(remaining);
-                                    if (isActive) {
-                                      const nextImg = remaining.find(
-                                        (x) => x.mimeType.startsWith('image/') && x.dataUrl,
-                                      );
-                                      setLetterheadDataUrl(nextImg?.dataUrl ?? '');
-                                    }
-                                  }}
-                                  className="p-1 text-slate-400 hover:text-rose-600 rounded"
-                                  title="Remove template"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                </div>
                               </div>
+                              {isImg && (
+                                <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-slate-200/70">
+                                  {(
+                                    [
+                                      ['topMarginMm', 'Top mm', Math.round(letterheadHeaderCm * 10)],
+                                      ['bottomMarginMm', 'Bot mm', Math.round(letterheadFooterCm * 10)],
+                                      ['leftMarginMm', 'Left mm', 8],
+                                      ['rightMarginMm', 'Right mm', 8],
+                                    ] as const
+                                  ).map(([key, label, fallback]) => (
+                                    <label key={key} className="block text-[9px] font-semibold text-slate-500">
+                                      {label}
+                                      <BufferedNumberInput
+                                        allowDecimal={false}
+                                        min={0}
+                                        max={120}
+                                        value={file[key] ?? fallback}
+                                        ariaLabel={`${file.name} ${label}`}
+                                        onValueChange={(n) =>
+                                          setLetterheadFiles((prev) =>
+                                            prev.map((x) =>
+                                              x.id === file.id ? { ...x, [key]: n ?? fallback } : x,
+                                            ),
+                                          )
+                                        }
+                                        className="mt-0.5 w-full px-1.5 py-0.5 border border-slate-200 rounded text-[11px] bg-white text-slate-800"
+                                        showRequiredHint={false}
+                                      />
+                                    </label>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           );
                         })}

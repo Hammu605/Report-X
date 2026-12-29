@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Box, CheckSquare, Edit3, Eye, Plus, Search, Trash2, X } from 'lucide-react';
+import BufferedNumberInput from '../components/BufferedNumberInput';
 import { labApi } from '../lib/api';
 import { scheduleBackgroundSync } from '../lib/firebaseSync';
 import { formatCurrencyINR } from '../lib/format';
@@ -409,8 +410,8 @@ export default function TestPackagesPage() {
             <div className="grid grid-cols-2 gap-3">
               <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Package Code" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Package Name" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-              <input type="number" value={mrp} onChange={(e) => setMrp(e.target.value)} placeholder="Package MRP" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-              <input type="number" value={partnerPrice} onChange={(e) => setPartnerPrice(e.target.value)} placeholder="Partner Price" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+              <BufferedNumberInput min={0} required value={mrp} ariaLabel="Package MRP" onValueChange={(_n, raw) => setMrp(raw)} placeholder="Package MRP" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+              <BufferedNumberInput min={0} value={partnerPrice} ariaLabel="Partner Price" onValueChange={(_n, raw) => setPartnerPrice(raw)} placeholder="Partner Price" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
             </div>
             <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description (optional)" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
 

@@ -141,6 +141,9 @@ export class SyncRepo {
           inputType: String(p.input_type ?? 'numeric') as 'numeric' | 'text' | 'select',
           options: JSON.parse(String(p.options_json ?? '[]')),
           formula: String(p.formula ?? ''),
+          formulaDecimals: p.formula_decimals === null || p.formula_decimals === undefined ? null : Number(p.formula_decimals),
+          isSectionLabel: Number(p.is_section_label ?? 0) === 1,
+          interpretationHtml: String(p.interpretation_html ?? ''),
           method: String(p.method ?? ''),
           sortOrder: Number(p.sort_order ?? 0),
           createdAt: String(p.created_at),
@@ -878,10 +881,13 @@ export class SyncRepo {
             this.store.run(
               `INSERT INTO test_results (
                  id, visit_test_id, parameter_id, parameter_code, parameter_name, section_heading, unit,
-                 input_type, options_json, formula, value, flag, ref_display, ref_low, ref_high, note,
+                 input_type, options_json, formula, formula_decimals, is_section_label, interpretation_html,
+                 value, flag, ref_display, ref_low, ref_high, note,
                  sort_order, created_at, updated_at, deleted_at, sync_dirty
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                ON CONFLICT(id) DO UPDATE SET
+                 formula_decimals = excluded.formula_decimals, is_section_label = excluded.is_section_label,
+                 interpretation_html = excluded.interpretation_html,
                  value = excluded.value, flag = excluded.flag, ref_display = excluded.ref_display,
                  ref_low = excluded.ref_low, ref_high = excluded.ref_high, note = excluded.note,
                  updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, sync_dirty = 0`,
@@ -896,6 +902,9 @@ export class SyncRepo {
                 r.inputType,
                 JSON.stringify(r.options ?? []),
                 r.formula,
+                r.formulaDecimals ?? null,
+                r.isSectionLabel ? 1 : 0,
+                r.interpretationHtml ?? '',
                 r.value,
                 r.flag,
                 r.refDisplay,
@@ -1132,9 +1141,10 @@ export class SyncRepo {
       const paramId = p.id || randomUUID();
       this.store.run(
         `INSERT INTO test_parameters (
-           id, group_id, code, section_heading, name, unit, input_type, options_json, formula, method,
+           id, group_id, code, section_heading, name, unit, input_type, options_json,
+           formula, formula_decimals, is_section_label, interpretation_html, method,
            sort_order, created_at, updated_at, deleted_at, sync_dirty
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
         [
           paramId,
           targetGroupId,
@@ -1145,6 +1155,9 @@ export class SyncRepo {
           p.inputType,
           JSON.stringify(p.options ?? []),
           p.formula,
+          p.formulaDecimals ?? null,
+          p.isSectionLabel ? 1 : 0,
+          p.interpretationHtml ?? '',
           p.method,
           p.sortOrder,
           p.createdAt || grp.createdAt,

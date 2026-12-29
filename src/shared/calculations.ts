@@ -179,8 +179,31 @@ function evaluateArithmeticExpression(expr: string, scope: Record<string, number
   return res;
 }
 
+export function evaluateFormulaPreview(
+  formula: string,
+  valuesByCode: Record<string, string | number>,
+  decimals?: number | null,
+): string | null {
+  const clean = (formula ?? '').trim();
+  if (!clean) return null;
+  const numericScope: Record<string, number> = {};
+  for (const [k, v] of Object.entries(valuesByCode)) {
+    const trimmed = String(v ?? '').trim();
+    if (trimmed === '') continue;
+    const num = Number(trimmed);
+    if (Number.isFinite(num)) numericScope[k] = num;
+  }
+  const result = evaluateArithmeticExpression(clean, numericScope);
+  if (result === null) return null;
+  if (decimals === 0 || decimals === 1 || decimals === 2 || decimals === 3) {
+    return result.toFixed(decimals);
+  }
+  const rounded = Math.round(result * 100) / 100;
+  return String(rounded);
+}
+
 export function evaluateDerivedParameters(
-  params: Pick<TestParameter, 'id' | 'code' | 'formula'>[],
+  params: Pick<TestParameter, 'id' | 'code' | 'formula' | 'formulaDecimals'>[],
   valuesByCode: Record<string, string>,
 ): Record<string, string> {
   const numericScope: Record<string, number> = {};
@@ -203,10 +226,17 @@ export function evaluateDerivedParameters(
         derived[p.code] = '';
         delete numericScope[p.code];
       } else {
-        const rounded = Math.round(result * 100) / 100;
-        const formatted = Number.isInteger(rounded) ? String(rounded) : String(rounded);
-        derived[p.code] = formatted;
-        numericScope[p.code] = rounded;
+        const d = p.formulaDecimals;
+        if (d === 0 || d === 1 || d === 2 || d === 3) {
+          const fixed = result.toFixed(d);
+          derived[p.code] = fixed;
+          numericScope[p.code] = Number(fixed);
+        } else {
+          const rounded = Math.round(result * 100) / 100;
+          const formatted = Number.isInteger(rounded) ? String(rounded) : String(rounded);
+          derived[p.code] = formatted;
+          numericScope[p.code] = rounded;
+        }
       }
     }
   }

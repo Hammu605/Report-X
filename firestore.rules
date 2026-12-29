@@ -248,17 +248,19 @@ service cloud.firestore {
     }
 
     // Partner Portal bookings + pre-collected sample tube barcodes submitted online for Lab Bookings Inbox
+    // Signed-in Lab owners can also directly sync lab-registered referer visits (`source: 'lab_direct'`).
     match /partnerBookings/{bookingId} {
       allow get, list: if (isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid))
         || (resource != null && resource.data.partnerCode is string && resource.data.partnerCode.size() >= 6);
-      allow create: if request.resource.data.partnerCode is string
-        && request.resource.data.labUid is string
-        && request.resource.data.status == 'pending'
-        && request.resource.data.patientName is string
-        && request.resource.data.items is list
-        && exists(/databases/$(database)/documents/partnerAccounts/$(request.resource.data.partnerCode))
-        && get(/databases/$(database)/documents/partnerAccounts/$(request.resource.data.partnerCode)).data.partnerBookingEnabled == true
-        && get(/databases/$(database)/documents/partnerAccounts/$(request.resource.data.partnerCode)).data.labUid == request.resource.data.labUid;
+      allow create: if (isSignedIn() && (isAdmin() || request.resource.data.labUid == request.auth.uid))
+        || (request.resource.data.partnerCode is string
+          && request.resource.data.labUid is string
+          && request.resource.data.status == 'pending'
+          && request.resource.data.patientName is string
+          && request.resource.data.items is list
+          && exists(/databases/$(database)/documents/partnerAccounts/$(request.resource.data.partnerCode))
+          && get(/databases/$(database)/documents/partnerAccounts/$(request.resource.data.partnerCode)).data.partnerBookingEnabled == true
+          && get(/databases/$(database)/documents/partnerAccounts/$(request.resource.data.partnerCode)).data.labUid == request.resource.data.labUid);
       allow update: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);
       allow delete: if isSignedIn() && (isAdmin() || resource.data.labUid == request.auth.uid);
     }

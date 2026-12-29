@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import BufferedNumberInput from '../components/BufferedNumberInput';
 import {
   Ban,
   CheckCircle2,
@@ -301,33 +302,39 @@ export default function AdminBillingPage({
 
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">1 Month Price (₹ INR)</label>
-              <input
-                type="number"
+              <BufferedNumberInput
+                allowDecimal={false}
                 min={1}
+                required
                 value={priceInput}
-                onChange={(e) => setPriceInput(e.target.value)}
+                ariaLabel="1 Month Price"
+                onValueChange={(_n, raw) => setPriceInput(raw)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">90 Days Price (₹ INR)</label>
-              <input
-                type="number"
+              <BufferedNumberInput
+                allowDecimal={false}
                 min={1}
+                required
                 value={price90Input}
-                onChange={(e) => setPrice90Input(e.target.value)}
+                ariaLabel="90 Days Price"
+                onValueChange={(_n, raw) => setPrice90Input(raw)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">1 Year Price (₹ INR)</label>
-              <input
-                type="number"
+              <BufferedNumberInput
+                allowDecimal={false}
                 min={1}
+                required
                 value={price365Input}
-                onChange={(e) => setPrice365Input(e.target.value)}
+                ariaLabel="1 Year Price"
+                onValueChange={(_n, raw) => setPrice365Input(raw)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
               />
             </div>

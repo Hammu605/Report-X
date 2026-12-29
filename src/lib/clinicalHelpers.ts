@@ -105,6 +105,7 @@ export function computeFillProgress(tests: Pick<VisitTestDetail, 'results'>[]): 
   let total = 0;
   for (const t of tests) {
     for (const r of t.results) {
+      if (r.isSectionLabel) continue;
       total++;
       if ((r.value ?? '').trim() !== '') filled++;
     }
@@ -115,16 +116,25 @@ export function computeFillProgress(tests: Pick<VisitTestDetail, 'results'>[]): 
 
 export function applyDerivedAndFlags(vt: VisitTestDetail): VisitTestDetail {
   const valuesByCode: Record<string, string> = {};
-  const paramsForDerived: Array<{ id: string; code: string; formula: string }> = [];
+  const paramsForDerived: Array<{ id: string; code: string; formula: string; formulaDecimals?: number | null }> = [];
 
   for (const r of vt.results) {
+    if (r.isSectionLabel) continue;
     valuesByCode[r.parameterCode] = r.value ?? '';
-    paramsForDerived.push({ id: r.id, code: r.parameterCode, formula: r.formula ?? '' });
+    paramsForDerived.push({
+      id: r.id,
+      code: r.parameterCode,
+      formula: r.formula ?? '',
+      formulaDecimals: r.formulaDecimals ?? null,
+    });
   }
 
   const derived = evaluateDerivedParameters(paramsForDerived, valuesByCode);
 
   const nextResults = vt.results.map((r) => {
+    if (r.isSectionLabel) {
+      return { ...r, value: '', flag: 'normal' as const };
+    }
     const val = r.formula?.trim() ? (derived[r.parameterCode] ?? '') : (r.value ?? '');
     const flag = evaluateResultFlag(val, {
       low: r.refLow ?? undefined,

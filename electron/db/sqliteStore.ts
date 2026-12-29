@@ -280,6 +280,14 @@ export class SqliteStore {
     this.ensureColumn('referers', 'partner_booking_enabled', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('referers', 'partner_login_enabled', 'INTEGER NOT NULL DEFAULT 0');
 
+    // v1.9.0 Reportify Pro Test Group Studio & Parameter Editor columns
+    this.ensureColumn('test_parameters', 'formula_decimals', 'INTEGER');
+    this.ensureColumn('test_parameters', 'is_section_label', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('test_parameters', 'interpretation_html', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('test_results', 'formula_decimals', 'INTEGER');
+    this.ensureColumn('test_results', 'is_section_label', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('test_results', 'interpretation_html', "TEXT NOT NULL DEFAULT ''");
+
     if (addedApproved) {
       this.db.run(
         "UPDATE visit_tests SET approved = 1, approved_at = COALESCE(completed_at, updated_at), approved_by = 'Admin' WHERE status = 'completed'",

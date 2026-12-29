@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Phone, Plus, Printer, Receipt, RotateCcw, Search, Trash2, User, X } from 'lucide-react';
 import RecentComboboxInput from '../components/RecentComboboxInput';
+import BufferedNumberInput from '../components/BufferedNumberInput';
 import { EditableCombobox } from '../components/EditableCombobox';
 import { labApi } from '../lib/api';
 import { clampVisitDiscount } from '../lib/clinicalHelpers';
@@ -423,14 +424,18 @@ export default function RegistrationPage({
               <div className="sm:col-span-3">
                 <label className="block text-xs font-medium text-slate-600 mb-1">Age</label>
                 <div className="flex">
-                  <input
-                    type="number"
-                    min={0}
-                    value={age}
-                    onChange={(e) => setAge(e.target.value)}
-                    placeholder="Age"
-                    className="w-1/2 px-2.5 py-2 border border-slate-200 rounded-l-lg text-sm"
-                  />
+                  <div className="w-1/2">
+                    <BufferedNumberInput
+                      min={0}
+                      required
+                      value={age}
+                      ariaLabel="Patient age"
+                      onValueChange={(_n, raw) => setAge(raw)}
+                      placeholder="Age"
+                      className="w-full px-2.5 py-2 border border-slate-200 rounded-l-lg text-sm"
+                      showRequiredHint={false}
+                    />
+                  </div>
                   <select
                     value={ageUnit}
                     onChange={(e) => setAgeUnit(e.target.value as AgeUnit)}
@@ -646,43 +651,48 @@ export default function RegistrationPage({
                           )}
                         </td>
                         <td className="py-2.5 text-right">
-                          <input
-                            type="number"
-                            min={0}
-                            step="1"
-                            value={price}
-                            onChange={(e) => {
-                              const nextPrice = Math.max(0, Number(e.target.value) || 0);
-                              setSelectedLines((prev) =>
-                                prev.map((x) =>
-                                  x.key === line.key
-                                    ? {
-                                        ...x,
-                                        unitPriceOverride: nextPrice,
-                                        itemDiscount: Math.min(x.itemDiscount, nextPrice),
-                                      }
-                                    : x,
-                                ),
-                              );
-                            }}
-                            className="w-24 px-2 py-1 border border-slate-200 rounded text-right text-xs font-medium bg-white"
-                            title="Editable unit price for this bill"
-                          />
+                          <div className="w-24 ml-auto">
+                            <BufferedNumberInput
+                              min={0}
+                              value={price}
+                              ariaLabel={`Price for ${line.name}`}
+                              onValueChange={(n) => {
+                                const nextPrice = n === null ? 0 : Math.max(0, n);
+                                setSelectedLines((prev) =>
+                                  prev.map((x) =>
+                                    x.key === line.key
+                                      ? {
+                                          ...x,
+                                          unitPriceOverride: nextPrice,
+                                          itemDiscount: Math.min(x.itemDiscount, nextPrice),
+                                        }
+                                      : x,
+                                  ),
+                                );
+                              }}
+                              className="w-full px-2 py-1 border border-slate-200 rounded text-right text-xs font-medium bg-white"
+                              title="Editable unit price for this bill"
+                              showRequiredHint={false}
+                            />
+                          </div>
                         </td>
                         <td className="py-2.5 text-right">
-                          <input
-                            type="number"
-                            min={0}
-                            max={price}
-                            value={line.itemDiscount}
-                            onChange={(e) => {
-                              const val = Math.max(0, Number(e.target.value) || 0);
-                              setSelectedLines((prev) =>
-                                prev.map((x) => (x.key === line.key ? { ...x, itemDiscount: val } : x)),
-                              );
-                            }}
-                            className="w-20 px-2 py-1 border border-slate-200 rounded text-right text-xs"
-                          />
+                          <div className="w-20 ml-auto">
+                            <BufferedNumberInput
+                              min={0}
+                              max={price}
+                              value={line.itemDiscount}
+                              ariaLabel={`Discount for ${line.name}`}
+                              onValueChange={(n) => {
+                                const val = n === null ? 0 : Math.max(0, n);
+                                setSelectedLines((prev) =>
+                                  prev.map((x) => (x.key === line.key ? { ...x, itemDiscount: val } : x)),
+                                );
+                              }}
+                              className="w-full px-2 py-1 border border-slate-200 rounded text-right text-xs"
+                              showRequiredHint={false}
+                            />
+                          </div>
                         </td>
                         <td className="py-2.5 text-right font-semibold text-slate-900">{formatCurrencyINR(net)}</td>
                         <td className="py-2.5 text-right">
@@ -744,17 +754,20 @@ export default function RegistrationPage({
                         <option key={m} value={m}>{m}</option>
                       ))}
                     </select>
-                    <input
-                      type="number"
-                      min={0}
-                      value={pay.amount}
-                      onChange={(e) => {
-                        const val = Math.max(0, Number(e.target.value) || 0);
-                        setPayments((prev) => prev.map((x, i) => (i === idx ? { ...x, amount: val } : x)));
-                      }}
-                      className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
-                      placeholder="Amount"
-                    />
+                    <div className="flex-1">
+                      <BufferedNumberInput
+                        min={0}
+                        value={pay.amount}
+                        ariaLabel="Payment amount"
+                        onValueChange={(n) => {
+                          const val = n === null ? 0 : Math.max(0, n);
+                          setPayments((prev) => prev.map((x, i) => (i === idx ? { ...x, amount: val } : x)));
+                        }}
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                        placeholder="Amount"
+                        showRequiredHint={false}
+                      />
+                    </div>
                     {payments.length > 1 && (
                       <button
                         type="button"
@@ -775,18 +788,21 @@ export default function RegistrationPage({
                 </div>
                 <div className="flex justify-between items-center text-slate-600">
                   <span>Extra Discount</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={Math.max(0, totals.subtotal - totals.itemDiscounts)}
-                    value={visitDiscount}
-                    onChange={(e) =>
-                      setVisitDiscount(
-                        clampVisitDiscount(Number(e.target.value), totals.subtotal, totals.itemDiscounts),
-                      )
-                    }
-                    className="w-24 px-2 py-1 border border-slate-200 rounded bg-white text-right text-xs"
-                  />
+                  <div className="w-24">
+                    <BufferedNumberInput
+                      min={0}
+                      max={Math.max(0, totals.subtotal - totals.itemDiscounts)}
+                      value={visitDiscount}
+                      ariaLabel="Extra Discount"
+                      onValueChange={(n) =>
+                        setVisitDiscount(
+                          clampVisitDiscount(n ?? 0, totals.subtotal, totals.itemDiscounts),
+                        )
+                      }
+                      className="w-full px-2 py-1 border border-slate-200 rounded bg-white text-right text-xs"
+                      showRequiredHint={false}
+                    />
+                  </div>
                 </div>
                 {settings?.taxEnabled && settings.taxMode && settings.taxMode !== 'exempt' && (
                   <div className="flex justify-between text-slate-600">

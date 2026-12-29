@@ -82,9 +82,9 @@
     .err { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 9px; padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
     .ok { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 9px; padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; }
 
-    .frame-viewport { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; -webkit-overflow-scrolling: touch; }
-    .frame-scaler { position: relative; width: 100%; overflow: hidden; }
-    iframe { width: 100%; min-height: 70vh; border: 0; background: #fff; display: block; transform-origin: top left; }
+    .frame-viewport { width: 100%; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: #cbd5e1; padding: 14px; display: flex; justify-content: center; -webkit-overflow-scrolling: touch; }
+    .frame-scaler { position: relative; overflow: hidden; background: #fff; box-shadow: 0 8px 28px rgba(15, 23, 42, 0.18); flex-shrink: 0; }
+    iframe { width: 794px; height: 1123px; border: 0; background: #fff; display: block; transform-origin: top left; }
     .backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 28; }
 
     @media (max-width: 820px) {
@@ -343,21 +343,17 @@
               <div class="mobile-stack" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
                 <strong id="viewerTitle" style="font-size:15px;">Patient Report Viewer</strong>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                  <button class="btn" id="copyQrLinkBtn" type="button">Copy Link</button>
                   <button class="btn" id="printViewerBtn" type="button">Print</button>
                   <button class="btn btn-primary" id="downloadViewerBtn" type="button">Download PDF</button>
                   <button class="btn" id="closeViewerBtn" type="button">Close</button>
                 </div>
               </div>
               <div class="pv-toolbar">
-                <div class="pv-pills" id="lhModeBar">
-                  <button type="button" class="pv-pill active" data-lh-mode="lab">Lab Letterhead</button>
-                  <button type="button" class="pv-pill" data-lh-mode="partner" id="btnLhPartner" style="display:none;">Partner Letterhead</button>
-                  <button type="button" class="pv-pill" data-lh-mode="partner_blank" id="btnLhPartnerBlank" style="display:none;">Partner Blank Margin</button>
-                  <button type="button" class="pv-pill" data-lh-mode="plain">No Letterhead</button>
-                </div>
-                <select id="partnerLhTemplateSelect" style="width:auto;display:none;padding:6px 9px;font-size:12px;" title="Select Partner Letterhead Template"></select>
-                <button type="button" class="pv-toggle on" id="sigToggleBtn">Signature: ON</button>
-                <button type="button" class="pv-toggle wm-on" id="wmToggleBtn">Watermark: ON</button>
+                <label style="font-size:11.5px;font-weight:700;color:#475569;">Letterhead:</label>
+                <select id="partnerLhSelect" aria-label="Select Report Letterhead" style="width:auto;min-width:190px;min-height:34px;padding:5px 10px;font-size:12px;font-weight:600;border-radius:8px;"></select>
+                <button type="button" class="pv-toggle" id="sigToggleBtn" style="display:none;">Signature: OFF</button>
+                <button type="button" class="pv-toggle" id="printBgBtn" title="Include letterhead image when printing or saving PDF">Print BG: OFF</button>
                 <div class="pv-pills" id="zoomBar">
                   <button type="button" class="pv-pill active" data-zoom="fit">Fit</button>
                   <button type="button" class="pv-pill" data-zoom="75">75%</button>
@@ -427,11 +423,12 @@
         pickMode: 'groups',
         step: 1,
         viewerBaseHtml: '',
+        viewerToken: '',
         viewerMode: 'lab',
-        viewerShowSignature: true,
-        viewerShowWatermark: true,
-        viewerZoom: 'fit',
-        viewerPartnerLhUrl: ''
+        viewerSelectedTemplateId: '',
+        viewerShowSignature: false,
+        viewerPrintBg: false,
+        viewerZoom: 'fit'
       };
 
       function el(id) { return document.getElementById(id); }
@@ -480,38 +477,29 @@
         var vp = el('partnerFrameViewport');
         var sc = el('partnerFrameScaler');
         var fr = el('partnerReportFrame');
-        var viewW = vp.clientWidth || window.innerWidth - 36;
+        var availW = Math.max(280, (vp.clientWidth || window.innerWidth - 48) - 28);
         var desktopW = 794;
         var zoomMode = state.viewerZoom || 'fit';
         var scale = 1;
         if (zoomMode === 'fit') {
-          scale = viewW < desktopW ? Math.max(0.35, viewW / desktopW) : 1;
+          scale = availW < desktopW ? Math.max(0.35, availW / desktopW) : 1;
         } else {
           scale = Math.max(0.35, Math.min(1.5, Number(zoomMode) / 100 || 1));
         }
 
-        if (zoomMode !== 'fit' || viewW < desktopW) {
-          fr.style.width = desktopW + 'px';
-          fr.style.transform = 'scale(' + scale + ')';
-          var docH = 1123;
-          try {
-            var d = fr.contentDocument;
-            if (d && d.documentElement) {
-              docH = Math.max(700, d.documentElement.scrollHeight, d.body ? d.body.scrollHeight : 700);
-            }
-          } catch (_) {}
-          fr.style.height = docH + 'px';
-          fr.style.minHeight = docH + 'px';
-          sc.style.width = Math.ceil(desktopW * scale) + 'px';
-          sc.style.height = Math.ceil(docH * scale) + 'px';
-        } else {
-          fr.style.width = '100%';
-          fr.style.transform = 'none';
-          fr.style.height = '72vh';
-          fr.style.minHeight = '72vh';
-          sc.style.width = '100%';
-          sc.style.height = 'auto';
-        }
+        fr.style.width = desktopW + 'px';
+        fr.style.transform = 'scale(' + scale + ')';
+        var docH = 1123;
+        try {
+          var d = fr.contentDocument;
+          if (d && d.documentElement) {
+            docH = Math.max(1123, d.documentElement.scrollHeight, d.body ? d.body.scrollHeight : 1123);
+          }
+        } catch (_) {}
+        fr.style.height = docH + 'px';
+        fr.style.minHeight = docH + 'px';
+        sc.style.width = Math.ceil(desktopW * scale) + 'px';
+        sc.style.height = Math.ceil(docH * scale) + 'px';
       }
       el('partnerReportFrame').addEventListener('load', fitPartnerViewerFrame);
       window.addEventListener('resize', fitPartnerViewerFrame);
@@ -646,15 +634,16 @@
       }
 
       function renderAllBookingViews() {
-        var pending = state.bookings.filter(function (b) { return b.status !== 'confirmed'; }).length;
+        var pending = state.bookings.filter(function (b) { return b.status === 'pending' || b.status === 'received'; }).length;
         el('dashBookingsCount').textContent = String(state.bookings.length);
         el('dashPendingCount').textContent = String(pending);
 
         var tb = el('bookingsBody');
         tb.innerHTML = state.bookings.length === 0
-          ? '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:24px;">No partner bookings submitted yet.</td></tr>'
+          ? '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:24px;">No partner bookings or lab referrals yet.</td></tr>'
           : state.bookings.map(function (b) {
-              var pillClass = b.status === 'confirmed' ? 'pill-green' : 'pill-amber';
+              var pillClass = (b.status === 'confirmed' || b.status === 'completed') ? 'pill-green' : 'pill-amber';
+              var srcBadge = b.source === 'lab_direct' ? ' <span class="pill pill-blue" style="font-size:9.5px;padding:2px 7px;">Lab Direct</span>' : '';
               var itemsTxt = (b.items || []).map(function (it) {
                 return esc(it.name) + (it.sampleBarcode ? ' (<code>' + esc(it.sampleBarcode) + '</code>)' : '');
               }).join(', ');
@@ -662,7 +651,7 @@
                 ? '<button class="btn btn-primary" data-view-token="' + esc(b.reportToken) + '" data-patient="' + esc(b.patientName) + '">View Report</button>'
                 : '<span style="color:#94a3b8;font-size:11px;">Pending Lab</span>';
               return '<tr>' +
-                '<td data-label="Booking"><strong>' + esc(b.bookingCode) + '</strong><div style="font-size:11px;color:#64748b;">' + esc((b.createdAtIso || '').slice(0, 10)) + '</div></td>' +
+                '<td data-label="Booking"><strong>' + esc(b.bookingCode) + '</strong>' + srcBadge + '<div style="font-size:11px;color:#64748b;">' + esc((b.createdAtIso || '').slice(0, 10)) + '</div></td>' +
                 '<td data-label="Patient"><strong>' + esc(b.patientName) + '</strong><div style="font-size:11px;color:#64748b;">' + esc(b.age) + ' ' + esc(b.ageUnit) + ' / ' + esc(b.gender) + '</div></td>' +
                 '<td data-label="Tests">' + itemsTxt + '</td>' +
                 '<td data-label="Status"><span class="pill ' + pillClass + '">' + esc(b.status) + '</span>' + (b.uid ? '<div style="font-size:10px;color:#64748b;">#' + esc(b.uid) + '</div>' : '') + '</td>' +
@@ -719,48 +708,83 @@
       }
 
       function getPartnerLetterheadTemplates() {
-        if (!state.partner) return [];
+        if (!state.partner || !state.partner.letterheadEnabled) return [];
         var list = Array.isArray(state.partner.letterheadFiles) ? state.partner.letterheadFiles.slice() : [];
         if (list.length === 0 && state.partner.letterheadDataUrl) {
-          list.push({ id: 'primary', name: 'Partner Letterhead', dataUrl: state.partner.letterheadDataUrl });
+          list.push({
+            id: 'primary',
+            name: (state.partner.partnerName || 'Partner') + ' Letterhead',
+            dataUrl: state.partner.letterheadDataUrl,
+            topMarginMm: Math.round((state.partner.letterheadHeaderCm || 3.5) * 10),
+            bottomMarginMm: Math.round((state.partner.letterheadFooterCm || 2.0) * 10),
+            leftMarginMm: 8,
+            rightMarginMm: 8
+          });
         }
         return list.filter(function (f) { return f && f.dataUrl; });
       }
 
-      function buildViewerStyledHtml() {
+      function stripExistingBgImg(html) {
+        return String(html || '').replace(/<img\b[^>]*class=["'][^"']*rx-lh-ref-bg[^"']*["'][^>]*\/?>/gi, '');
+      }
+
+      function hasEmbeddedRefBg(html) {
+        return /rx-lh-ref-bg/i.test(String(html || ''));
+      }
+
+      function getCurrentShareUrl() {
+        var base = window.location.origin + '/?t=' + encodeURIComponent(state.viewerToken || '');
+        if (!state.partner || !state.partner.partnerCode) return base;
+        if (state.viewerMode === 'partner' && state.viewerSelectedTemplateId) {
+          return base + '&p=' + encodeURIComponent(state.partner.partnerCode) + '&lh=' + encodeURIComponent(state.viewerSelectedTemplateId);
+        }
+        if (state.viewerMode === 'designed') {
+          return base + '&p=' + encodeURIComponent(state.partner.partnerCode) + '&lh=designed';
+        }
+        return base;
+      }
+
+      function buildViewerStyledHtml(forceKeepBg) {
         var html = state.viewerBaseHtml || '';
         if (!html) return '';
         var mode = state.viewerMode || 'lab';
+        var keepBg = forceKeepBg === true || Boolean(state.viewerPrintBg);
         var extraCss = [];
-        if (!state.viewerShowSignature) {
-          extraCss.push('.rx-sig-block{display:none !important;}');
-        }
-        if (!state.viewerShowWatermark) {
-          extraCss.push('.rx-watermark{display:none !important;}');
-        }
-        var partnerLhUrl = state.viewerPartnerLhUrl || (state.partner && state.partner.letterheadDataUrl) || '';
-        var hCm = (state.partner && state.partner.letterheadHeaderCm) || 3.5;
-        var fCm = (state.partner && state.partner.letterheadFooterCm) || 2.0;
 
-        if (mode === 'partner' && partnerLhUrl) {
-          extraCss.push('.rx-lab-header,.rx-page-footer{display:none !important;}');
-          extraCss.push('@page{size:A4 portrait;margin:0;}');
-          extraCss.push('.sheet{padding:' + hCm + 'cm 10mm ' + fCm + 'cm 10mm !important;}');
-          extraCss.push('body{background:#fff !important;}');
-          extraCss.push('@media print{.sheet{padding:' + hCm + 'cm 10mm ' + fCm + 'cm 10mm !important;}}');
-          var bgImg = '<img src="' + partnerLhUrl + '" alt="Partner Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />';
-          html = html.replace('<body>', '<body>' + bgImg);
-        } else if (mode === 'partner_blank' && state.partner) {
-          extraCss.push('.rx-lab-header,.rx-page-footer{display:none !important;}');
-          extraCss.push('@page{size:A4 portrait;margin:' + hCm + 'cm 10mm ' + fCm + 'cm 10mm;}');
-          extraCss.push('.sheet{padding:' + hCm + 'cm 10mm ' + fCm + 'cm 10mm !important;}');
-          extraCss.push('@media print{.sheet{padding:0 !important;}}');
-        } else if (mode === 'plain') {
-          extraCss.push('.rx-lab-header,.rx-page-footer{display:none !important;}');
-          extraCss.push('@page{size:A4 portrait;margin:35mm 10mm 22mm 10mm;}');
-          extraCss.push('.sheet{padding:12mm 10mm !important;}body{background:#fff !important;}');
-          extraCss.push('@media print{.sheet{padding:0 !important;}}');
+        if (mode === 'partner') {
+          var tpls = getPartnerLetterheadTemplates();
+          var tpl = tpls.find(function (t) { return String(t.id) === String(state.viewerSelectedTemplateId); }) || tpls[0];
+          if (tpl && tpl.dataUrl) {
+            html = stripExistingBgImg(html);
+            var topMm = Number.isFinite(Number(tpl.topMarginMm)) ? Number(tpl.topMarginMm) : Math.round(((state.partner && state.partner.letterheadHeaderCm) || 3.5) * 10);
+            var botMm = Number.isFinite(Number(tpl.bottomMarginMm)) ? Number(tpl.bottomMarginMm) : Math.round(((state.partner && state.partner.letterheadFooterCm) || 2.0) * 10);
+            var leftMm = Number.isFinite(Number(tpl.leftMarginMm)) ? Number(tpl.leftMarginMm) : 8;
+            var rightMm = Number.isFinite(Number(tpl.rightMarginMm)) ? Number(tpl.rightMarginMm) : 8;
+            extraCss.push('.rx-lab-header,.rx-page-footer,.rx-sig-block{display:none !important;}');
+            extraCss.push('@page{size:A4 portrait;margin:0;}');
+            extraCss.push('body{background:#fff !important;margin:0 !important;}');
+            extraCss.push('.sheet{position:relative;z-index:1;padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}');
+            extraCss.push('@media print{.sheet{padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}' + (keepBg ? '' : '.rx-lh-ref-bg{display:none !important;}') + '}');
+            var bgImg = '<img class="rx-lh-ref-bg" src="' + tpl.dataUrl + '" alt="Partner Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />';
+            html = html.replace(/<body([^>]*)>/i, '<body$1>' + bgImg);
+          }
+        } else if (mode === 'designed') {
+          html = stripExistingBgImg(html);
+          if (!state.viewerShowSignature) {
+            extraCss.push('.rx-sig-block{display:none !important;}');
+          }
+          extraCss.push('@media print{.rx-lh-ref-bg{display:none !important;}}');
+        } else {
+          // Lab Letterhead: keep synced lab letterhead image intact; hide background on print only if Print BG is OFF
+          var labHasBg = hasEmbeddedRefBg(html);
+          if (labHasBg || !state.viewerShowSignature) {
+            extraCss.push('.rx-sig-block{display:none !important;}');
+          }
+          if (labHasBg && !keepBg) {
+            extraCss.push('@media print{.rx-lh-ref-bg{display:none !important;}}');
+          }
         }
+
         if (extraCss.length > 0) {
           html = html.replace('</head>', '<style>' + extraCss.join('\n') + '</style></head>');
         }
@@ -768,34 +792,33 @@
       }
 
       function syncViewerControlsUi() {
-        Array.prototype.forEach.call(document.querySelectorAll('[data-lh-mode]'), function (btn) {
-          btn.classList.toggle('active', btn.getAttribute('data-lh-mode') === state.viewerMode);
-        });
+        var mode = state.viewerMode || 'lab';
+        var showSigToggle = mode === 'designed' || (mode === 'lab' && !hasEmbeddedRefBg(state.viewerBaseHtml));
         var sigBtn = el('sigToggleBtn');
+        sigBtn.style.display = showSigToggle ? 'inline-block' : 'none';
         sigBtn.textContent = 'Signature: ' + (state.viewerShowSignature ? 'ON' : 'OFF');
         sigBtn.classList.toggle('on', state.viewerShowSignature);
-        var wmBtn = el('wmToggleBtn');
-        wmBtn.textContent = 'Watermark: ' + (state.viewerShowWatermark ? 'ON' : 'OFF');
-        wmBtn.classList.toggle('wm-on', state.viewerShowWatermark);
+
+        var hasBg = mode === 'partner' || (mode === 'lab' && hasEmbeddedRefBg(state.viewerBaseHtml));
+        var bgBtn = el('printBgBtn');
+        bgBtn.style.display = hasBg ? 'inline-block' : 'none';
+        bgBtn.textContent = 'Print BG: ' + (state.viewerPrintBg ? 'ON' : 'OFF');
+        bgBtn.classList.toggle('wm-on', state.viewerPrintBg);
+
         Array.prototype.forEach.call(document.querySelectorAll('[data-zoom]'), function (btn) {
           btn.classList.toggle('active', btn.getAttribute('data-zoom') === state.viewerZoom);
         });
-        var tplSel = el('partnerLhTemplateSelect');
-        if (tplSel) {
-          var tpls = getPartnerLetterheadTemplates();
-          tplSel.style.display = state.viewerMode === 'partner' && tpls.length > 1 ? 'inline-block' : 'none';
-        }
       }
 
       function renderViewerFrame() {
-        var html = buildViewerStyledHtml();
+        var html = buildViewerStyledHtml(false);
         if (!html) return;
         syncViewerControlsUi();
         el('partnerReportFrame').srcdoc = html;
       }
 
-      function printCleanViewerHtml() {
-        var html = buildViewerStyledHtml();
+      function printCleanViewerHtml(forceKeepBg) {
+        var html = buildViewerStyledHtml(forceKeepBg === true);
         if (!html) return;
         var printFrame = document.createElement('iframe');
         printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
@@ -829,23 +852,30 @@
         var data = {};
         Object.keys(doc.fields || {}).forEach(function (k) { data[k] = decodeVal(doc.fields[k]); });
         state.viewerBaseHtml = data.printableHtml || '';
+        state.viewerToken = token;
         el('viewerTitle').textContent = 'Report: ' + (patientName || token);
 
         var tpls = getPartnerLetterheadTemplates();
-        var canPartner = Boolean(state.partner && state.partner.letterheadEnabled);
-        el('btnLhPartner').style.display = canPartner && tpls.length > 0 ? 'inline-block' : 'none';
-        el('btnLhPartnerBlank').style.display = canPartner ? 'inline-block' : 'none';
-
-        var tplSel = el('partnerLhTemplateSelect');
-        tplSel.innerHTML = tpls.map(function (t) {
-          return '<option value="' + esc(t.dataUrl) + '">' + esc(t.name || 'Template') + '</option>';
+        var sel = el('partnerLhSelect');
+        var optsHtml = tpls.map(function (t) {
+          return '<option value="partner:' + esc(t.id) + '">' + esc(t.name || 'Partner Letterhead') + '</option>';
         }).join('');
-        state.viewerPartnerLhUrl = tpls[0] ? tpls[0].dataUrl : '';
-        if (tplSel && state.viewerPartnerLhUrl) tplSel.value = state.viewerPartnerLhUrl;
+        optsHtml += '<option value="lab">Lab Letterhead</option>';
+        optsHtml += '<option value="designed">Invoice (Designed)</option>';
+        sel.innerHTML = optsHtml;
 
-        state.viewerMode = 'lab';
-        state.viewerShowSignature = true;
-        state.viewerShowWatermark = true;
+        if (tpls.length > 0) {
+          state.viewerMode = 'partner';
+          state.viewerSelectedTemplateId = String(tpls[0].id);
+          sel.value = 'partner:' + String(tpls[0].id);
+          state.viewerShowSignature = false;
+        } else {
+          state.viewerMode = 'lab';
+          state.viewerSelectedTemplateId = '';
+          sel.value = 'lab';
+          state.viewerShowSignature = !hasEmbeddedRefBg(state.viewerBaseHtml);
+        }
+        state.viewerPrintBg = false;
         renderViewerFrame();
         el('reportViewerCard').style.display = 'block';
         fitPartnerViewerFrame();
@@ -1064,15 +1094,21 @@
       el('testFilter').addEventListener('input', renderCatalogPicker);
       el('estSearch').addEventListener('input', renderEstimate);
       el('refreshBookingsBtn').addEventListener('click', loadBookings);
-      Array.prototype.forEach.call(document.querySelectorAll('[data-lh-mode]'), function (btn) {
-        btn.addEventListener('click', function () {
-          state.viewerMode = btn.getAttribute('data-lh-mode') || 'lab';
-          renderViewerFrame();
-          fitPartnerViewerFrame();
-        });
-      });
-      el('partnerLhTemplateSelect').addEventListener('change', function () {
-        state.viewerPartnerLhUrl = el('partnerLhTemplateSelect').value;
+      el('partnerLhSelect').addEventListener('change', function () {
+        var val = el('partnerLhSelect').value || 'lab';
+        if (val.indexOf('partner:') === 0) {
+          state.viewerMode = 'partner';
+          state.viewerSelectedTemplateId = val.slice('partner:'.length);
+          state.viewerShowSignature = false;
+        } else if (val === 'designed') {
+          state.viewerMode = 'designed';
+          state.viewerSelectedTemplateId = '';
+          state.viewerShowSignature = true;
+        } else {
+          state.viewerMode = 'lab';
+          state.viewerSelectedTemplateId = '';
+          state.viewerShowSignature = !hasEmbeddedRefBg(state.viewerBaseHtml);
+        }
         renderViewerFrame();
         fitPartnerViewerFrame();
       });
@@ -1081,10 +1117,19 @@
         renderViewerFrame();
         fitPartnerViewerFrame();
       });
-      el('wmToggleBtn').addEventListener('click', function () {
-        state.viewerShowWatermark = !state.viewerShowWatermark;
+      el('printBgBtn').addEventListener('click', function () {
+        state.viewerPrintBg = !state.viewerPrintBg;
         renderViewerFrame();
         fitPartnerViewerFrame();
+      });
+      el('copyQrLinkBtn').addEventListener('click', function () {
+        var shareUrl = getCurrentShareUrl();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareUrl).then(function () {
+            el('copyQrLinkBtn').textContent = 'Copied!';
+            setTimeout(function () { el('copyQrLinkBtn').textContent = 'Copy Link'; }, 1800);
+          });
+        }
       });
       Array.prototype.forEach.call(document.querySelectorAll('[data-zoom]'), function (btn) {
         btn.addEventListener('click', function () {
@@ -1093,8 +1138,8 @@
           fitPartnerViewerFrame();
         });
       });
-      el('printViewerBtn').addEventListener('click', printCleanViewerHtml);
-      el('downloadViewerBtn').addEventListener('click', printCleanViewerHtml);
+      el('printViewerBtn').addEventListener('click', function () { printCleanViewerHtml(false); });
+      el('downloadViewerBtn').addEventListener('click', function () { printCleanViewerHtml(true); });
       el('closeViewerBtn').addEventListener('click', function () { el('reportViewerCard').style.display = 'none'; });
 
       el('submitBookingBtn').addEventListener('click', async function () {
