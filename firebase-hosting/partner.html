@@ -7,6 +7,8 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="canonical" href="https://report-x-lab.web.app/partner" />
   <meta name="robots" content="index, follow" />
+  <script src="/partner-qr.js"></script>
+  <script src="/partner-report-style.js"></script>
   <style>
     :root {
       --bg: #f8fafc;
@@ -75,6 +77,18 @@
     .pv-toggle { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; background: #f8fafc; color: #475569; }
     .pv-toggle.on { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
     .pv-toggle.wm-on { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+    .ps-panel { display: none; border: 1px solid var(--border); background: #f8fafc; border-radius: 12px; padding: 14px; gap: 12px; flex-direction: column; }
+    .ps-panel.open { display: flex; }
+    .ps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+    .ps-label { display: block; font-size: 10.5px; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .ps-input { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 9px; font-size: 12.5px; min-height: 34px; background: #fff; color: #0f172a; }
+    .ps-checks { display: flex; flex-wrap: wrap; gap: 10px 16px; padding-top: 6px; border-top: 1px solid #e2e8f0; }
+    .ps-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; }
+    .ps-check input { width: 15px; height: 15px; }
+    .qr-live-chip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 9px; font-size: 11px; font-weight: 700; color: #1d4ed8; }
+    .qr-live-chip.flash { background: #dcfce7; border-color: #86efac; color: #166534; }
+    .qr-mini-box { width: 42px; height: 42px; background: #fff; border: 1px solid #cbd5e1; border-radius: 5px; display: grid; place-items: center; overflow: hidden; flex-shrink: 0; }
+    .qr-mini-box svg { width: 40px; height: 40px; display: block; }
 
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
@@ -343,6 +357,10 @@
               <div class="mobile-stack" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
                 <strong id="viewerTitle" style="font-size:15px;">Patient Report Viewer</strong>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                  <div class="qr-live-chip" id="qrLiveChip" title="Live QR code inside this report updates automatically on every change">
+                    <span class="qr-mini-box" id="liveQrMini"></span>
+                    <span id="qrLiveStatus">Live QR Ready</span>
+                  </div>
                   <button class="btn" id="copyQrLinkBtn" type="button">Copy Link</button>
                   <button class="btn" id="printViewerBtn" type="button">Print</button>
                   <button class="btn btn-primary" id="downloadViewerBtn" type="button">Download PDF</button>
@@ -352,6 +370,7 @@
               <div class="pv-toolbar">
                 <label style="font-size:11.5px;font-weight:700;color:#475569;">Letterhead:</label>
                 <select id="partnerLhSelect" aria-label="Select Report Letterhead" style="width:auto;min-width:190px;min-height:34px;padding:5px 10px;font-size:12px;font-weight:600;border-radius:8px;"></select>
+                <button type="button" class="pv-toggle" id="pageSetupToggleBtn">Page Setup</button>
                 <button type="button" class="pv-toggle" id="sigToggleBtn" style="display:none;">Signature: OFF</button>
                 <button type="button" class="pv-toggle" id="printBgBtn" title="Include letterhead image when printing or saving PDF">Print BG: OFF</button>
                 <div class="pv-pills" id="zoomBar">
@@ -359,6 +378,45 @@
                   <button type="button" class="pv-pill" data-zoom="75">75%</button>
                   <button type="button" class="pv-pill" data-zoom="100">100%</button>
                   <button type="button" class="pv-pill" data-zoom="125">125%</button>
+                </div>
+              </div>
+              <!-- Partner Page Setup Panel -->
+              <div class="ps-panel" id="partnerPageSetupPanel">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:13px;color:#0f172a;">Page Setup &amp; Typography (Live QR Sync)</strong>
+                  <button type="button" class="btn" id="psResetBtn" style="min-height:30px;padding:4px 10px;font-size:11.5px;">Reset Defaults</button>
+                </div>
+                <div class="ps-grid">
+                  <div><label class="ps-label" for="psTopMm">Top (mm)</label><input class="ps-input" id="psTopMm" type="text" inputmode="numeric" /></div>
+                  <div><label class="ps-label" for="psBotMm">Bottom (mm)</label><input class="ps-input" id="psBotMm" type="text" inputmode="numeric" /></div>
+                  <div><label class="ps-label" for="psLeftMm">Left (mm)</label><input class="ps-input" id="psLeftMm" type="text" inputmode="numeric" /></div>
+                  <div><label class="ps-label" for="psRightMm">Right (mm)</label><input class="ps-input" id="psRightMm" type="text" inputmode="numeric" /></div>
+                  <div>
+                    <label class="ps-label" for="psFontFamily">Font Family</label>
+                    <select class="ps-input" id="psFontFamily">
+                      <option value="Arial, Helvetica, sans-serif">Arial</option>
+                      <option value="'Segoe UI', Arial, sans-serif">Segoe UI</option>
+                      <option value="Roboto, Arial, sans-serif">Roboto</option>
+                      <option value="Georgia, 'Times New Roman', serif">Georgia</option>
+                      <option value="'Times New Roman', Times, serif">Times New Roman</option>
+                      <option value="Calibri, Arial, sans-serif">Calibri</option>
+                      <option value="Verdana, Arial, sans-serif">Verdana</option>
+                    </select>
+                  </div>
+                  <div><label class="ps-label" for="psFontSizePx">Font Size (px)</label><input class="ps-input" id="psFontSizePx" type="text" inputmode="numeric" placeholder="8-16" /></div>
+                  <div><label class="ps-label" for="psLineSpacing">Line Spacing</label><input class="ps-input" id="psLineSpacing" type="text" inputmode="decimal" placeholder="1.0-2.0" /></div>
+                </div>
+                <div class="ps-checks">
+                  <label class="ps-check" id="psHeaderWrap"><input type="checkbox" id="psShowHeader" checked /> Show Invoice Header</label>
+                  <label class="ps-check" id="psFooterWrap"><input type="checkbox" id="psShowFooter" checked /> Show Footer</label>
+                  <label class="ps-check" id="psSigWrap"><input type="checkbox" id="psShowSignature" checked /> Show Signature</label>
+                  <label class="ps-check"><input type="checkbox" id="psShowReferer" checked /> Show Ref. By</label>
+                  <label class="ps-check"><input type="checkbox" id="psShowDoctor" checked /> Show Doctor Name</label>
+                  <label class="ps-check"><input type="checkbox" id="psShowTimes" checked /> Show Dates/Times</label>
+                  <label class="ps-check"><input type="checkbox" id="psShowWatermark" checked /> Show Watermark</label>
+                </div>
+                <div style="font-size:11px;color:#64748b;word-break:break-all;">
+                  <strong>Live QR Target:</strong> <code id="liveQrUrlText" style="color:#1d4ed8;">-</code>
                 </div>
               </div>
             </div>
@@ -423,12 +481,30 @@
         pickMode: 'groups',
         step: 1,
         viewerBaseHtml: '',
+        viewerDocData: null,
         viewerToken: '',
-        viewerMode: 'lab',
+        viewerMode: 'designed',
         viewerSelectedTemplateId: '',
-        viewerShowSignature: false,
+        viewerShowSignature: true,
         viewerPrintBg: false,
-        viewerZoom: 'fit'
+        viewerZoom: 'fit',
+        pageSetup: {
+          topMm: 6,
+          bottomMm: 6,
+          leftMm: 8,
+          rightMm: 8,
+          fontFamily: 'Arial, Helvetica, sans-serif',
+          fontSizePx: 11,
+          lineSpacing: 1.35,
+          showHeader: true,
+          showFooter: true,
+          showSignature: true,
+          showReferer: true,
+          showDoctor: true,
+          showTimes: true,
+          showWatermark: true
+        },
+        qrFlashTimer: null
       };
 
       function el(id) { return document.getElementById(id); }
@@ -707,101 +783,189 @@
         });
       }
 
+      var reportStyle = window.rxPartnerReportStyle;
+      var renderQrSvg = window.rxRenderQrSvg;
+
       function getPartnerLetterheadTemplates() {
-        if (!state.partner || !state.partner.letterheadEnabled) return [];
-        var list = Array.isArray(state.partner.letterheadFiles) ? state.partner.letterheadFiles.slice() : [];
-        if (list.length === 0 && state.partner.letterheadDataUrl) {
-          list.push({
-            id: 'primary',
-            name: (state.partner.partnerName || 'Partner') + ' Letterhead',
-            dataUrl: state.partner.letterheadDataUrl,
-            topMarginMm: Math.round((state.partner.letterheadHeaderCm || 3.5) * 10),
-            bottomMarginMm: Math.round((state.partner.letterheadFooterCm || 2.0) * 10),
-            leftMarginMm: 8,
-            rightMarginMm: 8
-          });
+        return reportStyle.getPartnerTemplates(state.partner);
+      }
+
+      function getActiveDesignedAssets() {
+        var d = state.viewerDocData || {};
+        var p = state.partner || {};
+        return {
+          designedHeaderHtml: d.designedHeaderHtml || p.designedHeaderHtml || '',
+          designedFooterHtml: d.designedFooterHtml || p.designedFooterHtml || '',
+          designedSignatureHtml: d.designedSignatureHtml || p.designedSignatureHtml || '',
+          designedMargins: d.designedMargins || p.designedMargins || { topMm: 6, bottomMm: 6, leftMm: 8, rightMm: 8 }
+        };
+      }
+
+      function getModeDefaults(mode, tplId) {
+        if (mode === 'partner') {
+          var found = reportStyle.findTemplate(state.partner, tplId);
+          var tpl = found.tpl;
+          return {
+            topMm: tpl && Number.isFinite(Number(tpl.topMarginMm)) ? Number(tpl.topMarginMm) : Math.round(((state.partner && state.partner.letterheadHeaderCm) || 3.5) * 10),
+            bottomMm: tpl && Number.isFinite(Number(tpl.bottomMarginMm)) ? Number(tpl.bottomMarginMm) : Math.round(((state.partner && state.partner.letterheadFooterCm) || 2.0) * 10),
+            leftMm: tpl && Number.isFinite(Number(tpl.leftMarginMm)) ? Number(tpl.leftMarginMm) : 8,
+            rightMm: tpl && Number.isFinite(Number(tpl.rightMarginMm)) ? Number(tpl.rightMarginMm) : 8,
+            fontFamily: 'Arial, Helvetica, sans-serif',
+            fontSizePx: 11,
+            lineSpacing: 1.35,
+            showHeader: false,
+            showFooter: false,
+            showSignature: false,
+            showReferer: true,
+            showDoctor: true,
+            showTimes: true,
+            showWatermark: true,
+            templateIndex: found.index
+          };
         }
-        return list.filter(function (f) { return f && f.dataUrl; });
+        var dm = getActiveDesignedAssets().designedMargins || { topMm: 6, bottomMm: 6, leftMm: 8, rightMm: 8 };
+        return {
+          topMm: dm.topMm !== undefined ? dm.topMm : 6,
+          bottomMm: dm.bottomMm !== undefined ? dm.bottomMm : 6,
+          leftMm: dm.leftMm !== undefined ? dm.leftMm : 8,
+          rightMm: dm.rightMm !== undefined ? dm.rightMm : 8,
+          fontFamily: 'Arial, Helvetica, sans-serif',
+          fontSizePx: 11,
+          lineSpacing: 1.35,
+          showHeader: true,
+          showFooter: true,
+          showSignature: true,
+          showReferer: true,
+          showDoctor: true,
+          showTimes: true,
+          showWatermark: true,
+          templateIndex: -1
+        };
       }
 
-      function stripExistingBgImg(html) {
-        return String(html || '').replace(/<img\b[^>]*class=["'][^"']*rx-lh-ref-bg[^"']*["'][^>]*\/?>/gi, '');
+      function psStorageKey() {
+        var code = (state.partner && state.partner.partnerCode) || 'default';
+        var key = state.viewerMode === 'partner' ? 'p_' + state.viewerSelectedTemplateId : 'designed';
+        return 'rx_partner_ps_' + code + '_' + key;
       }
 
-      function hasEmbeddedRefBg(html) {
-        return /rx-lh-ref-bg/i.test(String(html || ''));
+      function loadModePageSetup(mode, tplId) {
+        var defs = getModeDefaults(mode, tplId);
+        var merged = Object.assign({}, defs);
+        try {
+          var raw = localStorage.getItem(psStorageKey());
+          if (raw) {
+            var saved = JSON.parse(raw);
+            if (saved && typeof saved === 'object') {
+              Object.keys(saved).forEach(function (k) {
+                if (saved[k] !== undefined && saved[k] !== null && saved[k] !== '') merged[k] = saved[k];
+              });
+            }
+          }
+        } catch (_) {}
+        state.pageSetup = merged;
+        state.viewerShowSignature = mode === 'designed' ? merged.showSignature !== false : false;
+        syncPageSetupInputs();
+      }
+
+      function persistPageSetup() {
+        try {
+          localStorage.setItem(psStorageKey(), JSON.stringify(state.pageSetup));
+        } catch (_) {}
+      }
+
+      function syncPageSetupInputs() {
+        var ps = state.pageSetup;
+        if (el('psTopMm')) el('psTopMm').value = String(ps.topMm);
+        if (el('psBotMm')) el('psBotMm').value = String(ps.bottomMm);
+        if (el('psLeftMm')) el('psLeftMm').value = String(ps.leftMm);
+        if (el('psRightMm')) el('psRightMm').value = String(ps.rightMm);
+        if (el('psFontFamily')) el('psFontFamily').value = ps.fontFamily || 'Arial, Helvetica, sans-serif';
+        if (el('psFontSizePx')) el('psFontSizePx').value = String(ps.fontSizePx || 11);
+        if (el('psLineSpacing')) el('psLineSpacing').value = String(ps.lineSpacing || 1.35);
+        if (el('psShowHeader')) el('psShowHeader').checked = ps.showHeader !== false;
+        if (el('psShowFooter')) el('psShowFooter').checked = ps.showFooter !== false;
+        if (el('psShowSignature')) el('psShowSignature').checked = ps.showSignature !== false;
+        if (el('psShowReferer')) el('psShowReferer').checked = ps.showReferer !== false;
+        if (el('psShowDoctor')) el('psShowDoctor').checked = ps.showDoctor !== false;
+        if (el('psShowTimes')) el('psShowTimes').checked = ps.showTimes !== false;
+        if (el('psShowWatermark')) el('psShowWatermark').checked = ps.showWatermark !== false;
+        var isDesigned = state.viewerMode === 'designed';
+        if (el('psHeaderWrap')) el('psHeaderWrap').style.display = isDesigned ? 'inline-flex' : 'none';
+        if (el('psFooterWrap')) el('psFooterWrap').style.display = isDesigned ? 'inline-flex' : 'none';
+        if (el('psSigWrap')) el('psSigWrap').style.display = isDesigned ? 'inline-flex' : 'none';
       }
 
       function getCurrentShareUrl() {
-        var base = window.location.origin + '/?t=' + encodeURIComponent(state.viewerToken || '');
-        if (!state.partner || !state.partner.partnerCode) return base;
-        if (state.viewerMode === 'partner' && state.viewerSelectedTemplateId) {
-          return base + '&p=' + encodeURIComponent(state.partner.partnerCode) + '&lh=' + encodeURIComponent(state.viewerSelectedTemplateId);
+        var found = state.viewerMode === 'partner'
+          ? reportStyle.findTemplate(state.partner, state.viewerSelectedTemplateId)
+          : { tpl: null, index: -1 };
+        var defs = getModeDefaults(state.viewerMode, state.viewerSelectedTemplateId);
+        return reportStyle.buildReportShareUrl({
+          origin: window.location.origin,
+          token: state.viewerToken,
+          partnerCode: state.partner && state.partner.partnerCode,
+          mode: state.viewerMode,
+          templateIndex: found.index,
+          templateId: state.viewerSelectedTemplateId,
+          pageSetup: Object.assign({}, state.pageSetup, {
+            showSignature: state.viewerMode === 'designed' ? state.viewerShowSignature : false
+          }),
+          defaults: defs
+        });
+      }
+
+      function flashLiveQr(qrUrl) {
+        try {
+          if (el('liveQrMini') && typeof renderQrSvg === 'function') {
+            el('liveQrMini').innerHTML = renderQrSvg(qrUrl, 40);
+          }
+        } catch (_) {}
+        if (el('liveQrUrlText')) el('liveQrUrlText').textContent = qrUrl;
+        var chip = el('qrLiveChip');
+        var status = el('qrLiveStatus');
+        if (chip && status) {
+          status.textContent = 'QR Refreshed ✓';
+          chip.classList.add('flash');
+          if (state.qrFlashTimer) clearTimeout(state.qrFlashTimer);
+          state.qrFlashTimer = setTimeout(function () {
+            status.textContent = 'Live QR Synced';
+            chip.classList.remove('flash');
+          }, 1200);
         }
-        if (state.viewerMode === 'designed') {
-          return base + '&p=' + encodeURIComponent(state.partner.partnerCode) + '&lh=designed';
-        }
-        return base;
       }
 
       function buildViewerStyledHtml(forceKeepBg) {
         var html = state.viewerBaseHtml || '';
         if (!html) return '';
-        var mode = state.viewerMode || 'lab';
-        var keepBg = forceKeepBg === true || Boolean(state.viewerPrintBg);
-        var extraCss = [];
-
-        if (mode === 'partner') {
-          var tpls = getPartnerLetterheadTemplates();
-          var tpl = tpls.find(function (t) { return String(t.id) === String(state.viewerSelectedTemplateId); }) || tpls[0];
-          if (tpl && tpl.dataUrl) {
-            html = stripExistingBgImg(html);
-            var topMm = Number.isFinite(Number(tpl.topMarginMm)) ? Number(tpl.topMarginMm) : Math.round(((state.partner && state.partner.letterheadHeaderCm) || 3.5) * 10);
-            var botMm = Number.isFinite(Number(tpl.bottomMarginMm)) ? Number(tpl.bottomMarginMm) : Math.round(((state.partner && state.partner.letterheadFooterCm) || 2.0) * 10);
-            var leftMm = Number.isFinite(Number(tpl.leftMarginMm)) ? Number(tpl.leftMarginMm) : 8;
-            var rightMm = Number.isFinite(Number(tpl.rightMarginMm)) ? Number(tpl.rightMarginMm) : 8;
-            extraCss.push('.rx-lab-header,.rx-page-footer,.rx-sig-block{display:none !important;}');
-            extraCss.push('@page{size:A4 portrait;margin:0;}');
-            extraCss.push('body{background:#fff !important;margin:0 !important;}');
-            extraCss.push('.sheet{position:relative;z-index:1;padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}');
-            extraCss.push('@media print{.sheet{padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}' + (keepBg ? '' : '.rx-lh-ref-bg{display:none !important;}') + '}');
-            var bgImg = '<img class="rx-lh-ref-bg" src="' + tpl.dataUrl + '" alt="Partner Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />';
-            html = html.replace(/<body([^>]*)>/i, '<body$1>' + bgImg);
-          }
-        } else if (mode === 'designed') {
-          html = stripExistingBgImg(html);
-          if (!state.viewerShowSignature) {
-            extraCss.push('.rx-sig-block{display:none !important;}');
-          }
-          extraCss.push('@media print{.rx-lh-ref-bg{display:none !important;}}');
-        } else {
-          // Lab Letterhead: keep synced lab letterhead image intact; hide background on print only if Print BG is OFF
-          var labHasBg = hasEmbeddedRefBg(html);
-          if (labHasBg || !state.viewerShowSignature) {
-            extraCss.push('.rx-sig-block{display:none !important;}');
-          }
-          if (labHasBg && !keepBg) {
-            extraCss.push('@media print{.rx-lh-ref-bg{display:none !important;}}');
-          }
-        }
-
-        if (extraCss.length > 0) {
-          html = html.replace('</head>', '<style>' + extraCss.join('\n') + '</style></head>');
-        }
-        return html;
+        var mode = state.viewerMode || 'designed';
+        var found = mode === 'partner'
+          ? reportStyle.findTemplate(state.partner, state.viewerSelectedTemplateId)
+          : { tpl: null, index: -1 };
+        var qrUrl = getCurrentShareUrl();
+        return reportStyle.applyReportStyleAndQr(html, {
+          mode: mode,
+          partner: state.partner,
+          template: found.tpl,
+          designedAssets: getActiveDesignedAssets(),
+          pageSetup: Object.assign({}, state.pageSetup, {
+            showSignature: mode === 'designed' ? state.viewerShowSignature : false
+          }),
+          qrUrl: qrUrl,
+          keepBgInPrint: forceKeepBg === true || Boolean(state.viewerPrintBg),
+          renderQrSvg: renderQrSvg
+        });
       }
 
       function syncViewerControlsUi() {
-        var mode = state.viewerMode || 'lab';
-        var showSigToggle = mode === 'designed' || (mode === 'lab' && !hasEmbeddedRefBg(state.viewerBaseHtml));
+        var mode = state.viewerMode || 'designed';
         var sigBtn = el('sigToggleBtn');
-        sigBtn.style.display = showSigToggle ? 'inline-block' : 'none';
+        sigBtn.style.display = mode === 'designed' ? 'inline-block' : 'none';
         sigBtn.textContent = 'Signature: ' + (state.viewerShowSignature ? 'ON' : 'OFF');
         sigBtn.classList.toggle('on', state.viewerShowSignature);
 
-        var hasBg = mode === 'partner' || (mode === 'lab' && hasEmbeddedRefBg(state.viewerBaseHtml));
         var bgBtn = el('printBgBtn');
-        bgBtn.style.display = hasBg ? 'inline-block' : 'none';
+        bgBtn.style.display = mode === 'partner' ? 'inline-block' : 'none';
         bgBtn.textContent = 'Print BG: ' + (state.viewerPrintBg ? 'ON' : 'OFF');
         bgBtn.classList.toggle('wm-on', state.viewerPrintBg);
 
@@ -814,6 +978,7 @@
         var html = buildViewerStyledHtml(false);
         if (!html) return;
         syncViewerControlsUi();
+        flashLiveQr(getCurrentShareUrl());
         el('partnerReportFrame').srcdoc = html;
       }
 
@@ -852,6 +1017,7 @@
         var data = {};
         Object.keys(doc.fields || {}).forEach(function (k) { data[k] = decodeVal(doc.fields[k]); });
         state.viewerBaseHtml = data.printableHtml || '';
+        state.viewerDocData = data;
         state.viewerToken = token;
         el('viewerTitle').textContent = 'Report: ' + (patientName || token);
 
@@ -860,7 +1026,6 @@
         var optsHtml = tpls.map(function (t) {
           return '<option value="partner:' + esc(t.id) + '">' + esc(t.name || 'Partner Letterhead') + '</option>';
         }).join('');
-        optsHtml += '<option value="lab">Lab Letterhead</option>';
         optsHtml += '<option value="designed">Invoice (Designed)</option>';
         sel.innerHTML = optsHtml;
 
@@ -868,14 +1033,13 @@
           state.viewerMode = 'partner';
           state.viewerSelectedTemplateId = String(tpls[0].id);
           sel.value = 'partner:' + String(tpls[0].id);
-          state.viewerShowSignature = false;
         } else {
-          state.viewerMode = 'lab';
+          state.viewerMode = 'designed';
           state.viewerSelectedTemplateId = '';
-          sel.value = 'lab';
-          state.viewerShowSignature = !hasEmbeddedRefBg(state.viewerBaseHtml);
+          sel.value = 'designed';
         }
         state.viewerPrintBg = false;
+        loadModePageSetup(state.viewerMode, state.viewerSelectedTemplateId);
         renderViewerFrame();
         el('reportViewerCard').style.display = 'block';
         fitPartnerViewerFrame();
@@ -1095,25 +1259,81 @@
       el('estSearch').addEventListener('input', renderEstimate);
       el('refreshBookingsBtn').addEventListener('click', loadBookings);
       el('partnerLhSelect').addEventListener('change', function () {
-        var val = el('partnerLhSelect').value || 'lab';
+        var val = el('partnerLhSelect').value || 'designed';
         if (val.indexOf('partner:') === 0) {
           state.viewerMode = 'partner';
           state.viewerSelectedTemplateId = val.slice('partner:'.length);
-          state.viewerShowSignature = false;
-        } else if (val === 'designed') {
+        } else {
           state.viewerMode = 'designed';
           state.viewerSelectedTemplateId = '';
-          state.viewerShowSignature = true;
-        } else {
-          state.viewerMode = 'lab';
-          state.viewerSelectedTemplateId = '';
-          state.viewerShowSignature = !hasEmbeddedRefBg(state.viewerBaseHtml);
         }
+        loadModePageSetup(state.viewerMode, state.viewerSelectedTemplateId);
         renderViewerFrame();
         fitPartnerViewerFrame();
       });
+      el('pageSetupToggleBtn').addEventListener('click', function () {
+        var panel = el('partnerPageSetupPanel');
+        var open = panel.classList.toggle('open');
+        el('pageSetupToggleBtn').classList.toggle('wm-on', open);
+      });
+      el('psResetBtn').addEventListener('click', function () {
+        state.pageSetup = getModeDefaults(state.viewerMode, state.viewerSelectedTemplateId);
+        state.viewerShowSignature = state.viewerMode === 'designed';
+        try { localStorage.removeItem(psStorageKey()); } catch (_) {}
+        syncPageSetupInputs();
+        renderViewerFrame();
+        fitPartnerViewerFrame();
+      });
+      function bindPsNum(id, key, min, max, isDecimal) {
+        var inp = el(id);
+        if (!inp) return;
+        inp.addEventListener('input', function () {
+          var raw = inp.value.replace(isDecimal ? /[^0-9.]/g : /[^0-9]/g, '');
+          if (inp.value !== raw) inp.value = raw;
+          if (raw.trim() === '') return;
+          var n = Number(raw);
+          if (!Number.isFinite(n) || n < min || n > max) return;
+          state.pageSetup[key] = isDecimal ? n : Math.round(n);
+          persistPageSetup();
+          renderViewerFrame();
+          fitPartnerViewerFrame();
+        });
+      }
+      bindPsNum('psTopMm', 'topMm', 0, 120, false);
+      bindPsNum('psBotMm', 'bottomMm', 0, 120, false);
+      bindPsNum('psLeftMm', 'leftMm', 0, 60, false);
+      bindPsNum('psRightMm', 'rightMm', 0, 60, false);
+      bindPsNum('psFontSizePx', 'fontSizePx', 8, 16, false);
+      bindPsNum('psLineSpacing', 'lineSpacing', 1.0, 2.0, true);
+      el('psFontFamily').addEventListener('change', function () {
+        state.pageSetup.fontFamily = el('psFontFamily').value;
+        persistPageSetup();
+        renderViewerFrame();
+        fitPartnerViewerFrame();
+      });
+      function bindPsCheck(id, key, extra) {
+        var cb = el(id);
+        if (!cb) return;
+        cb.addEventListener('change', function () {
+          state.pageSetup[key] = Boolean(cb.checked);
+          if (extra) extra(Boolean(cb.checked));
+          persistPageSetup();
+          renderViewerFrame();
+          fitPartnerViewerFrame();
+        });
+      }
+      bindPsCheck('psShowHeader', 'showHeader');
+      bindPsCheck('psShowFooter', 'showFooter');
+      bindPsCheck('psShowSignature', 'showSignature', function (v) { state.viewerShowSignature = v; });
+      bindPsCheck('psShowReferer', 'showReferer');
+      bindPsCheck('psShowDoctor', 'showDoctor');
+      bindPsCheck('psShowTimes', 'showTimes');
+      bindPsCheck('psShowWatermark', 'showWatermark');
       el('sigToggleBtn').addEventListener('click', function () {
         state.viewerShowSignature = !state.viewerShowSignature;
+        state.pageSetup.showSignature = state.viewerShowSignature;
+        if (el('psShowSignature')) el('psShowSignature').checked = state.viewerShowSignature;
+        persistPageSetup();
         renderViewerFrame();
         fitPartnerViewerFrame();
       });

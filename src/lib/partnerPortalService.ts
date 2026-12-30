@@ -12,7 +12,14 @@ import {
 } from 'firebase/firestore';
 import { AUTH_PORTAL_BASE_URL } from '../shared/firebaseConfig';
 import { isRefererRecoveryExpired, resolvePartnerLinePrice } from '../shared/partnerPricing';
+import {
+  renderDesignedInvoiceFooterHtml,
+  renderDesignedInvoiceHeaderHtml,
+  renderDesignedSignatureHtml,
+  resolveDesignedInvoiceMargins,
+} from '../shared/templates/reportTemplate';
 import type {
+  DesignedInvoiceAssets,
   LabSettings,
   PartnerBookingRecord,
   Referer,
@@ -20,6 +27,26 @@ import type {
   TestPackage,
   VisitDetail,
 } from '../shared/types';
+
+/** Builds compact, reusable Invoice (Designed) header/footer/signature/margin assets for Partner Portal & QR viewer. */
+export function buildDesignedInvoiceAssets(settings: LabSettings, maxBytes = 180_000): DesignedInvoiceAssets {
+  const designedMargins = resolveDesignedInvoiceMargins(settings);
+  let designedHeaderHtml = renderDesignedInvoiceHeaderHtml(settings);
+  const designedFooterHtml = renderDesignedInvoiceFooterHtml(settings, 'Page 1 of 1');
+  let designedSignatureHtml = renderDesignedSignatureHtml(settings);
+  if (designedHeaderHtml.length + designedFooterHtml.length + designedSignatureHtml.length > maxBytes) {
+    // Drop inline large images safely while keeping full typography & bottom lines intact
+    const lightSettings: LabSettings = { ...settings, logoDataUrl: '', bannerDataUrl: '', signatureDataUrl: '', techSignatureDataUrl: '' };
+    designedHeaderHtml = renderDesignedInvoiceHeaderHtml(lightSettings);
+    designedSignatureHtml = renderDesignedSignatureHtml(lightSettings);
+  }
+  return {
+    designedHeaderHtml,
+    designedFooterHtml,
+    designedSignatureHtml,
+    designedMargins,
+  };
+}
 import { labApi } from './api';
 import { getFirebaseServices } from './firebaseSync';
 import { stripUndefinedDeep } from './globalCatalogueService';
@@ -222,6 +249,7 @@ export async function syncRefererPartnerPortalProfile(
     }
   }
 
+  const designedAssets = buildDesignedInvoiceAssets(settings, 140_000);
   const docPayload: Record<string, unknown> = stripUndefinedDeep({
     partnerCode,
     labUid,
@@ -230,6 +258,7 @@ export async function syncRefererPartnerPortalProfile(
     labLogoDataUrl: settings.logoDataUrl ?? '',
     labPhone: settings.phones ?? '',
     labAddress: settings.address ?? '',
+    ...designedAssets,
     refererId: referer.id,
     partnerName: referer.name,
     refererType: referer.refererType ?? 'Doctor',

@@ -9,6 +9,8 @@
   <meta name="robots" content="index, follow" id="robotsMeta" />
   <link rel="canonical" href="https://report-x-lab.web.app/" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script src="/partner-qr.js"></script>
+  <script src="/partner-report-style.js"></script>
   <link rel="apple-touch-icon" href="/favicon.svg" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Report-X" />
@@ -917,13 +919,14 @@
         currentToken = token;
         try { sessionStorage.setItem(SESSION_KEY, token); } catch (_) {}
         const p = new URLSearchParams(window.location.search);
-        const keepPartner = p.get('p');
-        const keepLh = p.get('lh');
+        const keepKeys = ['p', 'lh', 'm', 'fs', 'ls', 'ff', 's', 'hd', 'ft', 'rf', 'dr', 'tm', 'wm'];
         if (window.history && window.history.replaceState) {
-          const qs = '?t=' + encodeURIComponent(token) +
-            (keepPartner ? '&p=' + encodeURIComponent(keepPartner) : '') +
-            (keepLh ? '&lh=' + encodeURIComponent(keepLh) : '');
-          window.history.replaceState(null, '', window.location.pathname + qs);
+          const qsParts = ['t=' + encodeURIComponent(token)];
+          keepKeys.forEach(function (k) {
+            const v = p.get(k);
+            if (v !== null && v !== '') qsParts.push(k + '=' + encodeURIComponent(v));
+          });
+          window.history.replaceState(null, '', window.location.pathname + '?' + qsParts.join('&'));
         }
         homeMode.style.display = 'none';
         viewerMode.style.display = 'block';
@@ -959,35 +962,36 @@
             const urlP = new URLSearchParams(window.location.search);
             const partnerCode = (urlP.get('p') || '').trim();
             const lhParam = (urlP.get('lh') || '').trim();
-            if (partnerCode && /^RXP-[A-Za-z0-9-]+$/.test(partnerCode) && lhParam) {
+            const reportStyle = window.rxPartnerReportStyle;
+            if (reportStyle && partnerCode && /^RXP-[A-Za-z0-9-]+$/.test(partnerCode) && lhParam) {
               try {
-                if (lhParam === 'designed') {
-                  finalHtml = finalHtml.replace(/<img\b[^>]*class=["'][^"']*rx-lh-ref-bg[^"']*["'][^>]*\/?>/gi, '');
-                } else {
-                  const pRes = await fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents/partnerAccounts/' + encodeURIComponent(partnerCode));
-                  if (pRes.ok) {
-                    const pDoc = await pRes.json();
-                    const pFields = pDoc.fields || {};
-                    const pData = {};
-                    Object.keys(pFields).forEach(function (k) { pData[k] = decodeFirestoreValue(pFields[k]); });
-                    if (pData.letterheadEnabled) {
-                      const files = Array.isArray(pData.letterheadFiles) ? pData.letterheadFiles : [];
-                      const chosen = files.find(function (f) { return f && String(f.id) === lhParam; }) ||
-                        files[0] ||
-                        (pData.letterheadDataUrl ? { dataUrl: pData.letterheadDataUrl, topMarginMm: Math.round((pData.letterheadHeaderCm || 3.5) * 10), bottomMarginMm: Math.round((pData.letterheadFooterCm || 2.0) * 10), leftMarginMm: 8, rightMarginMm: 8 } : null);
-                      if (chosen && chosen.dataUrl) {
-                        const topMm = Number.isFinite(Number(chosen.topMarginMm)) ? Number(chosen.topMarginMm) : Math.round((pData.letterheadHeaderCm || 3.5) * 10);
-                        const botMm = Number.isFinite(Number(chosen.bottomMarginMm)) ? Number(chosen.bottomMarginMm) : Math.round((pData.letterheadFooterCm || 2.0) * 10);
-                        const leftMm = Number.isFinite(Number(chosen.leftMarginMm)) ? Number(chosen.leftMarginMm) : 8;
-                        const rightMm = Number.isFinite(Number(chosen.rightMarginMm)) ? Number(chosen.rightMarginMm) : 8;
-                        finalHtml = finalHtml.replace(/<img\b[^>]*class=["'][^"']*rx-lh-ref-bg[^"']*["'][^>]*\/?>/gi, '');
-                        const bgImg = '<img class="rx-lh-ref-bg" src="' + chosen.dataUrl + '" alt="Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />';
-                        const styleOverride = '<style>.rx-lab-header,.rx-page-footer,.rx-sig-block{display:none !important;}@page{size:A4 portrait;margin:0;}body{background:#fff !important;margin:0 !important;}.sheet{position:relative;z-index:1;padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}@media print{.sheet{padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}}</style>';
-                        finalHtml = finalHtml.replace('</head>', styleOverride + '</head>').replace(/<body([^>]*)>/i, '<body$1>' + bgImg);
-                      }
-                    }
-                  }
+                let pData = null;
+                const pRes = await fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents/partnerAccounts/' + encodeURIComponent(partnerCode));
+                if (pRes.ok) {
+                  const pDoc = await pRes.json();
+                  const pFields = pDoc.fields || {};
+                  pData = {};
+                  Object.keys(pFields).forEach(function (k) { pData[k] = decodeFirestoreValue(pFields[k]); });
                 }
+                const psOverrides = reportStyle.parsePageSetupFromParams(urlP);
+                const mode = lhParam === 'designed' ? 'designed' : 'partner';
+                const found = mode === 'partner' ? reportStyle.findTemplate(pData, lhParam) : { tpl: null, index: -1 };
+                const designedAssets = {
+                  designedHeaderHtml: data.designedHeaderHtml || (pData && pData.designedHeaderHtml) || '',
+                  designedFooterHtml: data.designedFooterHtml || (pData && pData.designedFooterHtml) || '',
+                  designedSignatureHtml: data.designedSignatureHtml || (pData && pData.designedSignatureHtml) || '',
+                  designedMargins: data.designedMargins || (pData && pData.designedMargins) || { topMm: 6, bottomMm: 6, leftMm: 8, rightMm: 8 }
+                };
+                finalHtml = reportStyle.applyReportStyleAndQr(finalHtml, {
+                  mode: mode,
+                  partner: pData,
+                  template: found.tpl,
+                  designedAssets: designedAssets,
+                  pageSetup: psOverrides,
+                  qrUrl: window.location.href,
+                  keepBgInPrint: true,
+                  renderQrSvg: window.rxRenderQrSvg
+                });
               } catch (_) {}
             }
 
@@ -1026,9 +1030,12 @@
       copyReportLinkBtn.addEventListener('click', function () {
         if (!currentToken) return;
         const p = new URLSearchParams(window.location.search);
-        const url = window.location.origin + '/?t=' + encodeURIComponent(currentToken) +
-          (p.get('p') ? '&p=' + encodeURIComponent(p.get('p')) : '') +
-          (p.get('lh') ? '&lh=' + encodeURIComponent(p.get('lh')) : '');
+        const parts = ['t=' + encodeURIComponent(currentToken)];
+        ['p', 'lh', 'm', 'fs', 'ls', 'ff', 's', 'hd', 'ft', 'rf', 'dr', 'tm', 'wm'].forEach(function (k) {
+          const v = p.get(k);
+          if (v !== null && v !== '') parts.push(k + '=' + encodeURIComponent(v));
+        });
+        const url = window.location.origin + '/?' + parts.join('&');
         navigator.clipboard?.writeText(url).then(function () {
           copyReportLinkBtn.textContent = 'Copied!';
           setTimeout(function () { copyReportLinkBtn.textContent = 'Copy Link'; }, 1800);

@@ -87,6 +87,38 @@ function renderDesignedInvoiceFooter(settings: LabSettings, pageLabel: string): 
   </div>`;
 }
 
+export function renderDesignedInvoiceHeaderHtml(settings: LabSettings): string {
+  return renderDesignedInvoiceHeader(settings, safeHexColor(settings.accentColor, '#1e4fc2'));
+}
+
+export function renderDesignedInvoiceFooterHtml(settings: LabSettings, pageLabel = 'Page 1 of 1'): string {
+  return renderDesignedInvoiceFooter(settings, pageLabel);
+}
+
+export function renderDesignedSignatureHtml(settings: LabSettings): string {
+  return renderSignatureBlock(settings, true, {
+    showSignature: true,
+    showDoctorSignature: true,
+    showTechSignature: true,
+    letterheadMode: 'designed',
+  });
+}
+
+export function resolveDesignedInvoiceMargins(settings: LabSettings): {
+  topMm: number;
+  bottomMm: number;
+  leftMm: number;
+  rightMm: number;
+} {
+  const inv = parseInvoiceHeader(settings.invoiceHeaderJson);
+  return {
+    topMm: inv?.pageTopMarginMm ?? 6,
+    bottomMm: inv?.pageBottomMarginMm ?? 6,
+    leftMm: inv?.pageLeftMarginMm ?? 8,
+    rightMm: inv?.pageRightMarginMm ?? 8,
+  };
+}
+
 function renderLetterheadHeader(settings: LabSettings, accentColor: string): string {
   const style = settings.headerStyle ?? 'classic_split';
   const nablLine = settings.nablNumber
@@ -189,16 +221,16 @@ function renderPatientMetaBox(
       <table style="font-size:inherit;border-collapse:collapse;width:44%;">
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;width:88px;">Name</td><td>: <strong>${esc(fullName)}</strong></td></tr>
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Age/Gender</td><td>: ${esc(p.age)} ${esc(p.ageUnit)} / ${esc(p.gender)}</td></tr>
-        ${hideRefererName ? '' : `<tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Refer By</td><td>: ${esc(detail.refererName || 'SELF')}</td></tr>`}
+        ${hideRefererName ? '' : `<tr class="rx-meta-referer"><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Refer By</td><td>: ${esc(detail.refererName || 'SELF')}</td></tr>`}
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Mobile</td><td>: ${esc(p.mobile || '-')}</td></tr>
-        <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Doctor Name</td><td>: ${esc(detail.doctorName || '-')}</td></tr>
+        <tr class="rx-meta-doctor"><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Doctor Name</td><td>: ${esc(detail.doctorName || '-')}</td></tr>
       </table>
-      ${showQr ? `<div style="display:flex;align-items:center;gap:6px;"><div>${qrSvg}</div></div>` : ''}
+      ${showQr ? `<div class="rx-qr-wrap" style="display:flex;align-items:center;gap:6px;"><div>${qrSvg}</div></div>` : ''}
       <table style="font-size:inherit;border-collapse:collapse;width:36%;">
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;width:86px;">Patient UID</td><td>: <strong>${esc(p.uid)}</strong></td></tr>
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Booked on</td><td>: ${esc(formatDateTime(detail.visitDate))}</td></tr>
-        ${showTimes ? `<tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Collected on</td><td>: ${esc(formatDateTime(firstCollectedAt ?? detail.visitDate))}</td></tr>` : ''}
-        ${showTimes ? `<tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Reported on</td><td>: ${esc(formatDateTime(firstReportedAt ?? detail.visitDate))}</td></tr>` : ''}
+        ${showTimes ? `<tr class="rx-meta-times"><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Collected on</td><td>: ${esc(formatDateTime(firstCollectedAt ?? detail.visitDate))}</td></tr>` : ''}
+        ${showTimes ? `<tr class="rx-meta-times"><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Reported on</td><td>: ${esc(formatDateTime(firstReportedAt ?? detail.visitDate))}</td></tr>` : ''}
       </table>
       ${
         showBarcode

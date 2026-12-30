@@ -28,7 +28,9 @@ import {
 import { FIREBASE_CONFIG, RECENT_HISTORY_MAX_ITEMS } from '../shared/firebaseConfig';
 import { buildQrPortalReportHtml } from '../shared/printTemplates';
 import {
+  buildDesignedInvoiceAssets,
   deleteDirectVisitFromPartnerPortal,
+  syncAllActivePartnerPortals,
   syncDirectVisitToPartnerPortal,
 } from './partnerPortalService';
 import type {
@@ -605,8 +607,11 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.9.0' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.9.1' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
+      if (dirty.settings) {
+        trackWrite('partnerPortal/syncAllSettings', () => syncAllActivePartnerPortals(activeSettings));
+      }
       const hasAnyDirtyPayload =
         Boolean(dirty.settings) ||
         dirty.categories.length > 0 ||
@@ -843,6 +848,14 @@ async function publishVisitPublicReportInternal(
     );
   }
 
+  const designedAssets = buildDesignedInvoiceAssets(settings, 140_000);
+  const includeDesigned =
+    utf8ByteLength(printableHtml) +
+      (designedAssets.designedHeaderHtml?.length ?? 0) +
+      (designedAssets.designedFooterHtml?.length ?? 0) +
+      (designedAssets.designedSignatureHtml?.length ?? 0) <=
+    FIRESTORE_SAFE_DOC_BYTES - 25_000;
+
   const payload: PublicReportPayload & DocumentData = {
     ownerUid: uid,
     token: detail.reportToken,
@@ -856,6 +869,7 @@ async function publishVisitPublicReportInternal(
     visitDate: detail.visitDate,
     status: detail.status,
     printableHtml,
+    ...(includeDesigned ? designedAssets : {}),
     updatedAt: new Date().toISOString(),
   };
   await setDoc(doc(db, 'publicReports', detail.reportToken), stripUndefined(payload));

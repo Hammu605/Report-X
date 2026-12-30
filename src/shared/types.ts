@@ -909,7 +909,14 @@ export interface SyncBundlePayload {
   cleanTargets: SyncBundleCleanTargets;
 }
 
-export interface PublicReportPayload {
+export interface DesignedInvoiceAssets {
+  designedHeaderHtml?: string;
+  designedFooterHtml?: string;
+  designedSignatureHtml?: string;
+  designedMargins?: { topMm: number; bottomMm: number; leftMm: number; rightMm: number };
+}
+
+export interface PublicReportPayload extends DesignedInvoiceAssets {
   ownerUid: string;
   token: string;
   uid: string;
