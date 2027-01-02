@@ -29,15 +29,15 @@ export function buildReceiptPrintHtml(
       is58mm
         ? `
       <tr>
-        <td style="padding:3px 2px;border-bottom:1px dashed #cbd5e1;">${esc(item.name)}</td>
-        <td style="padding:3px 2px;border-bottom:1px dashed #cbd5e1;text-align:right;font-weight:600;">${formatMoney(item.netAmount)}</td>
+        <td style="padding:3px 2px;border-bottom:1px dashed #000000;">${esc(item.name)}</td>
+        <td style="padding:3px 2px;border-bottom:1px dashed #000000;text-align:right;font-weight:700;">${formatMoney(item.netAmount)}</td>
       </tr>`
         : `
       <tr>
-        <td style="padding:4px 3px;border-bottom:1px dashed #cbd5e1;">${isThermal ? '' : `${i + 1}. `}${esc(item.name)}</td>
-        <td style="padding:4px 3px;border-bottom:1px dashed #cbd5e1;text-align:right;">${formatMoney(item.unitPrice)}</td>
-        <td style="padding:4px 3px;border-bottom:1px dashed #cbd5e1;text-align:right;">${item.itemDiscount > 0 ? formatMoney(item.itemDiscount) : '-'}</td>
-        <td style="padding:4px 3px;border-bottom:1px dashed #cbd5e1;text-align:right;font-weight:600;">${formatMoney(item.netAmount)}</td>
+        <td style="padding:4px 3px;border-bottom:1px dashed #000000;">${isThermal ? '' : `${i + 1}. `}${esc(item.name)}</td>
+        <td style="padding:4px 3px;border-bottom:1px dashed #000000;text-align:right;">${formatMoney(item.unitPrice)}</td>
+        <td style="padding:4px 3px;border-bottom:1px dashed #000000;text-align:right;">${item.itemDiscount > 0 ? formatMoney(item.itemDiscount) : '-'}</td>
+        <td style="padding:4px 3px;border-bottom:1px dashed #000000;text-align:right;font-weight:700;">${formatMoney(item.netAmount)}</td>
       </tr>`,
     )
     .join('');
@@ -45,7 +45,7 @@ export function buildReceiptPrintHtml(
   const paymentsRows = detail.payments
     .map(
       (pay) => `
-      <div style="display:flex;justify-content:space-between;font-size:0.9em;color:#475569;">
+      <div style="display:flex;justify-content:space-between;font-size:0.9em;color:#000000;">
         <span>${pay.isRefund ? 'Refund' : 'Paid'} (${esc(pay.mode)})</span>
         <span>${pay.isRefund ? '-' : ''}${formatMoney(pay.amount)}</span>
       </div>`,
@@ -60,7 +60,7 @@ export function buildReceiptPrintHtml(
   const stateName = (settings.stateName ?? '').trim();
   const taxRowsHtml =
     taxAmt > 0 && taxPct > 0
-      ? `<div style="display:flex;justify-content:space-between;font-size:0.9em;color:#334155;"><span>GST (${taxPct}%${taxMode === 'inclusive' ? ' Incl.' : ''})</span><span>${taxMode === 'inclusive' ? `(Incl. ${formatMoney(taxAmt)})` : `+${formatMoney(taxAmt)}`}</span></div>`
+      ? `<div style="display:flex;justify-content:space-between;font-size:0.9em;color:#000000;"><span>GST (${taxPct}%${taxMode === 'inclusive' ? ' Incl.' : ''})</span><span>${taxMode === 'inclusive' ? `(Incl. ${formatMoney(taxAmt)})` : `+${formatMoney(taxAmt)}`}</span></div>`
       : '';
 
   const invoiceHeaderCfg = parseInvoiceHeader(settings.invoiceHeaderJson);
@@ -101,8 +101,8 @@ export function buildReceiptPrintHtml(
                 )
                 .join('')
             : `<div style="font-size:1.25em;font-weight:800;">${esc(settings.labName)}</div>
-               ${settings.address ? `<div style="font-size:0.85em;color:#475569;">${esc(settings.address)}</div>` : ''}
-               ${settings.phones ? `<div style="font-size:0.85em;color:#475569;">Ph: ${esc(settings.phones)}</div>` : ''}`
+               ${settings.address ? `<div style="font-size:0.85em;color:#000000;">${esc(settings.address)}</div>` : ''}
+               ${settings.phones ? `<div style="font-size:0.85em;color:#000000;">Ph: ${esc(settings.phones)}</div>` : ''}`
         }
         <div style="margin-top:4px;font-weight:700;letter-spacing:0.6px;font-size:0.95em;">CASH RECEIPT / BILL (${format.toUpperCase()})</div>
       </div>
@@ -130,7 +130,7 @@ export function buildReceiptPrintHtml(
   const qrHtml = qrSvgHtml
     ? `<div style="display:inline-flex;flex-direction:column;align-items:center;gap:3px;">
          ${qrSvgHtml}
-         <span style="font-size:0.74em;color:#475569;font-family:monospace;">UPI: ${esc((settings.paymentUpiId ?? '').trim())}</span>
+         <span style="font-size:0.74em;color:#000000;font-family:monospace;">UPI: ${esc((settings.paymentUpiId ?? '').trim())}</span>
        </div>`
     : '';
   const billBarcodeSvg =
@@ -148,14 +148,14 @@ export function buildReceiptPrintHtml(
 
   const bankBoxHtml =
     bankLines.length > 0
-      ? `<div style="margin-top:8px;padding:6px 8px;border:1px dashed #cbd5e1;border-radius:6px;background:#f8fafc;text-align:left;font-size:0.8em;color:#334155;line-height:1.45;width:100%;">
-           <div style="font-weight:700;color:#0f172a;margin-bottom:2px;">Bank Transfer / NEFT / IMPS Details</div>
+      ? `<div style="margin-top:8px;padding:6px 8px;border:1px dashed #000000;border-radius:6px;background:#f8fafc;text-align:left;font-size:0.8em;color:#000000;line-height:1.45;width:100%;">
+           <div style="font-weight:700;color:#000000;margin-bottom:2px;">Bank Transfer / NEFT / IMPS Details</div>
            <div>${bankLines.join(' • ')}</div>
          </div>`
       : '';
 
   const acceptedModesText = (settings.acceptedPaymentMethods ?? '').trim() || DEFAULT_ACCEPTED_PAYMENT_METHODS;
-  const acceptedModesHtml = `<div style="font-size:0.74em;color:#475569;margin-top:4px;"><strong>Accepted Modes:</strong> ${esc(acceptedModesText)}</div>`;
+  const acceptedModesHtml = `<div style="font-size:0.74em;color:#000000;margin-top:4px;"><strong>Accepted Modes:</strong> ${esc(acceptedModesText)}</div>`;
 
   const customFooterLines = (invoiceHeaderCfg?.footerTexts ?? []).filter((l) => l.text.trim().length > 0);
   const renderFooterLine = (line: typeof customFooterLines[number]) =>
@@ -178,8 +178,13 @@ export function buildReceiptPrintHtml(
   <title>Receipt ${esc(detail.invoiceNo)} (${format.toUpperCase()})</title>
   <style>
     ${pageCss}
-    * { box-sizing: border-box; }
-    body { margin: 0 auto; font-family: Arial, Helvetica, sans-serif; color: #0f172a; background: #fff; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0 auto; font-family: Arial, Helvetica, sans-serif; color: #000000; background: #fff; }
+    @media print {
+      html, body { color: #000000 !important; font-weight: 500; }
+      td, th, div, span { color: inherit; }
+      strong, th { font-weight: 800 !important; color: #000000 !important; }
+    }
   </style>
 </head>
 <body>
@@ -204,11 +209,11 @@ export function buildReceiptPrintHtml(
     <thead>
       ${
         is58mm
-          ? `<tr style="border-top:1px solid #0f172a;border-bottom:1px solid #0f172a;background:#f8fafc;">
+          ? `<tr style="border-top:1.5px solid #000000;border-bottom:1.5px solid #000000;background:#e5e7eb;">
               <th style="text-align:left;padding:3px 2px;">Test / Package</th>
               <th style="text-align:right;padding:3px 2px;">Net</th>
             </tr>`
-          : `<tr style="border-top:1px solid #0f172a;border-bottom:1px solid #0f172a;background:#f8fafc;">
+          : `<tr style="border-top:1.5px solid #000000;border-bottom:1.5px solid #000000;background:#e5e7eb;">
               <th style="text-align:left;padding:4px 3px;">Test / Package</th>
               <th style="text-align:right;padding:4px 3px;">MRP</th>
               <th style="text-align:right;padding:4px 3px;">Disc</th>
@@ -226,8 +231,8 @@ export function buildReceiptPrintHtml(
     ${taxRowsHtml}
     <div style="display:flex;justify-content:space-between;font-weight:800;font-size:1.1em;"><span>Net Payable</span><span>${formatMoney(detail.total)}</span></div>
     ${paymentsRows}
-    ${detail.paidAmount > 0 ? `<div style="display:flex;justify-content:space-between;font-size:0.85em;color:#334155;"><span>Amount Paid (In Words)</span><span style="font-weight:600;text-align:right;">${esc(formatRupeesInWords(detail.paidAmount))}</span></div>` : ''}
-    <div style="display:flex;justify-content:space-between;font-weight:700;color:${overpaid > 0 ? '#d97706' : detail.balance > 0 ? '#dc2626' : '#16a34a'};border-top:1px dashed #cbd5e1;padding-top:4px;">
+    ${detail.paidAmount > 0 ? `<div style="display:flex;justify-content:space-between;font-size:0.85em;color:#000000;"><span>Amount Paid (In Words)</span><span style="font-weight:700;text-align:right;">${esc(formatRupeesInWords(detail.paidAmount))}</span></div>` : ''}
+    <div style="display:flex;justify-content:space-between;font-weight:700;color:${overpaid > 0 ? '#d97706' : detail.balance > 0 ? '#dc2626' : '#16a34a'};border-top:1px dashed #000000;padding-top:4px;">
       <span>${overpaid > 0 ? 'Refund Due to Patient' : 'Balance Due'}</span><span>${formatMoney(overpaid > 0 ? overpaid : detail.balance)}</span>
     </div>
   </div>
@@ -236,7 +241,7 @@ export function buildReceiptPrintHtml(
     ${qrHtml}
     ${bankBoxHtml}
     ${acceptedModesHtml}
-    <div style="font-size:0.8em;color:#64748b;">Thank you! Wishing you good health.</div>
+    <div style="font-size:0.8em;color:#000000;font-weight:600;">Thank you! Wishing you good health.</div>
     ${customFooterHtml}
   </div>
 </body>

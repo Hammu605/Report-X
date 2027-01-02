@@ -607,7 +607,7 @@ export async function syncNow(_reason = 'manual'): Promise<void> {
 
       const runtimeMeta = await labApi
         .getRuntimeInfo()
-        .catch(() => ({ isPortable: false, dataDir: '', version: '1.9.1' }));
+        .catch(() => ({ isPortable: false, dataDir: '', version: '1.9.2' }));
       const activeSettings = dirty.settings ?? (await labApi.getSettings());
       if (dirty.settings) {
         trackWrite('partnerPortal/syncAllSettings', () => syncAllActivePartnerPortals(activeSettings));

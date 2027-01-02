@@ -221,10 +221,23 @@ describe('v1.2 print templates and Reportify Pro Page Setup parity', () => {
       showSignature: true,
       layout: 'separate',
     });
-    expect(multiPageLh).toContain('lh-print-spacer');
-    expect(multiPageLh).toContain('height: 34mm');
-    expect(multiPageLh).toContain('height: 22mm');
-    expect(multiPageLh).toContain('padding: 0 8mm 0 8mm');
+    // Physical print enforces native @page margins so Page 2+ never prints inside pre-printed letterhead
+    expect(multiPageLh).toContain('@page { size: A4 portrait; margin: 34mm 8mm 22mm 8mm; }');
+    expect(multiPageLh).not.toContain('@page { size: A4 portrait; margin: 0; }');
+    expect(multiPageLh).not.toContain('<tr class="lh-print-spacer">');
+    expect(multiPageLh).toContain('.rx-lh-ref-bg { display: none !important; }');
+
+    // Digital PDF with background image keeps margin:0 and uses non-collapsing block div spacer rows
+    const multiPageDigitalBg = buildReportPrintHtml(sepVisit, settings, {
+      letterhead: true,
+      showSignature: true,
+      layout: 'separate',
+      keepLetterheadBgInPrint: true,
+    });
+    expect(multiPageDigitalBg).toContain('lh-print-spacer');
+    expect(multiPageDigitalBg).toContain('height: 34mm');
+    expect(multiPageDigitalBg).toContain('height: 22mm');
+    expect(multiPageDigitalBg).toContain('padding: 0 8mm 0 8mm');
   });
 
   it('respects 2x2 signature display matrix and up to 3 signatories', () => {

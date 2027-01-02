@@ -53,6 +53,7 @@ async function generatePdfBuffer(html: string): Promise<Buffer> {
     return win.webContents.printToPDF({
       printBackground: true,
       preferCSSPageSize: true,
+      scale: 1,
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
     });
   });
@@ -187,7 +188,13 @@ function registerIpcHandlers(): void {
     return withHiddenPrintWindow(html, (win) => {
       return new Promise<{ success: boolean; failureReason?: string }>((resolve) => {
         win.webContents.print(
-          { silent: Boolean(options?.silent), printBackground: true },
+          {
+            silent: Boolean(options?.silent),
+            printBackground: true,
+            color: true,
+            scaleFactor: 100,
+            margins: { marginType: 'none' },
+          },
           (success, failureReason) => resolve({ success, failureReason }),
         );
       });

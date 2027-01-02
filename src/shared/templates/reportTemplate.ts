@@ -217,7 +217,7 @@ function renderPatientMetaBox(
   const barcodeSvg = showBarcode ? renderCode128Svg(p.uid, { height: 34, showText: false, barWidth: 1.15 }) : '';
 
   return `
-    <div style="border:1px solid #94a3b8;border-radius:4px;padding:8px 10px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#ffffff;">
+    <div class="rx-meta-box" style="border:1.2px solid #000000;border-radius:4px;padding:8px 10px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#ffffff;color:#000000;">
       <table style="font-size:inherit;border-collapse:collapse;width:44%;">
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;width:88px;">Name</td><td>: <strong>${esc(fullName)}</strong></td></tr>
         <tr><td style="font-weight:700;padding:1.5px 6px 1.5px 0;">Age/Gender</td><td>: ${esc(p.age)} ${esc(p.ageUnit)} / ${esc(p.gender)}</td></tr>
@@ -271,7 +271,7 @@ function renderDepartmentHeading(
   const cat = vt.category.trim().toUpperCase();
   const title = ((vt.nameOnReport ?? '').trim() || vt.groupName).trim().toUpperCase();
   if (cat === title) return '';
-  return `<div style="text-align:center;font-size:calc(${cfg.fontSizeCss} + 2.5px);font-weight:800;text-decoration:underline;letter-spacing:0.4px;color:#0f172a;margin:6px 0 3px 0;break-after:avoid;page-break-after:avoid;">${esc(cat)}</div>`;
+  return `<div style="text-align:center;font-size:calc(${cfg.fontSizeCss} + 2.5px);font-weight:800;text-decoration:underline;letter-spacing:0.4px;color:#000000;margin:6px 0 3px 0;break-after:avoid;page-break-after:avoid;">${esc(cat)}</div>`;
 }
 
 function renderTestGroupTable(
@@ -285,10 +285,10 @@ function renderTestGroupTable(
   const deptHtml = renderDepartmentHeading(vt, cfg, opts?.showDepartmentHeader !== false);
   const methodHtml =
     showTestMethod && vt.defaultMethod
-      ? `<div style="font-size:0.85em;font-weight:400;color:#475569;text-align:center;margin-bottom:3px;">Method: ${esc(vt.defaultMethod)}</div>`
+      ? `<div class="rx-method-text" style="font-size:0.85em;font-weight:500;color:#000000;text-align:center;margin-bottom:3px;">Method: ${esc(vt.defaultMethod)}</div>`
       : '';
   const remarksHtml = vt.remarks?.trim()
-    ? `<div style="margin-top:8px;padding:6px 8px;background:#f8fafc;border-left:3px solid ${cfg.accentColor};font-size:0.95em;color:#1e293b;break-inside:avoid;page-break-inside:avoid;"><strong>Remarks / Impression:</strong> ${looksLikeRichHtml(vt.remarks) ? renderRichOrPlain(vt.remarks) : esc(vt.remarks)}</div>`
+    ? `<div class="rx-remarks-box" style="margin-top:8px;padding:6px 8px;background:#f8fafc;border-left:3px solid ${cfg.accentColor};font-size:0.95em;color:#000000;break-inside:avoid;page-break-inside:avoid;"><strong>Remarks / Impression:</strong> ${looksLikeRichHtml(vt.remarks) ? renderRichOrPlain(vt.remarks) : esc(vt.remarks)}</div>`
     : '';
 
   if (vt.reportType === 'PLAIN_TEXT') {
@@ -296,10 +296,10 @@ function renderTestGroupTable(
     return `
       <div style="margin-bottom:14px;">
         ${deptHtml}
-        <div style="text-align:center;padding:4px 4px 4px 4px;font-size:calc(${cfg.fontSizeCss} + 1.5px);font-weight:800;text-decoration:underline;color:#0f172a;break-after:avoid;page-break-after:avoid;">
+        <div style="text-align:center;padding:4px 4px 4px 4px;font-size:calc(${cfg.fontSizeCss} + 1.5px);font-weight:800;text-decoration:underline;color:#000000;break-after:avoid;page-break-after:avoid;">
           ${esc(displayTitle)}${methodHtml}
         </div>
-        <div style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:4px;background:#ffffff;color:#0f172a;line-height:${cfg.lineHeightCss};">
+        <div class="rx-plain-box" style="padding:8px 10px;border:1.2px solid #000000;border-radius:4px;background:#ffffff;color:#000000;line-height:${cfg.lineHeightCss};">
           ${renderRichOrPlain(content)}
         </div>
         ${remarksHtml}
@@ -313,10 +313,10 @@ function renderTestGroupTable(
       let headingRow = '';
       if (r.sectionHeading && r.sectionHeading !== lastHeading) {
         lastHeading = r.sectionHeading;
-        headingRow = `<tr style="break-after:avoid;page-break-after:avoid;"><td colspan="4" style="padding:7px 4px 3px 4px;font-weight:700;font-size:${cfg.fontSizeCss};text-decoration:underline;color:#0f172a;break-after:avoid;page-break-after:avoid;">${esc(r.sectionHeading)}</td></tr>`;
+        headingRow = `<tr style="break-after:avoid;page-break-after:avoid;"><td colspan="4" style="padding:7px 4px 3px 4px;font-weight:700;font-size:${cfg.fontSizeCss};text-decoration:underline;color:#000000;break-after:avoid;page-break-after:avoid;">${esc(r.sectionHeading)}</td></tr>`;
       }
       if (r.isSectionLabel) {
-        return `${headingRow}<tr class="rx-section-label-row" style="break-after:avoid;page-break-after:avoid;"><td colspan="4" style="padding:7px 6px 3px 6px;font-weight:700;font-size:${cfg.fontSizeCss};text-decoration:underline;color:#0f172a;">${esc(r.parameterName)}</td></tr>`;
+        return `${headingRow}<tr class="rx-section-label-row" style="break-after:avoid;page-break-after:avoid;"><td colspan="4" style="padding:7px 6px 3px 6px;font-weight:700;font-size:${cfg.fontSizeCss};text-decoration:underline;color:#000000;">${esc(r.parameterName)}</td></tr>`;
       }
       const abn = formatAbnormalDisplay(
         r.flag,
@@ -324,21 +324,22 @@ function renderTestGroupTable(
         settings.abnormalSymbolStyle,
         settings.abnormalColorScheme,
       );
+      const isAbnormal = r.flag !== 'normal';
       const flagBadge = abn.symbol
-        ? ` <span style="color:${abn.color};font-size:0.88em;font-weight:700;">${esc(abn.symbol)}</span>`
+        ? ` <span class="rx-abn-flag" style="color:${abn.color};font-size:0.88em;font-weight:800;">${esc(abn.symbol)}</span>`
         : '';
-      const noteHtml = r.note ? `<div style="font-size:0.86em;color:#64748b;margin-top:1px;">Note: ${esc(r.note)}</div>` : '';
+      const noteHtml = r.note ? `<div class="rx-note-text" style="font-size:0.86em;color:#000000;margin-top:1px;">Note: ${esc(r.note)}</div>` : '';
       const interpSafe = r.interpretationHtml?.trim() ? sanitizeRichHtml(r.interpretationHtml) : '';
       const interpRow = interpSafe
-        ? `<tr style="break-inside:avoid;page-break-inside:avoid;"><td colspan="4" style="padding:3px 10px 6px 14px;font-size:0.88em;color:#334155;background:#f8fafc;border-left:2px solid #cbd5e1;">${interpSafe}</td></tr>`
+        ? `<tr style="break-inside:avoid;page-break-inside:avoid;"><td colspan="4" style="padding:3px 10px 6px 14px;font-size:0.88em;color:#000000;background:#f8fafc;border-left:2.5px solid #000000;">${interpSafe}</td></tr>`
         : '';
       return `
         ${headingRow}
         <tr style="break-inside:avoid;page-break-inside:avoid;">
-          <td style="padding:${cfg.rowPadY} 6px;color:#0f172a;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.parameterName)}${noteHtml}</td>
-          <td style="padding:${cfg.rowPadY} 6px;vertical-align:top;line-height:${cfg.lineHeightCss};"><span style="font-weight:${abn.fontWeight};color:${abn.color};text-decoration:${abn.textDecoration};">${esc(r.value || '-')}</span>${flagBadge}</td>
-          <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.unit)}</td>
-          <td style="padding:${cfg.rowPadY} 6px;color:#334155;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.refDisplay)}</td>
+          <td style="padding:${cfg.rowPadY} 6px;color:#000000;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.parameterName)}${noteHtml}</td>
+          <td style="padding:${cfg.rowPadY} 6px;vertical-align:top;line-height:${cfg.lineHeightCss};"><span class="${isAbnormal ? 'rx-abn-val' : 'rx-norm-val'}" style="font-weight:${abn.fontWeight};color:${abn.color};text-decoration:${abn.textDecoration};">${esc(r.value || '-')}</span>${flagBadge}</td>
+          <td style="padding:${cfg.rowPadY} 6px;color:#000000;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.unit)}</td>
+          <td style="padding:${cfg.rowPadY} 6px;color:#000000;vertical-align:top;line-height:${cfg.lineHeightCss};">${esc(r.refDisplay)}</td>
         </tr>
         ${interpRow}
       `;
@@ -346,16 +347,16 @@ function renderTestGroupTable(
     .join('');
 
   const dividerHtml = opts?.omitTableHeader
-    ? '<div style="border-top:1px solid #cbd5e1;margin:8px 0 4px 0;"></div>'
+    ? '<div style="border-top:1px solid #000000;margin:8px 0 4px 0;"></div>'
     : '';
   const theadHtml = opts?.omitTableHeader
     ? ''
     : `<thead>
-          <tr style="background:#cbd5e1;color:#0f172a;">
-            <th style="text-align:left;padding:5px 6px;width:40%;">Test Name</th>
-            <th style="text-align:left;padding:5px 6px;width:20%;">Observed Value</th>
-            <th style="text-align:left;padding:5px 6px;width:15%;">Unit</th>
-            <th style="text-align:left;padding:5px 6px;width:25%;">Reference Range</th>
+          <tr class="rx-col-head" style="background:#d1d5db;color:#000000;border-top:1.5px solid #000000;border-bottom:1.5px solid #000000;">
+            <th style="text-align:left;padding:5px 6px;width:40%;font-weight:800;">Test Name</th>
+            <th style="text-align:left;padding:5px 6px;width:20%;font-weight:800;">Observed Value</th>
+            <th style="text-align:left;padding:5px 6px;width:15%;font-weight:800;">Unit</th>
+            <th style="text-align:left;padding:5px 6px;width:25%;font-weight:800;">Reference Range</th>
           </tr>
         </thead>`;
 
@@ -367,7 +368,7 @@ function renderTestGroupTable(
         ${theadHtml}
         <tbody>
           <tr style="break-after:avoid;page-break-after:avoid;">
-            <td colspan="4" style="text-align:center;padding:6px 4px 2px 4px;font-size:calc(${cfg.fontSizeCss} + 1.5px);font-weight:800;text-decoration:underline;color:#0f172a;break-after:avoid;page-break-after:avoid;">${esc(displayTitle)}${methodHtml}</td>
+            <td colspan="4" style="text-align:center;padding:6px 4px 2px 4px;font-size:calc(${cfg.fontSizeCss} + 1.5px);font-weight:800;text-decoration:underline;color:#000000;break-after:avoid;page-break-after:avoid;">${esc(displayTitle)}${methodHtml}</td>
           </tr>
           ${rowsHtml}
         </tbody>
@@ -392,8 +393,8 @@ function renderSingleSignature(
         : '';
 
   const textBlock = showNameTitle
-    ? `<div style="border-top:1px solid #64748b;padding-top:3px;font-size:11px;font-weight:700;color:#0f172a;">${esc(name)}</div>
-       ${qualification ? `<div style="font-size:9.5px;color:#475569;white-space:pre-line;line-height:1.3;">${esc(qualification)}</div>` : ''}`
+    ? `<div style="border-top:1.2px solid #000000;padding-top:3px;font-size:11px;font-weight:800;color:#000000;">${esc(name)}</div>
+       ${qualification ? `<div style="font-size:9.5px;color:#000000;white-space:pre-line;line-height:1.3;">${esc(qualification)}</div>` : ''}`
     : '';
 
   if (!sigImg && !textBlock) return '';
@@ -502,7 +503,7 @@ function renderSignatureBlock(
 function buildDraftOverlayHtml(settings: LabSettings, active: boolean, showWatermark = true): string {
   if (!showWatermark || !active || settings.showDraftWatermark === false) return '';
   const opacity = safeNum(settings.watermarkOpacity, 0.08, 0.03, 0.3);
-  return `<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-32deg);font-size:52px;font-weight:900;letter-spacing:4px;color:#dc2626;opacity:${opacity};pointer-events:none;z-index:0;white-space:nowrap;">DRAFT / UNAPPROVED</div>`;
+  return `<div class="rx-draft-watermark" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-32deg);font-size:52px;font-weight:900;letter-spacing:4px;color:#dc2626;opacity:${opacity};pointer-events:none;z-index:0;white-space:nowrap;">DRAFT / UNAPPROVED</div>`;
 }
 
 function renderReportSections(
@@ -511,6 +512,7 @@ function renderReportSections(
   options: ReportPrintOptions,
   cfg: ResolvedPageConfig,
   forcePageBreakFirst = false,
+  keepLetterheadBgInPrint = false,
 ): { html: string; hasUnapproved: boolean } {
   const tests = resolvePrintableTests(detail, options);
   if (tests.length === 0) {
@@ -541,7 +543,7 @@ function renderReportSections(
   const renderFooterBar = (pageLabel: string) =>
     isDesigned
       ? renderDesignedInvoiceFooter(settings, pageLabel)
-      : `<div class="rx-page-footer" style="margin-top:10px;border-top:1px solid #475569;padding-top:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9.5px;color:#334155;">
+      : `<div class="rx-page-footer" style="margin-top:10px;border-top:1.2px solid #000000;padding-top:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9.5px;color:#000000;">
        <span>${esc(footerText)}</span>
        <span style="text-align:right;">${footerRightText ? esc(footerRightText) : ''}${
          settings.showPageNumbers !== false ? `${footerRightText ? ' • ' : ''}${esc(pageLabel)}` : ''
@@ -551,14 +553,15 @@ function renderReportSections(
     ? renderFooterBar(options.layout === 'separate' ? 'Page 1 of 1' : `Invoice: ${detail.invoiceNo}`)
     : '';
 
-  const topSpacerRow = cfg.hasFullPageLetterhead
-    ? `<tr class="lh-print-spacer"><td style="height: ${cfg.marginTopMm}mm;padding:0;border:0;"></td></tr>`
+  const useSpacerRows = cfg.hasFullPageLetterhead && keepLetterheadBgInPrint;
+  const topSpacerRow = useSpacerRows
+    ? `<tr class="lh-print-spacer"><td style="padding:0;border:0;"><div style="height: ${cfg.marginTopMm}mm;line-height:0;font-size:0;">&nbsp;</div></td></tr>`
     : '';
-  const bottomSpacerFoot = cfg.hasFullPageLetterhead
-    ? `<tfoot><tr class="lh-print-spacer"><td style="height: ${cfg.marginBottomMm}mm;padding:0;border:0;"></td></tr></tfoot>`
+  const bottomSpacerFoot = useSpacerRows
+    ? `<tfoot class="rx-repeat-foot"><tr class="lh-print-spacer"><td style="padding:0;border:0;"><div style="height: ${cfg.marginBottomMm}mm;line-height:0;font-size:0;">&nbsp;</div></td></tr></tfoot>`
     : '';
   const endMarkerHtml =
-    '<div style="text-align:center;font-size:10px;font-weight:700;letter-spacing:1px;color:#475569;margin-top:12px;break-after:avoid;page-break-after:avoid;">*** End Of Report ***</div>';
+    '<div class="rx-end-marker" style="text-align:center;font-size:10px;font-weight:800;letter-spacing:1px;color:#000000;margin-top:12px;break-after:avoid;page-break-after:avoid;">*** End Of Report ***</div>';
 
   const anchorBottomCorner =
     !cfg.hasFullPageLetterhead &&
@@ -689,15 +692,31 @@ function wrapReportDocument(
   bodyHtml: string,
   keepLetterheadBgInPrint = false,
 ): string {
-  const pageRule = cfg.hasFullPageLetterhead
+  const useSpacerRows = cfg.hasFullPageLetterhead && keepLetterheadBgInPrint;
+  // Physical print on pre-printed letterhead MUST use native @page margins so Page 2+ (back-to-back,
+  // natural overflow, forced page breaks, and batch reports) never print inside pre-printed areas.
+  const pageRule = useSpacerRows
     ? `@page { size: ${cfg.paperSize} ${cfg.orientation}; margin: 0; }`
     : `@page { size: ${cfg.paperSize} ${cfg.orientation}; margin: ${cfg.marginTopMm}mm ${cfg.marginRightMm}mm ${cfg.marginBottomMm}mm ${cfg.marginLeftMm}mm; }`;
   const hideBgPrintRule = !keepLetterheadBgInPrint && cfg.hasFullPageLetterhead
     ? ' .rx-lh-ref-bg { display: none !important; }'
     : '';
-  const printRules = cfg.hasFullPageLetterhead
-    ? `.lh-print-spacer { display: none; } @media print { .sheet { padding: 0 !important; } .lh-print-spacer { display: table-row !important; } .lh-print-cell { padding: 0 ${cfg.marginRightMm}mm 0 ${cfg.marginLeftMm}mm !important; }${hideBgPrintRule} }`
-    : '@media print { .sheet { padding: 0 !important; } }';
+  const darkPrintCss = `
+    html, body, * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    @media print {
+      html, body { color: #000000 !important; background: #ffffff !important; }
+      .rx-meta-box, .rx-meta-box td, .rx-visit-table tbody td, .rx-visit-table thead th, .rx-method-text, .rx-note-text, .rx-remarks-box, .rx-plain-box, .rx-end-marker, .rx-sig-block, .rx-sig-block div, .rx-page-footer:not(.rx-designed-footer), .rx-page-footer:not(.rx-designed-footer) span, .rx-rich-content, .rx-rich-content td, .rx-rich-content th, .rx-rich-content p, .rx-rich-content li { color: #000000 !important; }
+      .rx-meta-box td, .rx-visit-table tbody td, .rx-norm-val, .rx-plain-box, .rx-remarks-box, .rx-note-text, .rx-method-text, .rx-rich-content td, .rx-rich-content p, .rx-rich-content li { font-weight: 500; }
+      .rx-norm-val { font-weight: 500 !important; color: #000000 !important; }
+      .rx-visit-table thead th, .rx-col-head th, .rx-end-marker, strong, b { font-weight: 800 !important; color: #000000 !important; }
+      .rx-meta-box { border-color: #000000 !important; border-width: 1.2px !important; }
+      .rx-col-head { border-top: 1.5px solid #000000 !important; border-bottom: 1.5px solid #000000 !important; }
+      .rx-plain-box { border-color: #000000 !important; }
+      .rx-rich-content th, .rx-rich-content td { border-color: #000000 !important; }
+    }`;
+  const printRules = useSpacerRows
+    ? `.lh-print-spacer { display: none; } @media print { .sheet { padding: 0 !important; } .lh-print-spacer { display: table-row !important; } .lh-print-cell { padding: 0 ${cfg.marginRightMm}mm 0 ${cfg.marginLeftMm}mm !important; } }${darkPrintCss}`
+    : `@media print { .sheet { padding: 0 !important; } .lh-print-spacer { display: none !important; } .lh-print-cell { padding: 0 !important; }${hideBgPrintRule} }${darkPrintCss}`;
   const fullPageBg = cfg.hasFullPageLetterhead
     ? `<img class="rx-lh-ref-bg" src="${esc(cfg.fullPageImageDataUrl)}" alt="Letterhead Reference" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />`
     : '';
@@ -709,13 +728,15 @@ function wrapReportDocument(
   <style>
     ${pageRule}
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: ${cfg.fontFamily}; font-size: ${cfg.fontSizeCss}; line-height: ${cfg.lineHeightCss}; color: #0f172a; background: #ffffff; }
+    body { margin: 0; font-family: ${cfg.fontFamily}; font-size: ${cfg.fontSizeCss}; line-height: ${cfg.lineHeightCss}; color: #000000; background: #ffffff; }
     .sheet { position: relative; z-index: 1; padding: ${cfg.marginTopMm}mm ${cfg.marginRightMm}mm ${cfg.marginBottomMm}mm ${cfg.marginLeftMm}mm; }
+    table.rx-visit-table { page-break-inside: auto; break-inside: auto; }
     .rx-repeat-head { display: table-header-group; }
+    .rx-repeat-foot { display: table-footer-group; }
     .rx-rich-content p { margin: 2px 0; }
     .rx-rich-content ul, .rx-rich-content ol { margin: 3px 0; padding-left: 18px; }
     .rx-rich-content table { border-collapse: collapse; width: 100%; margin: 4px 0; }
-    .rx-rich-content th, .rx-rich-content td { border: 1px solid #94a3b8; padding: 3px 6px; }
+    .rx-rich-content th, .rx-rich-content td { border: 1px solid #000000; padding: 3px 6px; }
     ${printRules}
   </style>
 </head>
@@ -839,14 +860,15 @@ export function buildReportPrintHtml(
     Boolean(options.compactDigital),
     marginOverrides,
   );
-  const { html } = renderReportSections(detail, effectiveSettings, resolvedOpts, cfg, false);
+  const keepBg = Boolean(options.keepLetterheadBgInPrint);
+  const { html } = renderReportSections(detail, effectiveSettings, resolvedOpts, cfg, false, keepBg);
   const watermarksHtml = buildWatermarksHtml(effectiveSettings, options.showWatermark !== false);
   return wrapReportDocument(
     `${detail.patientSnapshot.fullName} - Lab Report`,
     cfg,
     watermarksHtml,
     html,
-    Boolean(options.keepLetterheadBgInPrint),
+    keepBg,
   );
 }
 
@@ -937,11 +959,12 @@ export function buildBatchReportPrintHtml(
     Boolean(options.compactDigital),
     marginOverrides,
   );
+  const keepBg = Boolean(options.keepLetterheadBgInPrint);
   let renderedAny = false;
   const combined = details
     .map((detail) => {
       const effectiveOptions = options.perVisitLayout ? { ...resolvedOpts, layout: detail.printMode } : resolvedOpts;
-      const section = renderReportSections(detail, effectiveSettings, effectiveOptions, cfg, renderedAny).html;
+      const section = renderReportSections(detail, effectiveSettings, effectiveOptions, cfg, renderedAny, keepBg).html;
       if (section) renderedAny = true;
       return section;
     })
@@ -952,6 +975,6 @@ export function buildBatchReportPrintHtml(
     cfg,
     watermarksHtml,
     combined,
-    Boolean(options.keepLetterheadBgInPrint),
+    keepBg,
   );
 }

@@ -240,10 +240,26 @@
       var rightMm = Math.round(safeNum(ps.rightMm, defRight, 0, 60));
 
       extraCss.push('.rx-lab-header,.rx-page-footer,.rx-sig-block{display:none !important;}');
-      extraCss.push('@page{size:A4 portrait;margin:0;}');
       extraCss.push('body{background:#fff !important;margin:0 !important;}');
+      extraCss.push('.rx-repeat-head{display:table-header-group;}.rx-repeat-foot{display:table-footer-group;}');
       extraCss.push('.sheet{position:relative;z-index:1;padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}');
-      extraCss.push('@media print{.sheet{padding:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm !important;}.lh-print-cell{padding:0 ' + rightMm + 'mm 0 ' + leftMm + 'mm !important;}' + (keepBg ? '' : '.rx-lh-ref-bg{display:none !important;}') + '}');
+      if (keepBg) {
+        // Digital PDF/QR view keeps full-bleed background image and uses non-collapsing block div spacers on every page.
+        extraCss.push('@page{size:A4 portrait;margin:0;}');
+        html = html.replace(/<tfoot\b[^>]*>\s*<tr\b[^>]*class=["'][^"']*lh-print-spacer[^"']*["'][^>]*>[\s\S]*?<\/tr>\s*<\/tfoot>/gi, '');
+        html = html.replace(/<tr\b[^>]*class=["'][^"']*lh-print-spacer[^"']*["'][^>]*>[\s\S]*?<\/tr>/gi, '');
+        var topSpacer = '<tr class="lh-print-spacer"><td style="padding:0;border:0;"><div style="height:' + topMm + 'mm;line-height:0;font-size:0;">&nbsp;</div></td></tr>';
+        var botSpacer = '<tfoot class="rx-repeat-foot"><tr class="lh-print-spacer"><td style="padding:0;border:0;"><div style="height:' + botMm + 'mm;line-height:0;font-size:0;">&nbsp;</div></td></tr></tfoot>';
+        html = html.replace(/(<thead\b[^>]*class=["'][^"']*rx-repeat-head[^"']*["'][^>]*>)/gi, '$1' + topSpacer);
+        html = html.replace(/(<\/thead>)/gi, '$1' + botSpacer);
+        extraCss.push('.lh-print-spacer{display:none;}');
+        extraCss.push('@media print{.sheet{padding:0 !important;}.lh-print-spacer{display:table-row !important;}.lh-print-cell{padding:0 ' + rightMm + 'mm 0 ' + leftMm + 'mm !important;}}');
+      } else {
+        // Physical print on pre-printed stationery enforces native @page margins strictly on Page 1, Page 2, and every page after.
+        extraCss.push('@page{size:A4 portrait;margin:' + topMm + 'mm ' + rightMm + 'mm ' + botMm + 'mm ' + leftMm + 'mm;}');
+        extraCss.push('.lh-print-spacer{display:none !important;}');
+        extraCss.push('@media print{.sheet{padding:0 !important;}.lh-print-spacer{display:none !important;}.lh-print-cell{padding:0 !important;}.rx-lh-ref-bg{display:none !important;}}');
+      }
       var bgImg = '<img class="rx-lh-ref-bg" src="' + tpl.dataUrl + '" alt="Partner Letterhead" style="position:fixed;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0;" />';
       html = html.replace(/<body([^>]*)>/i, '<body$1>' + bgImg);
     } else {
@@ -334,6 +350,10 @@
     if (ps.showWatermark === false) {
       extraCss.push('.rx-watermark{display:none !important;}');
     }
+
+    // Crisp jet-black print ink for every printer (preserves abnormal flag colors, watermarks & designed header/footer colors)
+    extraCss.push('html,body,*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}');
+    extraCss.push('@media print{html,body{color:#000000 !important;background:#ffffff !important;}.rx-meta-box,.rx-meta-box td,.rx-visit-table tbody td,.rx-visit-table thead th,.rx-method-text,.rx-note-text,.rx-remarks-box,.rx-plain-box,.rx-end-marker,.rx-sig-block,.rx-sig-block div,.rx-page-footer:not(.rx-designed-footer),.rx-page-footer:not(.rx-designed-footer) span,.rx-rich-content,.rx-rich-content td,.rx-rich-content th,.rx-rich-content p,.rx-rich-content li{color:#000000 !important;}.rx-meta-box td,.rx-visit-table tbody td,.rx-norm-val,.rx-plain-box,.rx-remarks-box,.rx-note-text,.rx-method-text,.rx-rich-content td,.rx-rich-content p,.rx-rich-content li{font-weight:500;}.rx-norm-val{font-weight:500 !important;color:#000000 !important;}.rx-visit-table thead th,.rx-col-head th,.rx-end-marker,strong,b{font-weight:800 !important;color:#000000 !important;}.rx-meta-box,.rx-plain-box,.rx-rich-content th,.rx-rich-content td{border-color:#000000 !important;}.rx-col-head{border-top:1.5px solid #000000 !important;border-bottom:1.5px solid #000000 !important;}}');
 
     if (extraCss.length > 0) {
       html = html.replace('</head>', '<style>' + extraCss.join('\n') + '</style></head>');

@@ -48,10 +48,10 @@ export default function App() {
   const [startWithHomeBooking, setStartWithHomeBooking] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [isPortable, setIsPortable] = useState(false);
-  const appVersionRef = useRef('1.9.1');
+  const appVersionRef = useRef('1.9.2');
   const subRefreshSeqRef = useRef(0);
   const activeUidRef = useRef<string | null>(null);
-  const [appVersion, setAppVersion] = useState('1.9.1');
+  const [appVersion, setAppVersion] = useState('1.9.2');
   const [syncRevision, setSyncRevision] = useState(0);
   const [cloud, setCloud] = useState<CloudSyncSnapshot>(() => getCloudSyncSnapshot());
   const [subState, setSubState] = useState<SubscriptionRuntimeState>(() =>

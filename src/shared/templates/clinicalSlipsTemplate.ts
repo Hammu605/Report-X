@@ -33,7 +33,7 @@ export function buildSampleStickerHtml(
             <span>${esc(p.age)}${esc(p.ageUnit[0])}/${esc(p.gender[0])}</span>
           </div>
           <div style="display:flex;justify-content:center;align-items:center;overflow:hidden;">${svg}</div>
-          <div style="display:flex;justify-content:space-between;font-size:7pt;color:#334155;">
+          <div style="display:flex;justify-content:space-between;font-size:7pt;color:#000000;">
             <span><strong>${esc(sampleType)}</strong></span>
             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%;">${esc(testCodes)}</span>
           </div>
@@ -49,9 +49,9 @@ export function buildSampleStickerHtml(
   <title>Sample Labels - ${esc(p.uid)}</title>
   <style>
     @page { size: ${w}mm ${h}mm; margin: 0; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; }
-    @media print { .sticker { border: none !important; } }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000000; }
+    @media print { .sticker { border: none !important; } html, body { color: #000000 !important; font-weight: 600; } }
   </style>
 </head>
 <body>${stickers}</body>
@@ -68,7 +68,7 @@ export function buildCollectionSlipHtml(detail: VisitDetail, settings: LabSettin
       (vt, idx) => `
       <tr>
         <td style="padding:5px 6px;border-bottom:1px solid #e2e8f0;">${idx + 1}</td>
-        <td style="padding:5px 6px;border-bottom:1px solid #e2e8f0;font-weight:600;">${esc(vt.groupName)} <span style="color:#64748b;font-weight:400;">(${esc(vt.groupCode)})</span></td>
+        <td style="padding:5px 6px;border-bottom:1px solid #94a3b8;font-weight:600;">${esc(vt.groupName)} <span style="color:#000000;font-weight:400;">(${esc(vt.groupCode)})</span></td>
         <td style="padding:5px 6px;border-bottom:1px solid #e2e8f0;">${esc(vt.sampleType || 'Sample')}</td>
         <td style="padding:5px 6px;border-bottom:1px solid #e2e8f0;">${vt.sampleCollected ? 'Collected' : 'Pending'}</td>
         <td style="padding:5px 6px;border-bottom:1px solid #e2e8f0;">${esc(vt.collectedBy || '-')}</td>
@@ -83,8 +83,9 @@ export function buildCollectionSlipHtml(detail: VisitDetail, settings: LabSettin
   <title>Sample Collection Slip - ${esc(detail.invoiceNo)}</title>
   <style>
     @page { size: A5 portrait; margin: 10mm; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #0f172a; background: #fff; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #000000; background: #fff; }
+    @media print { html, body { color: #000000 !important; font-weight: 500; } th, strong { font-weight: 800 !important; } }
   </style>
 </head>
 <body>
@@ -131,7 +132,7 @@ export function buildCollectionSlipHtml(detail: VisitDetail, settings: LabSettin
     <tbody>${testRows}</tbody>
   </table>
 
-  <div style="display:flex;justify-content:space-between;font-size:10px;color:#475569;margin-top:16px;padding-top:8px;border-top:1px dashed #cbd5e1;">
+  <div style="display:flex;justify-content:space-between;font-size:10px;color:#000000;margin-top:16px;padding-top:8px;border-top:1px dashed #000000;">
     <span>Phlebotomist Sign: ____________________</span>
     <span>Collection Time: ____________________</span>
   </div>
@@ -160,8 +161,9 @@ export function buildQcReportHtml(control: QcControl, entries: QcEntry[], settin
   <title>QC Report - ${esc(control.testName)} ${esc(control.parameterName)}</title>
   <style>
     @page { size: A4 portrait; margin: 12mm; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; color: #0f172a; background: #fff; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; color: #000000; background: #fff; }
+    @media print { html, body { color: #000000 !important; font-weight: 500; } th, strong { font-weight: 800 !important; } }
   </style>
 </head>
 <body>
